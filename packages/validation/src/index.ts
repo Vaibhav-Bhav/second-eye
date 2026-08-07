@@ -1,0 +1,111 @@
+// Shared Zod schemas — used by React Hook Form on the frontend AND as the
+// backend's request validation middleware input, per System_Architecture.docx.
+// Keep frontend and backend in lockstep by importing from here, not duplicating.
+import { z } from 'zod';
+
+export const loginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(8),
+});
+
+export const registerSchema = z.object({
+  fullName: z.string().min(2),
+  email: z.string().email(),
+  phone: z.string().min(10).max(15),
+  password: z.string().min(8),
+});
+
+export const addressSchema = z.object({
+  fullName: z.string().min(2),
+  phone: z.string().min(10).max(15),
+  addressLine1: z.string().min(3),
+  addressLine2: z.string().optional(),
+  city: z.string().min(2),
+  state: z.string().min(2),
+  pincode: z.string().min(4).max(10),
+  addressType: z.enum(['Home', 'Office', 'Other']),
+  isDefault: z.boolean().optional(),
+});
+
+export const productSchema = z.object({
+  categoryId: z.string().uuid(),
+  brandId: z.string().uuid(),
+  modelNumber: z.string().min(1),
+  productName: z.string().min(1),
+  description: z.string().optional(),
+  frameShape: z.string().min(1),
+  frameMaterial: z.string().optional(),
+  gender: z.enum(['Men', 'Women', 'Unisex', 'Kids']).optional(),
+  isFeatured: z.boolean().optional(),
+});
+
+export const productVariantSchema = z.object({
+  productId: z.string().uuid(),
+  color: z.string().min(1),
+  frameSize: z.string().optional().nullable(), // nullable — not every product needs a size
+  sku: z.string().min(1),
+  sellingPrice: z.number().nonnegative(),
+  mrp: z.number().nonnegative(),
+  weight: z.number().optional(),
+}).refine((data) => data.mrp >= data.sellingPrice, {
+  message: 'MRP must be greater than or equal to selling price',
+  path: ['mrp'],
+});
+
+export const cartItemSchema = z.object({
+  variantId: z.string().uuid(),
+  lensTypeId: z.string().uuid().optional(),
+  quantity: z.number().int().positive(),
+});
+
+export const checkoutSchema = z.object({
+  addressId: z.string().uuid(),
+  paymentMethod: z.enum(['razorpay']),
+});
+
+export const reviewSchema = z.object({
+  productVariantId: z.string().uuid(),
+  orderId: z.string().uuid(),
+  rating: z.number().int().min(1).max(5),
+  comment: z.string().max(2000).optional(),
+  images: z.array(z.string().url()).max(6).optional(),
+});
+
+export const eyeTestRequestSchema = z.object({
+  name: z.string().min(2),
+  phone: z.string().min(10).max(15),
+  email: z.string().email().optional(),
+  branchId: z.string().uuid(),
+  preferredDate: z.string().optional(),
+  notes: z.string().max(500).optional(),
+});
+
+export const inventoryAdjustmentSchema = z.object({
+  variantId: z.string().uuid(),
+  branchId: z.string().uuid(),
+  quantity: z.number().int().positive(),
+  direction: z.enum(['increase', 'decrease']),
+  reason: z.string().min(3), // mandatory per PRD business rules
+});
+
+export const stockTransferSchema = z.object({
+  variantId: z.string().uuid(),
+  sourceBranchId: z.string().uuid(),
+  destinationBranchId: z.string().uuid(),
+  quantity: z.number().int().positive(),
+}).refine((data) => data.sourceBranchId !== data.destinationBranchId, {
+  message: 'Source and destination branch must differ',
+  path: ['destinationBranchId'],
+});
+
+export const offerSchema = z.object({
+  offerName: z.string().min(2),
+  offerType: z.enum(['Percentage', 'Flat']),
+  discountValue: z.number().positive(),
+  startDate: z.string(),
+  endDate: z.string(),
+  variantIds: z.array(z.string().uuid()).optional(),
+}).refine((data) => new Date(data.endDate) > new Date(data.startDate), {
+  message: 'End date must be after start date',
+  path: ['endDate'],
+});

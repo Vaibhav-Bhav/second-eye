@@ -1,0 +1,27 @@
+// Shared env schema — apps/api validates process.env against this at boot.
+// Frontend apps use the VITE_-prefixed subset via import.meta.env directly
+// (Vite only exposes VITE_-prefixed vars to client bundles).
+import { z } from 'zod';
+
+export const serverEnvSchema = z.object({
+  NODE_ENV: z.enum(['development', 'staging', 'production']).default('development'),
+  PORT: z.string().default('5000'),
+  SUPABASE_URL: z.string().url(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
+  SUPABASE_ANON_KEY: z.string().min(1),
+  JWT_SECRET: z.string().min(1),
+  RAZORPAY_KEY_ID: z.string().min(1),
+  RAZORPAY_KEY_SECRET: z.string().min(1),
+  RESEND_API_KEY: z.string().optional(),
+  WHATSAPP_CLOUD_API_TOKEN: z.string().optional(),
+  WHATSAPP_CLOUD_API_PHONE_ID: z.string().optional(),
+  OWNER_WHATSAPP_NUMBER_1: z.string().optional(),
+  OWNER_WHATSAPP_NUMBER_2: z.string().optional(),
+});
+
+export type ServerEnv = z.infer<typeof serverEnvSchema>;
+
+export const GST_DEFAULT_RATE_PERCENT = 0; // Phase 1: 0 until client's CA confirms rate
+export const EXCHANGE_WARRANTY_MONTHS = 6;
+export const MAX_COMPARISON_PRODUCTS = 4;
+export const EYE_TEST_RATE_LIMIT_PER_PHONE_PER_HOUR = 1;

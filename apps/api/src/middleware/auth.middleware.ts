@@ -1,0 +1,78 @@
+import { NextFunction, Request, Response } from 'express';
+import { supabaseAdmin } from '../config/supabase';
+import { ApiError } from './error.middleware';
+
+export interface AuthedUser {
+  id: string;
+  role: 'Owner' | 'Branch Manager' | 'Customer';
+  branchId: string | null;
+}
+
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Express {
+    interface Request {
+      user?: AuthedUser;
+    }
+  }
+}
+
+// Verifies the Supabase JWT, then resolves role/branch via a DB lookup
+// (see docs/schema-decisions.md item 9 for why — not JWT custom claims).
+export async function requireAuth(req: Request, _res: Response, next: NextFunction) {
+  try {
+    const header = req.headers.authorization;
+    if (!header?.startsWith('Bearer ')) {
+      throw new ApiError(401, 'UNAUTHORIZED', 'Missing or invalid Authorization header.');
+    }
+    const token = header.slice('Bearer '.length);
+
+    const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(token);
+    if (authError || !authData.user) {
+      throw new ApiError(401, 'UNAUTHORIZED', 'Invalid or expired token.');
+    }
+
+    const { data: profile, error: profileError } = await supabaseAdmin
+      .from('users')
+      .select('id, branch_id, is_active, roles(role_name)')
+      .eq('id', authData.user.id)
+      .single();
+
+    if (profileError || !profile || !profile.is_active) {
+      throw new ApiError(403, 'ACCOUNT_DISABLED', 'Account not found or disabled.');
+    }
+
+    req.user = {
+      id: profile.id,
+      // @ts-expect-error — supabase-js join typing; role_name comes through at runtime
+      role: profile.roles.role_name,
+      branchId: profile.branch_id,
+    };
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+export function requireRole(...roles: AuthedUser['role'][]) {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    if (!req.user || !roles.includes(req.user.role)) {
+      return next(new ApiError(403, 'FORBIDDEN', 'You do not have access to this resource.'));
+    }
+    next();
+  };
+}
+
+// For Branch Manager routes that must stay scoped to their own branch —
+// Owner bypasses this check.
+export function requireOwnBranch(getBranchId: (req: Request) => string | undefined) {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    if (!req.user) return next(new ApiError(401, 'UNAUTHORIZED', 'Not authenticated.'));
+    if (req.user.role === 'Owner') return next();
+    const targetBranchId = getBranchId(req);
+    if (req.user.role === 'Branch Manager' && req.user.branchId === targetBranchId) {
+      return next();
+    }
+    return next(new ApiError(403, 'FORBIDDEN', 'Not authorized for this branch.'));
+  };
+}

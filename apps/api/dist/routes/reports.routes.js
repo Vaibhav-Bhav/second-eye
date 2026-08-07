@@ -1,0 +1,13 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const auth_middleware_1 = require("../middleware/auth.middleware");
+const _stub_controller_1 = require("../controllers/_stub.controller");
+const router = (0, express_1.Router)();
+router.use(auth_middleware_1.requireAuth, (0, auth_middleware_1.requireRole)('Branch Manager', 'Owner'));
+router.get('/sales', _stub_controller_1.notImplemented);
+router.get('/inventory', _stub_controller_1.notImplemented);
+router.get('/low-stock', _stub_controller_1.notImplemented);
+router.get('/branch-performance', (0, auth_middleware_1.requireRole)('Owner'), _stub_controller_1.notImplemented);
+router.get('/customers', (0, auth_middleware_1.requireRole)('Owner'), _stub_controller_1.notImplemented);
+exports.default = router;

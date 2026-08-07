@@ -1,0 +1,17 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const auth_controller_1 = require("../controllers/auth.controller");
+const validate_middleware_1 = require("../middleware/validate.middleware");
+const validation_1 = require("@secondeye/validation");
+const rateLimit_middleware_1 = require("../middleware/rateLimit.middleware");
+const auth_middleware_1 = require("../middleware/auth.middleware");
+const _stub_controller_1 = require("../controllers/_stub.controller");
+const router = (0, express_1.Router)();
+router.post('/login', rateLimit_middleware_1.loginLimiter, (0, validate_middleware_1.validateBody)(validation_1.loginSchema), auth_controller_1.login);
+router.post('/register', rateLimit_middleware_1.registerLimiter, (0, validate_middleware_1.validateBody)(validation_1.registerSchema), auth_controller_1.register);
+router.post('/logout', auth_middleware_1.requireAuth, auth_controller_1.logout);
+router.post('/refresh', _stub_controller_1.notImplemented);
+router.post('/forgot-password', rateLimit_middleware_1.forgotPasswordLimiter, auth_controller_1.forgotPassword);
+router.post('/reset-password', _stub_controller_1.notImplemented);
+exports.default = router;

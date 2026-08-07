@@ -1,0 +1,10 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const eyeTest_controller_1 = require("../controllers/eyeTest.controller");
+const validate_middleware_1 = require("../middleware/validate.middleware");
+const validation_1 = require("@secondeye/validation");
+const rateLimit_middleware_1 = require("../middleware/rateLimit.middleware");
+const router = (0, express_1.Router)();
+router.post('/', rateLimit_middleware_1.eyeTestLimiter, (0, validate_middleware_1.validateBody)(validation_1.eyeTestRequestSchema), eyeTest_controller_1.submitEyeTestRequest);
+exports.default = router;
