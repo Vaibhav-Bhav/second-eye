@@ -1,33 +1,61 @@
+import { lazy } from 'react';
 import { createBrowserRouter } from 'react-router';
+import AdminLayout from '../components/layout/AdminLayout';
+import ProtectedRoute from '../components/auth/ProtectedRoute';
 import Login from '../pages/Login';
-import Dashboard from '../pages/Dashboard';
-import Products from '../pages/Products';
-import ProductForm from '../pages/ProductForm';
-import Inventory from '../pages/Inventory';
-import StockTransfers from '../pages/StockTransfers';
-import OfflineBilling from '../pages/OfflineBilling';
-import Orders from '../pages/Orders';
-import Reports from '../pages/Reports';
-import Offers from '../pages/Offers';
-import ReviewModeration from '../pages/ReviewModeration';
-import ManagerManagement from '../pages/ManagerManagement';
-import Settings from '../pages/Settings';
-import NotFound from '../pages/NotFound';
+
+// Lazy-loaded pages — code-split per route, loaded on demand.
+// Login stays eager (it's the entry point users see first).
+const Dashboard = lazy(() => import('../pages/Dashboard'));
+const Products = lazy(() => import('../pages/Products'));
+const ProductForm = lazy(() => import('../pages/ProductForm'));
+const Inventory = lazy(() => import('../pages/Inventory'));
+const StockTransfers = lazy(() => import('../pages/StockTransfers'));
+const OfflineBilling = lazy(() => import('../pages/OfflineBilling'));
+const Orders = lazy(() => import('../pages/Orders'));
+const Reports = lazy(() => import('../pages/Reports'));
+const Offers = lazy(() => import('../pages/Offers'));
+const ReviewModeration = lazy(() => import('../pages/ReviewModeration'));
+const ManagerManagement = lazy(() => import('../pages/ManagerManagement'));
+const Settings = lazy(() => import('../pages/Settings'));
+const NotFound = lazy(() => import('../pages/NotFound'));
 
 export const router = createBrowserRouter([
+  // Public — Login (no layout, no guard)
   { path: '/login', element: <Login /> },
-  { path: '/', element: <Dashboard /> },
-  { path: '/products', element: <Products /> },
-  { path: '/products/new', element: <ProductForm /> },
-  { path: '/products/:id/edit', element: <ProductForm /> },
-  { path: '/inventory', element: <Inventory /> },
-  { path: '/inventory/transfers', element: <StockTransfers /> },
-  { path: '/billing/offline-sale', element: <OfflineBilling /> },
-  { path: '/orders', element: <Orders /> },
-  { path: '/reports', element: <Reports /> },
-  { path: '/offers', element: <Offers /> },
-  { path: '/reviews', element: <ReviewModeration /> },
-  { path: '/managers', element: <ManagerManagement /> },
-  { path: '/settings', element: <Settings /> },
-  { path: '*', element: <NotFound /> },
+
+  // Protected — all routes require auth + Owner/Branch Manager role
+  {
+    element: <ProtectedRoute />,
+    children: [
+      {
+        element: <AdminLayout />,
+        children: [
+          // Accessible to both Owner and Branch Manager
+          { path: '/', element: <Dashboard /> },
+          { path: '/products', element: <Products /> },
+          { path: '/products/new', element: <ProductForm /> },
+          { path: '/products/:id/edit', element: <ProductForm /> },
+          { path: '/inventory', element: <Inventory /> },
+          { path: '/inventory/transfers', element: <StockTransfers /> },
+          { path: '/billing/offline-sale', element: <OfflineBilling /> },
+          { path: '/orders', element: <Orders /> },
+          { path: '/offers', element: <Offers /> },
+          { path: '/reviews', element: <ReviewModeration /> },
+          { path: '/reports', element: <Reports /> },
+
+          // Owner-only routes
+          {
+            element: <ProtectedRoute allowedRoles={['Owner']} />,
+            children: [
+              { path: '/settings', element: <Settings /> },
+              { path: '/managers', element: <ManagerManagement /> },
+            ],
+          },
+
+          { path: '*', element: <NotFound /> },
+        ],
+      },
+    ],
+  },
 ]);

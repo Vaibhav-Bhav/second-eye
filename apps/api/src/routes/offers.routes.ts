@@ -2,14 +2,20 @@ import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.middleware';
 import { validateBody } from '../middleware/validate.middleware';
 import { offerSchema } from '@secondeye/validation';
-import { notImplemented } from '../controllers/_stub.controller';
+import {
+  listOffers,
+  createOffer,
+  updateOffer,
+  deleteOffer,
+  assignProducts,
+} from '../controllers/offers.controller';
 
 const router = Router();
 
-router.get('/', notImplemented); // public — active offers
-router.post('/', requireAuth, requireRole('Owner'), validateBody(offerSchema), notImplemented);
-router.put('/:id', requireAuth, requireRole('Owner'), notImplemented);
-router.delete('/:id', requireAuth, requireRole('Owner'), notImplemented);
-router.post('/:id/products', requireAuth, requireRole('Owner'), notImplemented);
+router.get('/', listOffers);
+router.post('/', requireAuth, requireRole('Owner'), validateBody(offerSchema), createOffer);
+router.put('/:id', requireAuth, requireRole('Owner'), updateOffer);
+router.delete('/:id', requireAuth, requireRole('Owner'), deleteOffer);
+router.post('/:id/products', requireAuth, requireRole('Owner'), assignProducts);
 
 export default router;

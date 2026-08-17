@@ -2,6 +2,117 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  @apply bg-surface text-neutral-900 font-sans;
+@layer base {
+  /* Body defaults — surface bg, neutral-900 text, Inter for all UI */
+  body {
+    @apply bg-surface text-neutral-900 font-sans antialiased;
+  }
+
+  /* Consistent focus rings across all interactive elements */
+  *:focus-visible {
+    @apply outline-2 outline-offset-2 outline-primary;
+  }
+
+  /* Smooth scrolling */
+  html {
+    scroll-behavior: smooth;
+  }
+
+  /* Headings use Playfair Display by default */
+  h1, h2, h3 {
+    @apply font-display;
+  }
+}
+
+@layer components {
+  /* Reusable card surface */
+  .card {
+    @apply bg-white rounded-xl border border-neutral-300/40 shadow-sm;
+  }
+
+  /* Status badge base */
+  .badge {
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
+  }
+  .badge-success {
+    @apply badge bg-success-light text-success;
+  }
+  .badge-error {
+    @apply badge bg-error-light text-error;
+  }
+  .badge-warning {
+    @apply badge bg-warning-light text-warning;
+  }
+  .badge-neutral {
+    @apply badge bg-neutral-50 text-neutral-600;
+  }
+
+  /* Form input base */
+  .input {
+    @apply w-full rounded-lg border border-neutral-300 bg-white px-3 py-2
+           text-sm text-neutral-900 placeholder:text-neutral-600/60
+           focus:border-primary focus:ring-1 focus:ring-primary
+           disabled:cursor-not-allowed disabled:opacity-50
+           transition-colors duration-150;
+  }
+
+  /* Primary button */
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2
+           rounded-lg bg-primary px-4 py-2.5
+           text-sm font-medium text-white
+           hover:bg-primary-hover active:scale-[0.98]
+           focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary
+           disabled:opacity-50 disabled:pointer-events-none
+           transition-all duration-150;
+  }
+
+  /* Secondary / outline button */
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2
+           rounded-lg border border-neutral-300 bg-white px-4 py-2.5
+           text-sm font-medium text-neutral-900
+           hover:bg-neutral-50 active:scale-[0.98]
+           disabled:opacity-50 disabled:pointer-events-none
+           transition-all duration-150;
+  }
+
+  /* Ghost / text button */
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2
+           rounded-lg px-3 py-2
+           text-sm font-medium text-neutral-600
+           hover:bg-neutral-50 hover:text-neutral-900
+           disabled:opacity-50 disabled:pointer-events-none
+           transition-all duration-150;
+  }
+
+  /* Danger button */
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2
+           rounded-lg bg-error px-4 py-2.5
+           text-sm font-medium text-white
+           hover:bg-error/90 active:scale-[0.98]
+           disabled:opacity-50 disabled:pointer-events-none
+           transition-all duration-150;
+  }
+}
+
+@layer utilities {
+  /* Custom scrollbar for sidebar and tables */
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: theme('colors.neutral.300') transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: theme('colors.neutral.300');
+    border-radius: 3px;
+  }
 }

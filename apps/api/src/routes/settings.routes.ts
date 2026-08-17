@@ -1,15 +1,24 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.middleware';
-import { notImplemented } from '../controllers/_stub.controller';
+import { validateBody } from '../middleware/validate.middleware';
+import { branchSchema } from '@secondeye/validation';
+import {
+  getCompanySettings,
+  updateCompanySettings,
+  listBranches,
+  createBranch,
+  updateBranch,
+  updatePaymentSettings,
+} from '../controllers/settings.controller';
 
 const router = Router();
 router.use(requireAuth, requireRole('Owner'));
 
-router.get('/company', notImplemented);
-router.put('/company', notImplemented);
-router.get('/branches', notImplemented);
-router.post('/branches', notImplemented);
-router.put('/branches/:id', notImplemented);
-router.put('/payment', notImplemented);
+router.get('/company', getCompanySettings);
+router.put('/company', updateCompanySettings);
+router.get('/branches', listBranches);
+router.post('/branches', validateBody(branchSchema), createBranch);
+router.put('/branches/:id', updateBranch);
+router.put('/payment', updatePaymentSettings);
 
 export default router;

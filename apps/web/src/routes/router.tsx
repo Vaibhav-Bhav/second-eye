@@ -1,4 +1,6 @@
 import { createBrowserRouter } from 'react-router';
+import SiteLayout from '../components/layout/SiteLayout';
+import ProtectedRoute from '../components/auth/ProtectedRoute';
 import Home from '../pages/Home';
 import ProductListing from '../pages/ProductListing';
 import ProductDetail from '../pages/ProductDetail';
@@ -17,20 +19,36 @@ import StoreLocator from '../pages/StoreLocator';
 import NotFound from '../pages/NotFound';
 
 export const router = createBrowserRouter([
-  { path: '/', element: <Home /> },
-  { path: '/products', element: <ProductListing /> },
-  { path: '/products/:id', element: <ProductDetail /> },
-  { path: '/cart', element: <Cart /> },
-  { path: '/wishlist', element: <Wishlist /> },
-  { path: '/checkout', element: <Checkout /> },
-  { path: '/orders', element: <OrderHistory /> },
-  { path: '/orders/:id', element: <OrderDetail /> },
-  { path: '/profile', element: <Profile /> },
+  // Auth pages — no SiteLayout (full-screen)
   { path: '/login', element: <Login /> },
   { path: '/register', element: <Register /> },
-  { path: '/face-shape-ai', element: <FaceShapeAI /> },
-  { path: '/compare', element: <Compare /> },
-  { path: '/eye-test-request', element: <EyeTestRequest /> },
-  { path: '/stores', element: <StoreLocator /> },
-  { path: '*', element: <NotFound /> },
+
+  // Public routes — wrapped in SiteLayout
+  {
+    element: <SiteLayout />,
+    children: [
+      { path: '/', element: <Home /> },
+      { path: '/products', element: <ProductListing /> },
+      { path: '/products/:id', element: <ProductDetail /> },
+      { path: '/compare', element: <Compare /> },
+      { path: '/face-shape-ai', element: <FaceShapeAI /> },
+      { path: '/stores', element: <StoreLocator /> },
+      { path: '/eye-test-request', element: <EyeTestRequest /> },
+
+      // Protected routes — require customer login
+      {
+        element: <ProtectedRoute />,
+        children: [
+          { path: '/cart', element: <Cart /> },
+          { path: '/wishlist', element: <Wishlist /> },
+          { path: '/checkout', element: <Checkout /> },
+          { path: '/orders', element: <OrderHistory /> },
+          { path: '/orders/:id', element: <OrderDetail /> },
+          { path: '/profile', element: <Profile /> },
+        ],
+      },
+
+      { path: '*', element: <NotFound /> },
+    ],
+  },
 ]);

@@ -61,3 +61,16 @@ without a reason.
    `auth_branch_id()` functions in the migration). Simpler to ship correctly
    than a custom access token hook. Revisit only if this join shows up as a
    real bottleneck — at ~200 products / 3 branches it won't.
+
+10. **No separate `manager.routes.ts`.** Branch Manager–accessible operations
+    live inside `inventory.routes.ts` (stock receive, adjustments, transfers)
+    and `admin.routes.ts` (dashboard, review moderation) with
+    `requireRole('Branch Manager', 'Owner')` on each route rather than in a
+    dedicated `manager.routes.ts` file. Rationale: the permission model is
+    "Owner can do everything; Manager can do most things, scoped to their
+    branch" — two roles sharing routes with a per-handler role check is
+    simpler and more grep-able than maintaining a third route file that would
+    duplicate most of the same controller imports. Branch scoping is handled
+    by the separate `requireOwnBranch()` middleware when needed. If a fourth
+    role is ever added with genuinely different route shapes (not just
+    different permissions on the same endpoints), revisit then.

@@ -212,6 +212,88 @@ export interface ApiSuccess<T> {
   data: T;
 }
 
+export type TransferStatus = 'Pending' | 'In Transit' | 'Completed' | 'Cancelled';
+
+export interface StockTransfer {
+  id: string;
+  variantId: string;
+  sourceBranchId: string;
+  destinationBranchId: string;
+  quantity: number;
+  transferStatus: TransferStatus;
+  initiatedBy: string;
+  receivedBy?: string | null;
+  createdAt: string;
+  completedAt?: string | null;
+  // Denormalized for display
+  variant?: ProductVariant;
+  sourceBranch?: Branch;
+  destinationBranch?: Branch;
+}
+
+export interface InventoryTransaction {
+  id: string;
+  branchInventoryId: string;
+  transactionType: InventoryTransactionType;
+  quantity: number;
+  referenceId?: string | null;
+  remarks?: string | null;
+  performedBy: string;
+  createdAt: string;
+  // Denormalized for display
+  performedByName?: string;
+}
+
+export interface Supplier {
+  id: string;
+  supplierName: string;
+  contactPerson?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  isActive: boolean;
+}
+
+export interface ActivityLog {
+  id: string;
+  userId?: string | null;
+  action: string;
+  entity: string;
+  entityId?: string | null;
+  ipAddress?: string | null;
+  createdAt: string;
+  // Denormalized
+  userName?: string;
+}
+
+export interface DashboardKPIs {
+  totalRevenue: number;
+  totalOrders: number;
+  lowStockCount: number;
+  activeProductCount: number;
+  recentOrders: Order[];
+  lowStockItems: {
+    branchId: string;
+    branchName: string;
+    variantId: string;
+    sku: string;
+    productName: string;
+    color: string;
+    availableQuantity: number;
+  }[];
+}
+
+export interface BranchInventorySummary {
+  branchId: string;
+  branchName: string;
+  variantId: string;
+  sku: string;
+  productName: string;
+  color: string;
+  availableQuantity: number;
+  reservedQuantity: number;
+}
+
 export interface ApiError {
   success: false;
   message: string;

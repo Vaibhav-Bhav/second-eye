@@ -1,8 +1,319 @@
+import { useQuery } from '@tanstack/react-query';
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+} from 'recharts';
+import { apiClient } from '../lib/api-client';
+import { useAuth } from '../contexts/AuthContext';
+import type { DashboardKPIs, Order } from '@secondeye/types';
+import { formatCurrencyINR } from '@secondeye/utils';
+
 export default function Dashboard() {
+  const { user } = useAuth();
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['admin', 'dashboard'],
+    queryFn: () => apiClient.get<DashboardKPIs>('/admin/dashboard'),
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-24">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-lg bg-error-light border border-error/20 p-6 text-center">
+        <p className="text-sm text-error">Failed to load dashboard data.</p>
+        <p className="mt-1 text-xs text-neutral-600">
+          {error instanceof Error ? error.message : 'Unknown error'}
+        </p>
+      </div>
+    );
+  }
+
+  const kpis = data!;
+
   return (
-    <div className="max-w-6xl mx-auto px-4 py-12">
-      <h1 className="font-display text-3xl text-primary">Dashboard</h1>
-      <p className="mt-2 text-neutral-600">TODO — build this module per PRD.docx.</p>
+    <div className="space-y-6">
+      {/* Greeting */}
+      <div>
+        <h2 className="text-2xl font-bold text-neutral-900 font-display">
+          Welcome back, {user?.fullName?.split(' ')[0] ?? 'Admin'}
+        </h2>
+        <p className="mt-1 text-sm text-neutral-600">
+          Here's what's happening
+          {user?.role === 'Branch Manager' ? ' at your branch' : ' across all branches'}
+          .
+        </p>
+      </div>
+
+      {/* KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard
+          label="Total Revenue"
+          value={formatCurrencyINR(kpis.totalRevenue)}
+          icon="₹"
+          color="primary"
+        />
+        <KpiCard
+          label="Total Orders"
+          value={String(kpis.totalOrders)}
+          icon="📦"
+          color="primary"
+        />
+        <KpiCard
+          label="Low Stock Items"
+          value={String(kpis.lowStockCount)}
+          icon="⚠️"
+          color={kpis.lowStockCount > 0 ? 'warning' : 'success'}
+        />
+        <KpiCard
+          label="Active Products"
+          value={String(kpis.activeProductCount)}
+          icon="🏷️"
+          color="primary"
+        />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Revenue Chart */}
+        <div className="card p-5">
+          <h3 className="text-sm font-semibold text-neutral-900 mb-4">
+            Recent Orders Revenue
+          </h3>
+          {kpis.recentOrders.length > 0 ? (
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart
+                data={kpis.recentOrders
+                  .slice()
+                  .reverse()
+                  .map((o: Order) => ({
+                    name: o.orderNumber.slice(-6),
+                    revenue: Number(o.grandTotal),
+                  }))}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#C3BBC0" />
+                {/* @ts-ignore */}
+                <XAxis
+                  dataKey="name"
+                  tick={{ fontSize: 11, fill: '#61565D' }}
+                />
+                {/* @ts-ignore */}
+                <YAxis
+                  tick={{ fontSize: 11, fill: '#61565D' }}
+                  tickFormatter={(v: any) => `₹${v}`}
+                />
+                {/* @ts-ignore */}
+                <Tooltip
+                  formatter={(v: any) => [formatCurrencyINR(Number(v)), 'Revenue']}
+                  contentStyle={{
+                    borderRadius: '8px',
+                    border: '1px solid #C3BBC0',
+                    fontSize: '12px',
+                  }}
+                />
+                {/* @ts-ignore */}
+                <Bar
+                  dataKey="revenue"
+                  fill="#3D0324"
+                  radius={[4, 4, 0, 0]}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <EmptyState message="No orders yet." />
+          )}
+        </div>
+
+        {/* Low Stock Alerts */}
+        <div className="card p-5">
+          <h3 className="text-sm font-semibold text-neutral-900 mb-4">
+            Low Stock Alerts
+            {kpis.lowStockCount > 0 && (
+              <span className="ml-2 badge-warning">{kpis.lowStockCount}</span>
+            )}
+          </h3>
+          {kpis.lowStockItems.length > 0 ? (
+            <div className="space-y-2 max-h-[260px] overflow-y-auto scrollbar-thin">
+              {kpis.lowStockItems.map((item, i) => (
+                <div
+                  key={`${item.variantId}-${item.branchId}-${i}`}
+                  className="flex items-center justify-between rounded-lg bg-warning-light/50 px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-neutral-900 truncate">
+                      {item.productName}
+                    </p>
+                    <p className="text-xs text-neutral-600">
+                      {item.sku} · {item.color}
+                      {user?.role === 'Owner' && ` · ${item.branchName}`}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 ml-3 text-sm font-semibold ${
+                      item.availableQuantity === 0
+                        ? 'text-error'
+                        : 'text-warning'
+                    }`}
+                  >
+                    {item.availableQuantity} left
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState message="All stock levels are healthy." />
+          )}
+        </div>
+      </div>
+
+      {/* Recent Orders Table */}
+      <div className="card overflow-hidden">
+        <div className="px-5 py-4 border-b border-neutral-300/40">
+          <h3 className="text-sm font-semibold text-neutral-900">
+            Recent Orders
+          </h3>
+        </div>
+        {kpis.recentOrders.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-neutral-300/40 bg-neutral-50/50">
+                  <th className="text-left px-5 py-3 font-medium text-neutral-600">
+                    Order #
+                  </th>
+                  <th className="text-left px-5 py-3 font-medium text-neutral-600">
+                    Date
+                  </th>
+                  <th className="text-left px-5 py-3 font-medium text-neutral-600">
+                    Status
+                  </th>
+                  <th className="text-left px-5 py-3 font-medium text-neutral-600">
+                    Payment
+                  </th>
+                  <th className="text-right px-5 py-3 font-medium text-neutral-600">
+                    Total
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-300/30">
+                {kpis.recentOrders.map((order: Order) => (
+                  <tr
+                    key={order.id}
+                    className="hover:bg-neutral-50/50 transition-colors"
+                  >
+                    <td className="px-5 py-3 font-medium text-neutral-900">
+                      {order.orderNumber}
+                    </td>
+                    <td className="px-5 py-3 text-neutral-600">
+                      {new Date(order.createdAt).toLocaleDateString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
+                    </td>
+                    <td className="px-5 py-3">
+                      <OrderStatusBadge status={order.orderStatus} />
+                    </td>
+                    <td className="px-5 py-3">
+                      <PaymentStatusBadge status={order.paymentStatus} />
+                    </td>
+                    <td className="px-5 py-3 text-right font-medium text-neutral-900">
+                      {formatCurrencyINR(order.grandTotal)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="p-8">
+            <EmptyState message="No orders to display." />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Sub-components                                                      */
+/* ------------------------------------------------------------------ */
+
+function KpiCard({
+  label,
+  value,
+  icon,
+  color,
+}: {
+  label: string;
+  value: string;
+  icon: string;
+  color: 'primary' | 'warning' | 'success';
+}) {
+  const bgMap = {
+    primary: 'bg-primary/5',
+    warning: 'bg-warning-light',
+    success: 'bg-success-light',
+  };
+
+  return (
+    <div className="card p-5">
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="text-xs font-medium text-neutral-600 uppercase tracking-wider">
+            {label}
+          </p>
+          <p className="mt-2 text-2xl font-bold text-neutral-900">{value}</p>
+        </div>
+        <div
+          className={`flex h-10 w-10 items-center justify-center rounded-lg text-lg ${bgMap[color]}`}
+        >
+          {icon}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OrderStatusBadge({ status }: { status: string }) {
+  const map: Record<string, string> = {
+    Pending: 'badge-warning',
+    Confirmed: 'badge bg-blue-50 text-blue-700',
+    Processing: 'badge bg-blue-50 text-blue-700',
+    'Ready for Dispatch': 'badge bg-blue-50 text-blue-700',
+    Shipped: 'badge bg-indigo-50 text-indigo-700',
+    Delivered: 'badge-success',
+    Cancelled: 'badge-error',
+  };
+  return <span className={map[status] ?? 'badge-neutral'}>{status}</span>;
+}
+
+function PaymentStatusBadge({ status }: { status: string }) {
+  const map: Record<string, string> = {
+    Pending: 'badge-warning',
+    Success: 'badge-success',
+    Failed: 'badge-error',
+  };
+  return <span className={map[status] ?? 'badge-neutral'}>{status}</span>;
+}
+
+function EmptyState({ message }: { message: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-10 text-center">
+      <div className="h-12 w-12 rounded-full bg-neutral-50 flex items-center justify-center text-xl mb-3">
+        📋
+      </div>
+      <p className="text-sm text-neutral-600">{message}</p>
     </div>
   );
 }

@@ -109,3 +109,66 @@ export const offerSchema = z.object({
   message: 'End date must be after start date',
   path: ['endDate'],
 });
+
+// ── Admin-specific schemas ───────────────────────────────────────────
+
+export const managerCreateSchema = z.object({
+  fullName: z.string().min(2),
+  email: z.string().email(),
+  phone: z.string().min(10).max(15),
+  password: z.string().min(8),
+  branchId: z.string().uuid(),
+});
+
+export const managerUpdateSchema = z.object({
+  fullName: z.string().min(2).optional(),
+  email: z.string().email().optional(),
+  phone: z.string().min(10).max(15).optional(),
+  branchId: z.string().uuid().optional(),
+});
+
+export const branchSchema = z.object({
+  branchName: z.string().min(2),
+  address: z.string().min(5),
+  city: z.string().min(2),
+  state: z.string().min(2),
+  pincode: z.string().min(4).max(10),
+  phone: z.string().min(10).max(15).optional(),
+  email: z.string().email().optional(),
+});
+
+export const offlineSaleItemSchema = z.object({
+  variantId: z.string().uuid(),
+  lensTypeId: z.string().uuid().optional(),
+  quantity: z.number().int().positive(),
+});
+
+export const offlineSaleSchema = z.object({
+  customerName: z.string().min(2),
+  customerPhone: z.string().min(10).max(15),
+  customerEmail: z.string().email().optional(),
+  items: z.array(offlineSaleItemSchema).min(1),
+  paymentMethod: z.enum(['Cash', 'UPI', 'Card']),
+  branchId: z.string().uuid(),
+});
+
+export const stockReceiveSchema = z.object({
+  variantId: z.string().uuid(),
+  branchId: z.string().uuid(),
+  quantity: z.number().int().positive(),
+  supplierId: z.string().uuid().optional(),
+  remarks: z.string().optional(),
+});
+
+export const orderStatusUpdateSchema = z.object({
+  status: z.enum([
+    'Pending',
+    'Confirmed',
+    'Processing',
+    'Ready for Dispatch',
+    'Shipped',
+    'Delivered',
+    'Cancelled',
+  ]),
+});
+

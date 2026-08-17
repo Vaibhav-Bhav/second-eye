@@ -1,0 +1,70 @@
+import { supabaseAdmin } from '../config/supabase';
+import { calculateGstSplit, generateInvoiceNumber } from '@secondeye/utils';
+import { ApiError } from '../middleware/error.middleware';
+
+/**
+ * Shared invoice generation — used by both offline-sale (admin) and
+ * online checkout (web/Claude's lane). Single source of truth so the
+ * GST-sum invariant (orders.gst === invoices.cgst + sgst + igst) is
+ * enforced in exactly one place.
+ */
+export async function generateInvoice(
+  orderId: string,
+  subtotal: number,
+  gstRatePercent: number,
+  isIntraState: boolean,
+): Promise<{
+  invoiceId: string;
+  invoiceNumber: string;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalGst: number;
+}> {
+  // Determine next invoice sequence number
+  const { count } = await supabaseAdmin
+    .from('invoices')
+    .select('id', { count: 'exact', head: true });
+
+  const sequence = (count ?? 0) + 1;
+  const invoiceNumber = generateInvoiceNumber(sequence);
+
+  // Calculate GST split
+  const gst = calculateGstSplit(subtotal, gstRatePercent, isIntraState);
+
+  // Insert invoice
+  const { data: invoice, error } = await supabaseAdmin
+    .from('invoices')
+    .insert({
+      order_id: orderId,
+      invoice_number: invoiceNumber,
+      cgst: gst.cgst,
+      sgst: gst.sgst,
+      igst: gst.igst,
+    })
+    .select()
+    .single();
+
+  if (error) {
+    throw new ApiError(500, 'INVOICE_ERROR', error.message);
+  }
+
+  // Enforce the GST sum invariant: update orders.gst to match
+  const { error: updateErr } = await supabaseAdmin
+    .from('orders')
+    .update({ gst: gst.total })
+    .eq('id', orderId);
+
+  if (updateErr) {
+    throw new ApiError(500, 'GST_SYNC_ERROR', updateErr.message);
+  }
+
+  return {
+    invoiceId: invoice.id,
+    invoiceNumber,
+    cgst: gst.cgst,
+    sgst: gst.sgst,
+    igst: gst.igst,
+    totalGst: gst.total,
+  };
+}

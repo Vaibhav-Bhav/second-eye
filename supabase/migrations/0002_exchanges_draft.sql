@@ -1,0 +1,94 @@
+-- ============================================================================
+-- DRAFT — Exchange Requests (PRD Module 9)
+-- ============================================================================
+-- STATUS: **NOT APPLIED / NOT SEQUENCED**
+-- This file proposes the minimal schema needed to support the exchange
+-- workflow described in PRD Module 9:
+--   - Customer returns a product within the 6-month warranty window
+--   - Exchange logged against the original order/item
+--   - A new invoice is generated for the exchanged item
+--   - No cash refunds, ever (confirmed — see schema-decisions.md item 5)
+--
+-- DO NOT rename this into the migration sequence until the human signs off.
+--
+-- Open questions for the human:
+--   1. Are exchanges item-level (swap one line item) or order-level only
+--      (swap the entire order)? This draft assumes item-level.
+--   2. Should the 6-month warranty window be enforced as a DB CHECK or in
+--      application code? This draft adds a CHECK — delete it if you'd
+--      rather handle it in the API.
+--   3. Does the new (replacement) order always go to the same branch as the
+--      original? This draft FKs to branches separately.
+-- ============================================================================
+
+-- Step 1: Add 'Exchanged' to order_status enum
+-- (needed so the original order item can be marked as exchanged)
+-- ALTER TYPE order_status ADD VALUE IF NOT EXISTS 'Exchanged';
+
+-- Step 2: exchanges table
+--
+-- Links original order item → new order item, with metadata about who
+-- processed it and why.
+--
+-- create table exchanges (
+--   id uuid primary key default gen_random_uuid(),
+--
+--   -- Original sale that is being exchanged
+--   original_order_id uuid not null references orders(id) on delete restrict,
+--   original_order_item_id uuid not null references order_items(id) on delete restrict,
+--
+--   -- Replacement sale (new order + invoice generated for the swap)
+--   new_order_id uuid not null references orders(id) on delete restrict,
+--   new_order_item_id uuid not null references order_items(id) on delete restrict,
+--
+--   -- Exchange metadata
+--   reason text not null,                -- why the customer is exchanging
+--   branch_id uuid not null references branches(id),  -- branch processing the exchange
+--   processed_by uuid not null references users(id),  -- staff member who handled it
+--   exchange_date timestamptz not null default now(),
+--
+--   -- Warranty enforcement: exchange must happen within 6 months of original order
+--   -- (delete this CHECK if you'd rather enforce in application code)
+--   constraint chk_exchange_within_warranty check (
+--     exchange_date <= (
+--       select created_at + interval '6 months'
+--       from orders
+--       where id = original_order_id
+--     )
+--   ),
+--   -- Can't exchange an item into itself
+--   constraint chk_exchange_different_items check (
+--     original_order_item_id <> new_order_item_id
+--   ),
+--
+--   created_at timestamptz not null default now(),
+--   updated_at timestamptz not null default now()
+-- );
+--
+-- create index idx_exchanges_original_order on exchanges (original_order_id);
+-- create index idx_exchanges_new_order on exchanges (new_order_id);
+-- create index idx_exchanges_branch on exchanges (branch_id);
+-- create index idx_exchanges_processed_by on exchanges (processed_by);
+-- create index idx_exchanges_date on exchanges (exchange_date);
+--
+-- create trigger trg_exchanges_updated_at before update on exchanges
+--   for each row execute function set_updated_at();
+
+-- ============================================================================
+-- NOTES FOR REVIEWER
+-- ============================================================================
+-- After sign-off:
+-- 1. Uncomment the ALTER TYPE and CREATE TABLE above
+-- 2. Rename this file into the migration sequence (e.g. 0002_exchanges.sql)
+-- 3. Add an 'Exchange' type to @secondeye/types (packages/types/src/index.ts)
+-- 4. Add validation schema to @secondeye/validation
+-- 5. Build the exchange API endpoint (POST /billing/exchanges)
+-- 6. Build the admin UI for processing exchanges
+-- 7. The inventory side: original item gets ADJUSTMENT_INCREASE (returned),
+--    new item gets OFFLINE_SALE (issued) — or consider adding
+--    EXCHANGE_RETURN / EXCHANGE_ISSUE transaction types to the enum.
+--
+-- The CHECK constraint on warranty window uses a subquery, which Postgres
+-- supports in CHECK constraints — but some DBAs prefer to enforce time-
+-- based business rules in application code for flexibility. Your call.
+-- ============================================================================

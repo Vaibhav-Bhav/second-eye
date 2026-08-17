@@ -1,15 +1,26 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.middleware';
-import { notImplemented } from '../controllers/_stub.controller';
+import { validateBody } from '../middleware/validate.middleware';
+import { managerCreateSchema, managerUpdateSchema } from '@secondeye/validation';
+import {
+  getDashboard,
+  getManagers,
+  createManager,
+  updateManager,
+  disableManager,
+  getReviews,
+  approveReview,
+} from '../controllers/admin.controller';
 
 const router = Router();
 router.use(requireAuth);
 
-router.get('/dashboard', requireRole('Owner', 'Branch Manager'), notImplemented); // scoped by role
-router.get('/managers', requireRole('Owner'), notImplemented);
-router.post('/managers', requireRole('Owner'), notImplemented);
-router.put('/managers/:id', requireRole('Owner'), notImplemented);
-router.put('/managers/:id/disable', requireRole('Owner'), notImplemented);
-router.get('/activity', requireRole('Owner'), notImplemented);
+router.get('/dashboard', requireRole('Owner', 'Branch Manager'), getDashboard);
+router.get('/managers', requireRole('Owner'), getManagers);
+router.post('/managers', requireRole('Owner'), validateBody(managerCreateSchema), createManager);
+router.put('/managers/:id', requireRole('Owner'), validateBody(managerUpdateSchema), updateManager);
+router.put('/managers/:id/disable', requireRole('Owner'), disableManager);
+router.get('/reviews', requireRole('Owner', 'Branch Manager'), getReviews);
+router.patch('/reviews/:id/approve', requireRole('Owner'), approveReview);
 
 export default router;

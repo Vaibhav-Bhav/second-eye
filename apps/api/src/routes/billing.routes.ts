@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.middleware';
-import { notImplemented } from '../controllers/_stub.controller';
+import { validateBody } from '../middleware/validate.middleware';
+import { offlineSaleSchema } from '@secondeye/validation';
+import { createOfflineSale, getInvoice, shareInvoice } from '../controllers/billing.controller';
 
 const router = Router();
 router.use(requireAuth);
 
-router.get('/invoices/:id', notImplemented);
-router.post('/offline-sale', requireRole('Branch Manager', 'Owner'), notImplemented); // 11.3
-router.post('/invoices/:id/share', notImplemented); // BILL-004
+router.get('/invoices/:id', getInvoice);
+router.post('/offline-sale', requireRole('Branch Manager', 'Owner'), validateBody(offlineSaleSchema), createOfflineSale);
+router.post('/invoices/:id/share', shareInvoice);
 
 export default router;
