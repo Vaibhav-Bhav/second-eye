@@ -34,12 +34,15 @@ export const router = createBrowserRouter([
       { path: '/face-shape-ai', element: <FaceShapeAI /> },
       { path: '/stores', element: <StoreLocator /> },
       { path: '/eye-test-request', element: <EyeTestRequest /> },
+      { path: '/cart', element: <Cart /> },
 
       // Protected routes — require customer login
+      // Cart deliberately excluded: guests can build a cart (CartContext is
+      // localStorage-backed, no auth check), matching the reference pattern —
+      // login is only required at /checkout, not to view the cart itself.
       {
         element: <ProtectedRoute />,
         children: [
-          { path: '/cart', element: <Cart /> },
           { path: '/wishlist', element: <Wishlist /> },
           { path: '/checkout', element: <Checkout /> },
           { path: '/orders', element: <OrderHistory /> },

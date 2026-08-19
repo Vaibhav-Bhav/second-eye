@@ -38,13 +38,13 @@ export default function ProductForm() {
   // Fetch categories and brands for dropdowns
   const { data: categories } = useQuery({
     queryKey: ['categories-list'],
-    queryFn: () => apiClient.get<Category[]>('/products?meta=categories'),
+    queryFn: () => apiClient.get<Category[]>('/categories'),
     staleTime: 300_000,
   });
 
   const { data: brands } = useQuery({
     queryKey: ['brands-list'],
-    queryFn: () => apiClient.get<Brand[]>('/products?meta=brands'),
+    queryFn: () => apiClient.get<Brand[]>('/brands'),
     staleTime: 300_000,
   });
 
