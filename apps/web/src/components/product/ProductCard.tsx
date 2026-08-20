@@ -1,6 +1,9 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
 import type { Product } from '@secondeye/types';
 import { formatCurrencyINR } from '@secondeye/utils';
+import { useCart } from '../../contexts/CartContext';
+import { ShoppingBag, Check } from 'lucide-react';
 
 interface ProductCardProps {
   product: Product;
@@ -10,6 +13,8 @@ interface ProductCardProps {
 // "+ GST at checkout" note — do NOT present this as the final price
 // (owner-confirmed, see docs/schema-decisions.md #7).
 export default function ProductCard({ product }: ProductCardProps) {
+  const { addItem } = useCart();
+  const [isAdded, setIsAdded] = useState(false);
   const activeVariants = product.variants?.filter((v) => v.isActive) ?? [];
   const cheapest = activeVariants.reduce<typeof activeVariants[number] | undefined>((min, v) => {
     if (!min || v.sellingPrice < min.sellingPrice) return v;
@@ -21,12 +26,36 @@ export default function ProductCard({ product }: ProductCardProps) {
 
   const hasDiscount = cheapest && cheapest.mrp > cheapest.sellingPrice;
 
+  const handleAddToCart = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (cheapest) {
+      addItem({
+        variantId: cheapest.id,
+        quantity: 1,
+        variant: {
+          id: cheapest.id,
+          productId: product.id,
+          color: cheapest.color,
+          frameSize: cheapest.frameSize,
+          sku: cheapest.sku,
+          sellingPrice: cheapest.sellingPrice,
+          mrp: cheapest.mrp,
+          productName: product.productName,
+          imageUrl: primaryImage,
+        },
+      });
+      setIsAdded(true);
+      setTimeout(() => setIsAdded(false), 2000);
+    }
+  };
+
   return (
     <Link
       to={`/products/${product.id}`}
       className="card group overflow-hidden transition-shadow duration-150 hover:shadow-md"
     >
-      <div className="aspect-[3/2] w-full overflow-hidden bg-neutral-50">
+      <div className="aspect-[3/2] w-full overflow-hidden bg-neutral-50 relative">
         {primaryImage ? (
           <img
             src={primaryImage}
@@ -38,6 +67,20 @@ export default function ProductCard({ product }: ProductCardProps) {
           <div className="flex h-full items-center justify-center text-sm text-neutral-600">
             No image
           </div>
+        )}
+
+        {cheapest && (
+          <button
+            onClick={handleAddToCart}
+            className={`absolute bottom-3 right-3 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-all ${
+              isAdded
+                ? 'bg-success text-white'
+                : 'bg-white text-primary hover:bg-primary hover:text-white'
+            }`}
+            title={isAdded ? 'Added to cart' : 'Add to cart'}
+          >
+            {isAdded ? <Check className="h-5 w-5" /> : <ShoppingBag className="h-5 w-5" />}
+          </button>
         )}
       </div>
 
@@ -71,7 +114,6 @@ export default function ProductCard({ product }: ProductCardProps) {
         ) : (
           <p className="mt-2 text-sm text-neutral-600">Out of stock</p>
         )}
-        <p className="text-[11px] text-neutral-600">+ GST at checkout</p>
       </div>
     </Link>
   );

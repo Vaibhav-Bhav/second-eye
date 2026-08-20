@@ -77,45 +77,133 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
       frameShape,
       featured,
       q,
-      minPrice,
-      maxPrice,
+      price,
       page = '1',
       limit = '20',
       sort = 'newest',
+      color,
     } = req.query as Record<string, string>;
 
-    let query = supabaseAdmin
+    let categoryIdsToFilter = category ? category.split(',').filter(Boolean) : [];
+
+    const slugs = categoryIdsToFilter.filter(id => !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id));
+    if (slugs.length > 0) {
+      const orString = slugs.map(slug => `category_name.ilike.${slug}`).join(',');
+      const { data: catData, error: catError } = await supabaseAdmin
+        .from('categories')
+        .select('id, category_name')
+        .or(orString);
+
+      if (!catError && catData) {
+        categoryIdsToFilter = categoryIdsToFilter.map(item => {
+          if (!slugs.includes(item)) return item;
+          const matched = catData.find(c => c.category_name.toLowerCase() === item.toLowerCase());
+          return matched ? matched.id : '00000000-0000-0000-0000-000000000000';
+        });
+      } else {
+        categoryIdsToFilter = ['00000000-0000-0000-0000-000000000000'];
+      }
+    }
+
+    let baseQuery = supabaseAdmin
       .from('products')
       .select(PRODUCT_SELECT)
       .is('deleted_at', null)
       .eq('is_active', true);
 
-    if (category) query = query.eq('category_id', category);
-    if (brand) query = query.eq('brand_id', brand);
-    if (gender) query = query.eq('gender', gender);
-    if (frameShape) query = query.eq('frame_shape', frameShape);
-    if (featured) query = query.eq('is_featured', featured === 'true');
-    if (q) query = query.or(`product_name.ilike.%${q}%,model_number.ilike.%${q}%,description.ilike.%${q}%`);
+    if (featured) baseQuery = baseQuery.eq('is_featured', featured === 'true');
+    if (q) baseQuery = baseQuery.or(`product_name.ilike.%${q}%,model_number.ilike.%${q}%,description.ilike.%${q}%`);
 
-    if (sort === 'rating') query = query.order('average_rating', { ascending: false });
-    else query = query.order('created_at', { ascending: false }); // 'newest' default
-
-    const { data, error } = await query;
+    const { data, error } = await baseQuery;
     if (error) throw new ApiError(500, 'QUERY_ERROR', error.message);
 
-    let products = (data ?? []).map(transformProduct);
+    let baseProducts = (data ?? []).map(transformProduct);
 
-    // In-memory price filter, keyed off each product's cheapest active variant.
-    if (minPrice || maxPrice) {
-      const min = minPrice ? Number(minPrice) : 0;
-      const max = maxPrice ? Number(maxPrice) : Infinity;
-      products = products.filter((p) => {
-        const prices = p.variants.filter((v: any) => v.isActive).map((v: any) => v.sellingPrice);
-        if (!prices.length) return false;
-        const lowest = Math.min(...prices);
-        return lowest >= min && lowest <= max;
-      });
+    const parsedFilters = {
+      categoryIds: categoryIdsToFilter,
+      brandIds: brand ? brand.split(',').filter(Boolean) : [],
+      genders: gender ? gender.split(',').filter(Boolean) : [],
+      shapes: frameShape ? frameShape.split(',').filter(Boolean) : [],
+      colors: color ? color.split(',').filter(Boolean).map(c => c.toLowerCase()) : [],
+      priceRanges: price ? price.split(',').filter(Boolean).map(r => {
+         const [minStr, maxStr] = r.split('-');
+         const min = minStr && minStr !== 'null' ? Number(minStr) : 0;
+         const max = maxStr && maxStr !== 'null' ? Number(maxStr) : Infinity;
+         return { min, max };
+      }) : []
+    };
+
+    const productMatchesFilters = (p: any, filters: any) => {
+      if (filters.categoryIds && filters.categoryIds.length > 0 && !filters.categoryIds.includes(p.categoryId)) return false;
+      if (filters.brandIds && filters.brandIds.length > 0 && !filters.brandIds.includes(p.brandId)) return false;
+      if (filters.genders && filters.genders.length > 0 && !filters.genders.includes(p.gender)) return false;
+      if (filters.shapes && filters.shapes.length > 0 && !filters.shapes.includes(p.frameShape)) return false;
+      
+      const activeVariants = p.variants.filter((v: any) => v.isActive);
+      if (activeVariants.length === 0) return false;
+
+      if (filters.colors && filters.colors.length > 0) {
+        if (!activeVariants.some((v: any) => v.color && filters.colors.includes(v.color.toLowerCase()))) return false;
+      }
+
+      if (filters.priceRanges && filters.priceRanges.length > 0) {
+         const prices = activeVariants.map((v: any) => v.sellingPrice);
+         if (!prices.length) return false;
+         const lowest = Math.min(...prices);
+         const matchesPrice = filters.priceRanges.some((r: any) => lowest >= r.min && lowest <= r.max);
+         if (!matchesPrice) return false;
+      }
+      return true;
+    };
+
+    const facets = {
+      categories: {} as Record<string, number>,
+      brands: {} as Record<string, number>,
+      genders: { 'Men': 0, 'Women': 0, 'Unisex': 0, 'Kids': 0 } as Record<string, number>,
+      frameShapes: { 'Rectangle': 0, 'Round': 0, 'Aviator': 0, 'Wayfarer': 0, 'Cat Eye': 0, 'Oval': 0 } as Record<string, number>,
+      colors: {} as Record<string, number>,
+      priceRanges: {
+        'Under ₹1000': 0,
+        '₹1000 - ₹2000': 0,
+        'Over ₹2000': 0
+      }
+    };
+
+    for (const p of baseProducts) {
+       if (productMatchesFilters(p, { ...parsedFilters, categoryIds: [] })) {
+          if (p.categoryId) facets.categories[p.categoryId] = (facets.categories[p.categoryId] || 0) + 1;
+       }
+       if (productMatchesFilters(p, { ...parsedFilters, brandIds: [] })) {
+          if (p.brandId) facets.brands[p.brandId] = (facets.brands[p.brandId] || 0) + 1;
+       }
+       if (productMatchesFilters(p, { ...parsedFilters, genders: [] })) {
+          if (p.gender) facets.genders[p.gender] = (facets.genders[p.gender] || 0) + 1;
+       }
+       if (productMatchesFilters(p, { ...parsedFilters, shapes: [] })) {
+          if (p.frameShape) facets.frameShapes[p.frameShape] = (facets.frameShapes[p.frameShape] || 0) + 1;
+       }
+       if (productMatchesFilters(p, { ...parsedFilters, colors: [] })) {
+          const activeVariants = p.variants.filter((v: any) => v.isActive);
+          const colors = new Set<string>();
+          for (const v of activeVariants) if (v.color) colors.add(v.color.toLowerCase());
+          for (const c of colors) {
+             const titleColor = c.charAt(0).toUpperCase() + c.slice(1);
+             facets.colors[titleColor] = (facets.colors[titleColor] || 0) + 1;
+          }
+       }
+       if (productMatchesFilters(p, { ...parsedFilters, priceRanges: [] })) {
+          const activeVariants = p.variants.filter((v: any) => v.isActive);
+          if (activeVariants.length > 0) {
+             let minPriceForProduct = Infinity;
+             for (const v of activeVariants) if (v.sellingPrice < minPriceForProduct) minPriceForProduct = v.sellingPrice;
+             if (minPriceForProduct < 1000) facets.priceRanges['Under ₹1000']++;
+             else if (minPriceForProduct <= 2000) facets.priceRanges['₹1000 - ₹2000']++;
+             else if (minPriceForProduct !== Infinity) facets.priceRanges['Over ₹2000']++;
+          }
+       }
     }
+
+    let products = baseProducts.filter(p => productMatchesFilters(p, parsedFilters));
 
     if (sort === 'price_asc' || sort === 'price_desc') {
       products.sort((a, b) => {
@@ -123,6 +211,10 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
         const bMin = Math.min(...b.variants.map((v: any) => v.sellingPrice), Infinity);
         return sort === 'price_asc' ? aMin - bMin : bMin - aMin;
       });
+    } else if (sort === 'rating') {
+      products.sort((a, b) => b.averageRating - a.averageRating);
+    } else {
+      products.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     }
 
     const pageNum = Math.max(1, Number(page));
@@ -130,11 +222,22 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
     const total = products.length;
     const start = (pageNum - 1) * limitNum;
     const paged = products.slice(start, start + limitNum);
+    const hasMore = total > start + limitNum;
 
     res.json({
       success: true,
       message: 'Products retrieved.',
-      data: { products: paged, pagination: { page: pageNum, limit: limitNum, total, totalPages: Math.ceil(total / limitNum) } },
+      data: { 
+        products: paged, 
+        facets,
+        pagination: { 
+          page: pageNum, 
+          limit: limitNum, 
+          total, 
+          totalPages: Math.ceil(total / limitNum),
+          hasMore
+        } 
+      },
     });
   } catch (err) {
     next(err);

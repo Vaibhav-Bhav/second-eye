@@ -43,7 +43,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { label: 'EYEGLASSES', to: '/products?category=eyeglasses' },
   { label: 'SUNGLASSES', to: '/products?category=sunglasses' },
-  { label: 'COMPUTER GLASSES', to: '/products?category=computer-glasses' },
+  { label: 'COMPUTER GLASSES', to: '/products?category=computer+glasses' },
   { label: 'FACE SHAPE AI', to: '/face-shape-ai' },
   { label: 'STORES', to: '/stores' },
 ];

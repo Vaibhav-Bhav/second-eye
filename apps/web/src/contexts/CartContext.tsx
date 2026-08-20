@@ -96,12 +96,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const subtotal = useMemo(
     () =>
-      items.reduce(
-        (sum, i) =>
-          sum +
-          i.quantity * (i.variant.sellingPrice + (i.lensOption?.additionalPrice ?? 0)),
-        0,
-      ),
+      items.reduce((sum, i) => {
+        if (!i) return sum;
+        const price = i.variant?.sellingPrice ?? (i as any).sellingPrice ?? 0;
+        return sum + (i.quantity || 0) * (price + (i.lensOption?.additionalPrice ?? 0));
+      }, 0),
     [items],
   );
 
