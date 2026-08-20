@@ -3,7 +3,8 @@ import { Link } from 'react-router';
 import type { Product } from '@secondeye/types';
 import { formatCurrencyINR } from '@secondeye/utils';
 import { useCart } from '../../contexts/CartContext';
-import { ShoppingBag, Check } from 'lucide-react';
+import { useCompare } from '../../contexts/CompareContext';
+import { ShoppingBag, Check, Scale } from 'lucide-react';
 
 interface ProductCardProps {
   product: Product;
@@ -14,6 +15,8 @@ interface ProductCardProps {
 // (owner-confirmed, see docs/schema-decisions.md #7).
 export default function ProductCard({ product }: ProductCardProps) {
   const { addItem } = useCart();
+  const { selectedProducts, toggleProduct } = useCompare();
+  
   const [isAdded, setIsAdded] = useState(false);
   const activeVariants = product.variants?.filter((v) => v.isActive) ?? [];
   const cheapest = activeVariants.reduce<typeof activeVariants[number] | undefined>((min, v) => {
@@ -25,6 +28,7 @@ export default function ProductCard({ product }: ProductCardProps) {
     cheapest?.images?.find((img) => img.isPrimary)?.imageUrl ?? cheapest?.images?.[0]?.imageUrl;
 
   const hasDiscount = cheapest && cheapest.mrp > cheapest.sellingPrice;
+  const isCompared = selectedProducts.some(p => p.id === product.id);
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -50,12 +54,29 @@ export default function ProductCard({ product }: ProductCardProps) {
     }
   };
 
+  const handleCompare = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleProduct(product);
+  };
+
   return (
     <Link
       to={`/products/${product.id}`}
-      className="card group overflow-hidden transition-shadow duration-150 hover:shadow-md"
+      className="card group overflow-hidden transition-shadow duration-150 hover:shadow-md relative"
     >
       <div className="aspect-[3/2] w-full overflow-hidden bg-neutral-50 relative">
+        <button
+          onClick={handleCompare}
+          className={`absolute top-2 left-2 z-10 p-2 rounded-full backdrop-blur-md shadow-sm transition-colors ${
+            isCompared 
+              ? 'bg-primary text-white' 
+              : 'bg-white/80 text-neutral-600 hover:bg-white hover:text-primary'
+          }`}
+          title={isCompared ? "Remove from Compare" : "Add to Compare"}
+        >
+          <Scale className="h-4 w-4" />
+        </button>
         {primaryImage ? (
           <img
             src={primaryImage}

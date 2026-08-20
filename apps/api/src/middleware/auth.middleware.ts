@@ -42,10 +42,17 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
       throw new ApiError(403, 'ACCOUNT_DISABLED', 'Account not found or disabled.');
     }
 
+    const roleName = Array.isArray(profile.roles) 
+      ? profile.roles[0]?.role_name 
+      : (profile.roles as any)?.role_name;
+
+    if (!roleName) {
+      throw new ApiError(403, 'FORBIDDEN', 'User role not found.');
+    }
+
     req.user = {
       id: profile.id,
-      // @ts-expect-error — supabase-js join typing; role_name comes through at runtime
-      role: profile.roles.role_name,
+      role: roleName,
       branchId: profile.branch_id,
     };
     next();

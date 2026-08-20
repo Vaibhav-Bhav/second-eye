@@ -101,11 +101,11 @@ export default function ProductListing() {
 
   useEffect(() => {
     const filters: Record<string, string[]> = {};
-    for (const [key, value] of searchParams.entries()) {
+    searchParams.forEach((value, key) => {
        if (key !== 'q' && key !== 'page') {
          filters[key] = value.split(',').filter(Boolean);
        }
-    }
+    });
     setLocalFilters(filters);
   }, [searchParams]);
 
@@ -190,7 +190,8 @@ export default function ProductListing() {
       <div className="flex flex-col gap-8 md:flex-row">
         {/* Sidebar Filters */}
         <aside className="w-full md:w-72 shrink-0 relative">
-          <div className="md:sticky md:top-24 space-y-1 pb-24 bg-white/50 rounded">
+          <div className="md:sticky md:top-24 flex flex-col md:max-h-[calc(100vh-8rem)] bg-white rounded-lg shadow-sm border border-neutral-200 overflow-hidden">
+            <div className="flex-1 overflow-y-auto p-4 space-y-1 no-scrollbar">
             
             <FilterAccordion title="Categories" defaultOpen>
               {categories?.map((cat) => {
@@ -295,8 +296,9 @@ export default function ProductListing() {
                 );
               })}
             </FilterAccordion>
+            </div>
             
-            <div className="fixed bottom-0 left-0 right-0 md:absolute md:bottom-auto md:left-auto md:right-auto md:w-full bg-white md:bg-transparent border-t border-neutral-200 md:border-none p-4 md:p-0 z-20 md:mt-8 pt-4">
+            <div className="sticky bottom-0 bg-white border-t border-neutral-200 p-4 z-10 w-full shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
               <button 
                 onClick={applyFilters}
                 className="w-full bg-primary text-white font-bold py-3.5 rounded-full shadow-md hover:bg-primary-hover hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-2 tracking-wider uppercase text-sm"
@@ -315,7 +317,7 @@ export default function ProductListing() {
                 <div key={i} className="h-80 animate-pulse rounded-lg bg-neutral-200" />
               ))}
             </div>
-          ) : productData?.products.length === 0 ? (
+          ) : productData?.products?.length === 0 ? (
             <div className="flex h-64 flex-col items-center justify-center rounded-lg border-2 border-dashed border-neutral-300">
               <p className="text-lg font-medium text-neutral-600">No products found</p>
               <p className="text-sm text-neutral-500">Try adjusting your filters.</p>

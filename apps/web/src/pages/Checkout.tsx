@@ -170,14 +170,14 @@ export default function Checkout() {
             {/* Mini Cart Items */}
             <div className="space-y-4 mb-6 max-h-60 overflow-y-auto pr-2">
               {items.map((item) => (
-                <div key={item.id} className="flex gap-4 items-center">
+                <div key={item.variantId} className="flex gap-4 items-center">
                   <div className="h-16 w-16 shrink-0 rounded-lg bg-surface border border-neutral-300/40 p-1">
-                    {item.variant?.images?.[0]?.imageUrl && (
-                      <img src={item.variant.images[0].imageUrl} alt="Product" className="h-full w-full object-contain" />
+                    {item.variant?.imageUrl && (
+                      <img src={item.variant.imageUrl} alt="Product" className="h-full w-full object-contain" />
                     )}
                   </div>
                   <div className="flex-1">
-                    <p className="text-sm font-bold text-primary line-clamp-1">{item.product?.productName}</p>
+                    <p className="text-sm font-bold text-primary line-clamp-1">{item.variant?.productName}</p>
                     <p className="text-xs text-neutral-500">Qty: {item.quantity} | {item.variant?.color}</p>
                   </div>
                   <p className="text-sm font-bold text-neutral-900">

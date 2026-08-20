@@ -52,6 +52,7 @@ function transformProduct(row: any) {
     averageRating: Number(row.average_rating),
     reviewCount: row.review_count,
     variants: (row.product_variants ?? []).map(transformVariant),
+    createdAt: row.created_at,
   };
 }
 
@@ -84,7 +85,7 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
       color,
     } = req.query as Record<string, string>;
 
-    let categoryIdsToFilter = category ? category.split(',').filter(Boolean) : [];
+    let categoryIdsToFilter = category ? category.split(',').map(s => s.trim()).filter(Boolean) : [];
 
     const slugs = categoryIdsToFilter.filter(id => !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id));
     if (slugs.length > 0) {
@@ -121,11 +122,11 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
 
     const parsedFilters = {
       categoryIds: categoryIdsToFilter,
-      brandIds: brand ? brand.split(',').filter(Boolean) : [],
-      genders: gender ? gender.split(',').filter(Boolean) : [],
-      shapes: frameShape ? frameShape.split(',').filter(Boolean) : [],
-      colors: color ? color.split(',').filter(Boolean).map(c => c.toLowerCase()) : [],
-      priceRanges: price ? price.split(',').filter(Boolean).map(r => {
+      brandIds: brand ? brand.split(',').map(s => s.trim()).filter(Boolean) : [],
+      genders: gender ? gender.split(',').map(s => s.trim()).filter(Boolean) : [],
+      shapes: frameShape ? frameShape.split(',').map(s => s.trim()).filter(Boolean) : [],
+      colors: color ? color.split(',').map(c => c.trim().toLowerCase()).filter(Boolean) : [],
+      priceRanges: price ? price.split(',').map(s => s.trim()).filter(Boolean).map(r => {
          const [minStr, maxStr] = r.split('-');
          const min = minStr && minStr !== 'null' ? Number(minStr) : 0;
          const max = maxStr && maxStr !== 'null' ? Number(maxStr) : Infinity;
@@ -140,13 +141,14 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
       if (filters.shapes && filters.shapes.length > 0 && !filters.shapes.includes(p.frameShape)) return false;
       
       const activeVariants = p.variants.filter((v: any) => v.isActive);
-      if (activeVariants.length === 0) return false;
 
       if (filters.colors && filters.colors.length > 0) {
+        if (activeVariants.length === 0) return false;
         if (!activeVariants.some((v: any) => v.color && filters.colors.includes(v.color.toLowerCase()))) return false;
       }
 
       if (filters.priceRanges && filters.priceRanges.length > 0) {
+         if (activeVariants.length === 0) return false;
          const prices = activeVariants.map((v: any) => v.sellingPrice);
          if (!prices.length) return false;
          const lowest = Math.min(...prices);

@@ -1,22 +1,119 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../lib/api-client';
 import { useCart } from '../contexts/CartContext';
+import { useAuth } from '../contexts/AuthContext';
+import { supabase } from '../lib/supabase';
+import { toast } from 'sonner';
 import type { Product, ProductVariant } from '@secondeye/types';
 import { formatCurrencyINR } from '@secondeye/utils';
 
 export default function ProductDetail() {
   const { id } = useParams<{ id: string }>();
   const { addItem } = useCart();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
   const [isAdded, setIsAdded] = useState(false);
+  const [isWishlisted, setIsWishlisted] = useState(false);
 
   const { data: product, isLoading } = useQuery({
     queryKey: ['product', id],
     queryFn: () => apiClient.get<Product>(`/products/${id}`),
     enabled: !!id,
   });
+
+  const activeVariants = product?.variants?.filter((v) => v.isActive) || [];
+  const currentVariant =
+    activeVariants.find((v) => v.id === selectedVariantId) || activeVariants[0];
+
+  const primaryImage =
+    currentVariant?.images?.find((img) => img.isPrimary)?.imageUrl ||
+    currentVariant?.images?.[0]?.imageUrl;
+
+  // Check initial wishlist state
+  useQuery({
+    queryKey: ['wishlistCheck', user?.id, currentVariant?.id],
+    queryFn: async () => {
+      if (!user || !currentVariant) return false;
+      const { data, error } = await supabase
+        .from('wishlists')
+        .select('id')
+        .eq('user_id', user.id)
+        .eq('variant_id', currentVariant.id)
+        .maybeSingle();
+      
+      if (error) {
+        console.error('Failed to check wishlist status:', error);
+        return false;
+      }
+      
+      const isSaved = !!data;
+      setIsWishlisted(isSaved);
+      return isSaved;
+    },
+    enabled: !!user && !!currentVariant,
+  });
+
+  const handleAddToCart = () => {
+    if (currentVariant && product) {
+      addItem({
+        variantId: currentVariant.id,
+        quantity: 1,
+        variant: {
+          id: currentVariant.id,
+          productId: product.id,
+          color: currentVariant.color,
+          frameSize: currentVariant.frameSize,
+          sku: currentVariant.sku,
+          sellingPrice: currentVariant.sellingPrice,
+          mrp: currentVariant.mrp,
+          productName: product.productName,
+          imageUrl: primaryImage,
+        },
+      });
+      setIsAdded(true);
+      setTimeout(() => setIsAdded(false), 2000);
+    }
+  };
+
+  const handleWishlist = async () => {
+    if (!user) {
+      toast.error('Please sign in to add items to your wishlist.');
+      return;
+    }
+    
+    if (!currentVariant) return;
+
+    try {
+      if (isWishlisted) {
+        const { error } = await supabase
+          .from('wishlists')
+          .delete()
+          .match({ user_id: user.id, variant_id: currentVariant.id });
+
+        if (error) throw error;
+        
+        setIsWishlisted(false);
+        queryClient.invalidateQueries({ queryKey: ['wishlist'] });
+        toast.success('Removed from wishlist');
+      } else {
+        const { error } = await supabase.from('wishlists').insert({
+          user_id: user.id,
+          variant_id: currentVariant.id,
+        });
+
+        if (error) throw error;
+        
+        setIsWishlisted(true);
+        queryClient.invalidateQueries({ queryKey: ['wishlist'] });
+        toast.success('Added to wishlist!');
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update wishlist');
+    }
+  };
 
   if (isLoading) {
     return (
@@ -37,36 +134,6 @@ export default function ProductDetail() {
       </div>
     );
   }
-
-  const activeVariants = product.variants?.filter((v) => v.isActive) || [];
-  const currentVariant =
-    activeVariants.find((v) => v.id === selectedVariantId) || activeVariants[0];
-
-  const primaryImage =
-    currentVariant?.images?.find((img) => img.isPrimary)?.imageUrl ||
-    currentVariant?.images?.[0]?.imageUrl;
-
-  const handleAddToCart = () => {
-    if (currentVariant) {
-      addItem({
-        variantId: currentVariant.id,
-        quantity: 1,
-        variant: {
-          id: currentVariant.id,
-          productId: product.id,
-          color: currentVariant.color,
-          frameSize: currentVariant.frameSize,
-          sku: currentVariant.sku,
-          sellingPrice: currentVariant.sellingPrice,
-          mrp: currentVariant.mrp,
-          productName: product.productName,
-          imageUrl: primaryImage,
-        },
-      });
-      setIsAdded(true);
-      setTimeout(() => setIsAdded(false), 2000);
-    }
-  };
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-8 lg:px-8">
@@ -178,8 +245,15 @@ export default function ProductDetail() {
               >
                 TRY IN 3D
               </Link>
-              <button className="flex items-center justify-center rounded-md border border-neutral-300 py-3 text-sm font-bold text-neutral-900 transition-colors hover:bg-surface">
-                ♡ WISHLIST
+              <button 
+                onClick={handleWishlist}
+                className={`flex items-center justify-center rounded-md border py-3 text-sm font-bold transition-colors ${
+                  isWishlisted 
+                    ? 'border-error text-error bg-error/5' 
+                    : 'border-neutral-300 text-neutral-900 hover:bg-surface'
+                }`}
+              >
+                {isWishlisted ? '♥ WISHLISTED' : '♡ WISHLIST'}
               </button>
             </div>
           </div>

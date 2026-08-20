@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCart } from '../../contexts/CartContext';
+import { CompareActionBar } from '../compare/CompareActionBar';
+import { CompareModal } from '../compare/CompareModal';
 
 /* ------------------------------------------------------------------ */
 /* SVG icon helpers — inline to avoid adding a dependency               */
@@ -56,6 +58,22 @@ export default function SiteLayout() {
   const { user, logout } = useAuth();
   const { itemCount } = useCart();
   const navigate = useNavigate();
+  
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (profileDropdownRef.current && !profileDropdownRef.current.contains(event.target as Node)) {
+        setProfileOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
+
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -157,21 +175,51 @@ export default function SiteLayout() {
             </Link>
 
             {user ? (
-              <div className="flex items-center gap-3">
-                <Link to="/profile" className="flex flex-col items-center gap-1 text-neutral-900 hover:text-primary transition-colors" title="Profile">
+              <div className="relative" ref={profileDropdownRef}>
+                <button
+                  type="button"
+                  onClick={() => setProfileOpen(!profileOpen)}
+                  className="flex flex-col items-center gap-1 text-neutral-900 hover:text-primary transition-colors focus:outline-none"
+                  title="Profile"
+                >
                   <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-bold">
                     {user.fullName.charAt(0).toUpperCase()}
                   </div>
                   <span className="text-[11px] font-semibold hidden xl:block">Profile</span>
-                </Link>
-                <button
-                  type="button"
-                  className="p-1 text-neutral-600 hover:text-error transition-colors"
-                  onClick={logout}
-                  title="Log out"
-                >
-                  <Icon d={icons.logout} className="h-5 w-5" />
                 </button>
+
+                {profileOpen && (
+                  <div className="absolute right-0 top-full mt-2 w-48 rounded-lg border border-neutral-200 bg-white shadow-lg py-1 z-50 animate-in fade-in zoom-in-95">
+                    <div className="px-4 py-2 border-b border-neutral-100">
+                      <p className="text-sm font-bold text-neutral-900 truncate">{user.fullName}</p>
+                      <p className="text-xs text-neutral-500 truncate">{user.email}</p>
+                    </div>
+                    <Link 
+                      to="/profile" 
+                      onClick={() => setProfileOpen(false)}
+                      className="block px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-50 hover:text-primary"
+                    >
+                      My Account
+                    </Link>
+                    <Link 
+                      to="/orders" 
+                      onClick={() => setProfileOpen(false)}
+                      className="block px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-50 hover:text-primary"
+                    >
+                      My Orders
+                    </Link>
+                    <button
+                      onClick={() => {
+                        setProfileOpen(false);
+                        logout();
+                        navigate('/');
+                      }}
+                      className="w-full text-left px-4 py-2 text-sm text-error hover:bg-error/5"
+                    >
+                      Log out
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <Link to="/login" className="flex flex-col items-center gap-1 text-neutral-900 hover:text-primary transition-colors" title="Sign In">
@@ -314,6 +362,8 @@ export default function SiteLayout() {
           </div>
         </div>
       </footer>
+      <CompareActionBar />
+      <CompareModal />
     </div>
   );
 }

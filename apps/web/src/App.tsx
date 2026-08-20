@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from 'react-router';
 import { AuthProvider } from './contexts/AuthContext';
 import { CartProvider } from './contexts/CartContext';
+import { CompareProvider } from './contexts/CompareContext';
 import { router } from './routes/router';
 
 const queryClient = new QueryClient({
@@ -14,12 +15,17 @@ const queryClient = new QueryClient({
   },
 });
 
+import { Toaster } from 'sonner';
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <CartProvider>
-          <RouterProvider router={router} />
+          <CompareProvider>
+            <RouterProvider router={router} />
+            <Toaster position="top-center" richColors />
+          </CompareProvider>
         </CartProvider>
       </AuthProvider>
     </QueryClientProvider>

@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
 import type { UserRole } from '@secondeye/types';
 import { supabase } from '../lib/supabase';
-import { apiClient } from '../lib/api-client';
+import type { Session } from '@supabase/supabase-js';
 
 export interface AuthUser {
   id: string;
@@ -19,111 +19,105 @@ interface AuthState {
   register: (data: { fullName: string; email: string; phone: string; password: string }) => Promise<void>;
   forgotPassword: (email: string) => Promise<void>;
   logout: () => void;
+  updateUser: (data: Partial<AuthUser>) => void;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
-
-const TOKEN_KEY = 'secondeye_access_token';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Resolve profile from the login response (or from a re-validation call)
-  const resolveUser = useCallback(
-    (profile: Record<string, unknown>): AuthUser => ({
-      id: profile.id as string,
-      fullName: profile.full_name as string,
-      email: profile.email as string,
-      phone: profile.phone as string | undefined,
-      role: ((profile.roles as Record<string, string>)?.role_name ??
-        profile.role) as UserRole,
-    }),
-    [],
-  );
-
-  // On mount: try to restore session from stored token
-  useEffect(() => {
-    const stored = localStorage.getItem(TOKEN_KEY);
-    if (!stored) {
+  const fetchAndSetUser = useCallback(async (session: Session | null) => {
+    if (!session) {
+      setUser(null);
+      setAccessToken(null);
       setIsLoading(false);
       return;
     }
 
-    setAccessToken(stored);
-    // Validate the stored token by fetching profile
-    supabase.auth
-      .getUser(stored)
-      .then(async ({ data }) => {
-        if (!data.user) throw new Error('Invalid session');
-        // Fetch the profile row — may 501 in dev, that's OK
-        try {
-          const profile = await apiClient.get<Record<string, unknown>>('/profile');
-          setUser(resolveUser(profile));
-        } catch {
-          // Profile endpoint may be 501 — use Supabase user metadata as fallback
-          setUser({
-            id: data.user.id,
-            fullName: data.user.user_metadata?.full_name as string ?? 'Customer',
-            email: data.user.email ?? '',
-            phone: data.user.user_metadata?.phone as string | undefined,
-            role: 'Customer',
-          });
-        }
-      })
-      .catch(() => {
-        // Token expired or invalid — clear it
-        localStorage.removeItem(TOKEN_KEY);
-        setAccessToken(null);
-        setUser(null);
-      })
-      .finally(() => setIsLoading(false));
-  }, [resolveUser]);
+    setAccessToken(session.access_token);
+    
+    try {
+      const { data, error } = await supabase
+        .from('users')
+        .select('id, full_name, email, phone, roles(role_name)')
+        .eq('id', session.user.id)
+        .single();
+        
+      if (error || !data) throw error;
+      
+      setUser({
+        id: data.id,
+        fullName: data.full_name,
+        email: data.email,
+        phone: data.phone || undefined,
+        role: ((data.roles as any)?.role_name ?? 'Customer') as UserRole,
+      });
+    } catch {
+      setUser({
+        id: session.user.id,
+        fullName: session.user.user_metadata?.full_name ?? 'Customer',
+        email: session.user.email ?? '',
+        phone: session.user.user_metadata?.phone,
+        role: 'Customer',
+      });
+    }
+    
+    setIsLoading(false);
+  }, []);
 
-  const login = useCallback(
-    async (email: string, password: string) => {
-      const res = await apiClient.post<{
-        accessToken: string;
-        user: Record<string, unknown>;
-      }>('/auth/login', { email, password });
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      fetchAndSetUser(session);
+    });
 
-      const resolved = resolveUser(res.user);
-      localStorage.setItem(TOKEN_KEY, res.accessToken);
-      setAccessToken(res.accessToken);
-      setUser(resolved);
-    },
-    [resolveUser],
-  );
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      fetchAndSetUser(session);
+    });
+
+    return () => subscription.unsubscribe();
+  }, [fetchAndSetUser]);
+
+  const login = useCallback(async (email: string, password: string) => {
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+  }, []);
 
   const register = useCallback(
     async (data: { fullName: string; email: string; phone: string; password: string }) => {
-      await apiClient.post('/auth/register', {
-        fullName: data.fullName,
+      const { error } = await supabase.auth.signUp({
         email: data.email,
-        phone: data.phone,
         password: data.password,
+        options: {
+          data: {
+            full_name: data.fullName,
+            phone: data.phone,
+          }
+        }
       });
-      // Registration successful — user needs to log in separately
+      if (error) throw error;
     },
-    [],
+    []
   );
 
   const forgotPassword = useCallback(async (email: string) => {
-    await apiClient.post('/auth/forgot-password', { email });
+    const { error } = await supabase.auth.resetPasswordForEmail(email);
+    if (error) throw error;
   }, []);
 
-  const logout = useCallback(() => {
-    localStorage.removeItem(TOKEN_KEY);
-    setAccessToken(null);
-    setUser(null);
-    // Fire-and-forget — server logout is a no-op (stateless JWT)
-    apiClient.post('/auth/logout').catch(() => {});
+  const logout = useCallback(async () => {
+    await supabase.auth.signOut();
+  }, []);
+
+  const updateUser = useCallback((data: Partial<AuthUser>) => {
+    setUser((prev) => (prev ? { ...prev, ...data } : null));
   }, []);
 
   return (
     <AuthContext.Provider
-      value={{ user, accessToken, isLoading, login, register, forgotPassword, logout }}
+      value={{ user, accessToken, isLoading, login, register, forgotPassword, logout, updateUser }}
     >
       {children}
     </AuthContext.Provider>
