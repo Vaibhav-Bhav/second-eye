@@ -126,7 +126,7 @@ export default function Wishlist() {
   }
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-10 lg:px-8 bg-surface min-h-[70vh]">
+    <div className="mx-auto max-w-[1440px] px-4 py-10 lg:px-8 bg-cream-light min-h-[70vh]">
       <h1 className="font-display text-3xl font-bold text-primary mb-8">My Wishlist</h1>
 
       {isLoading ? (
@@ -136,7 +136,7 @@ export default function Wishlist() {
           ))}
         </div>
       ) : wishlistItems.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-neutral-300/60 bg-white py-20 px-4 text-center shadow-sm">
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-cream-border bg-cream-surface py-20 px-4 text-center shadow-sm">
           <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-primary/5">
             <Heart className="h-10 w-10 text-primary" />
           </div>

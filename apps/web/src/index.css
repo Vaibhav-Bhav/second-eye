@@ -3,9 +3,9 @@
 @tailwind utilities;
 
 @layer base {
-  /* Body defaults — surface bg, neutral-900 text, Inter for all UI */
+  /* Body defaults — cream-light bg, neutral-900 text, Inter for all UI */
   body {
-    @apply bg-surface text-neutral-900 font-sans antialiased;
+    @apply bg-cream-light text-neutral-900 font-sans antialiased;
   }
 
   /* Consistent focus rings across all interactive elements */
@@ -27,7 +27,7 @@
 @layer components {
   /* Reusable card surface */
   .card {
-    @apply bg-white rounded-xl border border-neutral-300/40 shadow-sm;
+    @apply bg-cream-surface rounded-xl border border-cream-border shadow-sm;
   }
 
   /* Status badge base */
@@ -44,12 +44,12 @@
     @apply badge bg-warning-light text-warning;
   }
   .badge-neutral {
-    @apply badge bg-neutral-50 text-neutral-600;
+    @apply badge bg-cream-hover text-primary;
   }
 
   /* Form input base */
   .input {
-    @apply w-full rounded-lg border border-neutral-300 bg-white px-3 py-2
+    @apply w-full rounded-lg border border-cream-border bg-cream-input px-3 py-2
            text-sm text-neutral-900 placeholder:text-neutral-600/60
            focus:border-primary focus:ring-1 focus:ring-primary
            disabled:cursor-not-allowed disabled:opacity-50
@@ -70,9 +70,9 @@
   /* Secondary / outline button */
   .btn-secondary {
     @apply inline-flex items-center justify-center gap-2
-           rounded-lg border border-neutral-300 bg-white px-4 py-2.5
+           rounded-lg border border-cream-border bg-cream-surface px-4 py-2.5
            text-sm font-medium text-neutral-900
-           hover:bg-neutral-50 active:scale-[0.98]
+           hover:bg-cream-hover active:scale-[0.98]
            disabled:opacity-50 disabled:pointer-events-none
            transition-all duration-150;
   }
@@ -82,7 +82,7 @@
     @apply inline-flex items-center justify-center gap-2
            rounded-lg px-3 py-2
            text-sm font-medium text-neutral-600
-           hover:bg-neutral-50 hover:text-neutral-900
+           hover:bg-cream-hover hover:text-neutral-900
            disabled:opacity-50 disabled:pointer-events-none
            transition-all duration-150;
   }

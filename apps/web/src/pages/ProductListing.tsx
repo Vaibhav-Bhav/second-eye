@@ -33,7 +33,7 @@ const CaretUp = () => (
 function FilterAccordion({ title, children, defaultOpen = true }: { title: string, children: React.ReactNode, defaultOpen?: boolean }) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
   return (
-    <div className="border-b border-neutral-300/40 py-4">
+    <div className="border-b border-cream-border py-4">
       <button 
         onClick={() => setIsOpen(!isOpen)}
         className="flex w-full items-center justify-between text-sm font-bold text-primary uppercase tracking-wider"
@@ -67,7 +67,7 @@ function FilterOption({
       className="flex w-full items-center justify-between text-sm group pr-4"
     >
       <div className="flex items-center gap-3">
-        <div className={`flex h-4 w-4 items-center justify-center rounded border transition-colors ${isSelected ? 'bg-primary border-primary' : 'border-neutral-400 group-hover:border-primary'}`}>
+        <div className={`flex h-4 w-4 items-center justify-center rounded border transition-colors ${isSelected ? 'bg-primary border-primary' : 'border-cream-border group-hover:border-primary'}`}>
           {isSelected && (
             <svg className="h-3 w-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
@@ -178,7 +178,7 @@ export default function ProductListing() {
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-8 lg:px-8">
       {/* Header / Breadcrumbs */}
-      <div className="mb-8 border-b border-neutral-300 pb-4">
+      <div className="mb-8 border-b border-cream-border pb-4">
         <h1 className="font-display text-3xl font-bold text-primary capitalize">
           {searchQuery ? `Search: "${searchQuery}"` : 'Eyewear Collection'}
         </h1>
@@ -190,7 +190,7 @@ export default function ProductListing() {
       <div className="flex flex-col gap-8 md:flex-row">
         {/* Sidebar Filters */}
         <aside className="w-full md:w-72 shrink-0 relative">
-          <div className="md:sticky md:top-24 flex flex-col md:max-h-[calc(100vh-8rem)] bg-white rounded-lg shadow-sm border border-neutral-200 overflow-hidden">
+          <div className="md:sticky md:top-24 flex flex-col md:max-h-[calc(100vh-8rem)] bg-cream-surface rounded-lg shadow-sm border border-cream-border overflow-hidden">
             <div className="flex-1 overflow-y-auto p-4 space-y-1 no-scrollbar">
             
             <FilterAccordion title="Categories" defaultOpen>
@@ -298,7 +298,7 @@ export default function ProductListing() {
             </FilterAccordion>
             </div>
             
-            <div className="sticky bottom-0 bg-white border-t border-neutral-200 p-4 z-10 w-full shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+            <div className="sticky bottom-0 bg-cream-surface border-t border-cream-border p-4 z-10 w-full shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
               <button 
                 onClick={applyFilters}
                 className="w-full bg-primary text-white font-bold py-3.5 rounded-full shadow-md hover:bg-primary-hover hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-2 tracking-wider uppercase text-sm"
@@ -314,11 +314,11 @@ export default function ProductListing() {
           {isLoading ? (
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {[...Array(6)].map((_, i) => (
-                <div key={i} className="h-80 animate-pulse rounded-lg bg-neutral-200" />
+                <div key={i} className="h-80 animate-pulse rounded-lg bg-cream-surface" />
               ))}
             </div>
           ) : productData?.products?.length === 0 ? (
-            <div className="flex h-64 flex-col items-center justify-center rounded-lg border-2 border-dashed border-neutral-300">
+            <div className="flex h-64 flex-col items-center justify-center rounded-lg border-2 border-dashed border-cream-border">
               <p className="text-lg font-medium text-neutral-600">No products found</p>
               <p className="text-sm text-neutral-500">Try adjusting your filters.</p>
             </div>
@@ -336,7 +336,7 @@ export default function ProductListing() {
                   <button 
                     disabled={currentPage <= 1}
                     onClick={() => goToPage(currentPage - 1)}
-                    className="px-5 py-2.5 rounded-full border border-neutral-300 font-bold text-sm text-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed hover:border-primary hover:text-primary transition-colors"
+                    className="px-5 py-2.5 rounded-full border border-cream-border font-bold text-sm text-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed hover:border-primary hover:text-primary transition-colors"
                   >
                     Previous
                   </button>
@@ -344,7 +344,7 @@ export default function ProductListing() {
                   <button 
                     disabled={!hasMore}
                     onClick={() => goToPage(currentPage + 1)}
-                    className="px-5 py-2.5 rounded-full border border-neutral-300 font-bold text-sm text-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed hover:border-primary hover:text-primary transition-colors"
+                    className="px-5 py-2.5 rounded-full border border-cream-border font-bold text-sm text-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed hover:border-primary hover:text-primary transition-colors"
                   >
                     Next
                   </button>

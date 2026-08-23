@@ -1,5 +1,7 @@
 // Thin fetch wrapper matching API_Design.docx's response envelope
 // ({ success, message, data } / { success, message, error }).
+import { supabase } from './supabase';
+
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5000/api/v1';
 
 interface ApiSuccess<T> {
@@ -22,7 +24,9 @@ export class ApiRequestError extends Error {
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = localStorage.getItem('secondeye_access_token');
+  // Dynamically read the token from the active Supabase session
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData?.session?.access_token ?? null;
 
   const res = await fetch(`${BASE_URL}${path}`, {
     ...options,

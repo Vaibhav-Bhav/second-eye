@@ -1,0 +1,537 @@
+import { useState, useRef } from 'react';
+import { X, ChevronRight, ChevronLeft, Eye, Layers, ClipboardList, Check, Loader2, UploadCloud, Clock, Edit3 } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../contexts/AuthContext';
+import { toast } from 'sonner';
+import { formatCurrencyINR } from '@secondeye/utils';
+import type { LensOption, ProductVariant, Product } from '@secondeye/types';
+import { PrescriptionValuePicker } from './PrescriptionValuePicker';
+
+interface LensPackageRow {
+  id: string;
+  name: string;
+  description: string | null;
+  price: number;
+  is_active: boolean;
+}
+
+interface LensOptionRow {
+  id: string;
+  lens_name: string;
+  description: string | null;
+  additional_price: number;
+  is_active: boolean;
+}
+
+interface PrescriptionForm {
+  rightSph: string;
+  rightCyl: string;
+  rightAxis: string;
+  leftSph: string;
+  leftCyl: string;
+  leftAxis: string;
+  patientName: string;
+  patientPhone: string;
+}
+
+type PowerSubmissionMethod = 'manual' | 'upload' | 'later' | null;
+
+interface LensConfiguratorProps {
+  isOpen: boolean;
+  onClose: () => void;
+  variant: ProductVariant;
+  product: Product;
+  primaryImage?: string;
+  /** When set, the configurator is in "edit" mode — it updates the existing cart row instead of inserting. */
+  editCartItemId?: string;
+  initialLensTypeId?: string;
+  initialLensPackageId?: string;
+  initialPrescription?: any;
+}
+
+const STEPS = [
+  { label: 'Power Type', icon: Eye },
+  { label: 'Lens Package', icon: Layers },
+  { label: 'Prescription', icon: ClipboardList },
+];
+
+export default function LensConfigurator({ isOpen, onClose, variant, product, primaryImage, editCartItemId, initialLensTypeId, initialLensPackageId, initialPrescription }: LensConfiguratorProps) {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+
+  const [step, setStep] = useState(0);
+  const [selectedLensOption, setSelectedLensOption] = useState<LensOptionRow | null>(null);
+  const [selectedPackage, setSelectedPackage] = useState<LensPackageRow | null>(null);
+  const [powerSubmissionMethod, setPowerSubmissionMethod] = useState<PowerSubmissionMethod>(null);
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
+  
+  const [activePicker, setActivePicker] = useState<{ field: keyof PrescriptionForm, type: 'sph_cyl' | 'axis', title: string } | null>(null);
+  
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [prescription, setPrescription] = useState<PrescriptionForm>({
+    rightSph: '', rightCyl: '', rightAxis: '',
+    leftSph: '', leftCyl: '', leftAxis: '',
+    patientName: user?.fullName || '', patientPhone: '',
+  });
+
+  // Fetch lens_options (power types)
+  const { data: lensOptions = [] } = useQuery({
+    queryKey: ['lens-options'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('lens_options')
+        .select('*')
+        .eq('is_active', true)
+        .order('additional_price');
+      if (error) throw error;
+      return data as LensOptionRow[];
+    },
+    enabled: isOpen,
+  });
+
+  // Fetch lens_packages (upgrade tiers)
+  const { data: lensPackages = [] } = useQuery({
+    queryKey: ['lens-packages'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('lens_packages')
+        .select('*')
+        .eq('is_active', true)
+        .order('price');
+      if (error) throw error;
+      return data as LensPackageRow[];
+    },
+    enabled: isOpen,
+  });
+
+  const isZeroPower = selectedLensOption?.lens_name === 'Zero Power';
+  const totalSteps = isZeroPower ? 2 : 3;
+
+  const lensPrice = (selectedLensOption?.additional_price || 0) + (selectedPackage?.price || 0);
+  const totalPrice = variant.sellingPrice + lensPrice;
+
+  const handleAddToCart = async () => {
+    if (!user) {
+      toast.error('Please sign in to add items to your cart.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      let prescriptionData: any = null;
+      if (!isZeroPower) {
+        if (powerSubmissionMethod === 'later') {
+          prescriptionData = { type: 'later' };
+        } else if (powerSubmissionMethod === 'upload') {
+          // Mock upload: in real life, upload to storage bucket and get URL
+          prescriptionData = { type: 'upload', fileName: uploadedFile?.name || 'prescription.pdf' };
+        } else {
+          prescriptionData = {
+            type: 'manual',
+            rightSph: prescription.rightSph,
+            rightCyl: prescription.rightCyl,
+            rightAxis: prescription.rightAxis,
+            leftSph: prescription.leftSph,
+            leftCyl: prescription.leftCyl,
+            leftAxis: prescription.leftAxis,
+            patientName: prescription.patientName,
+            patientPhone: prescription.patientPhone,
+          };
+        }
+      }
+
+      if (editCartItemId) {
+        // Edit mode: update the existing cart row
+        const { error } = await supabase.from('cart').update({
+          lens_type_id: selectedLensOption?.id || null,
+          lens_package_id: selectedPackage?.id || null,
+          prescription: prescriptionData,
+        }).eq('id', editCartItemId);
+        if (error) throw error;
+        queryClient.invalidateQueries({ queryKey: ['cart-items'] });
+        toast.success('Lens details updated!');
+        onClose();
+      } else {
+        const { error } = await supabase.from('cart').insert({
+          user_id: user.id,
+          variant_id: variant.id,
+          lens_type_id: selectedLensOption?.id || null,
+          lens_package_id: selectedPackage?.id || null,
+          prescription: prescriptionData,
+          quantity: 1,
+        });
+        if (error) throw error;
+        queryClient.invalidateQueries({ queryKey: ['cart-items'] });
+        toast.success('Added to cart with lens configuration!');
+        onClose();
+      }
+    } catch (err: any) {
+      console.error('Cart insert failed:', err);
+      toast.error(err.message || 'Failed to add to cart.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const canProceed = () => {
+    if (step === 0) return !!selectedLensOption;
+    if (step === 1) return !!selectedPackage;
+    if (step === 2) {
+      if (powerSubmissionMethod === 'later') return true;
+      if (powerSubmissionMethod === 'upload') return !!uploadedFile;
+      if (powerSubmissionMethod === 'manual') {
+        return prescription.patientName.trim() !== '' && prescription.patientPhone.trim() !== '';
+      }
+      return false; // null method
+    }
+    return false;
+  };
+
+  const handleNext = () => {
+    if (step === 1 && isZeroPower) {
+      handleAddToCart();
+      return;
+    }
+    if (step === 2 && !powerSubmissionMethod) {
+      toast.error('Please select how you want to submit your power.');
+      return;
+    }
+    if (step === totalSteps - 1) {
+      handleAddToCart();
+      return;
+    }
+    setStep((s) => s + 1);
+  };
+
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+      <div className="relative w-full max-w-2xl rounded-2xl bg-white shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-cream-border px-6 py-4 bg-cream-surface">
+          <div className="flex items-center gap-3">
+            {primaryImage && (
+              <img src={primaryImage} alt="" className="h-10 w-14 rounded-lg object-cover border border-cream-border" />
+            )}
+            <div>
+              <h2 className="font-display text-lg font-bold text-primary">{product.productName}</h2>
+              <p className="text-xs text-neutral-500">{variant.color} • {formatCurrencyINR(variant.sellingPrice)}</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="rounded-full p-2 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 transition-colors">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Step Progress */}
+        <div className="flex items-center gap-2 px-6 py-3 bg-cream-light border-b border-cream-border">
+          {STEPS.slice(0, totalSteps).map((s, i) => (
+            <div key={s.label} className="flex items-center gap-2 flex-1">
+              <div className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-colors ${
+                i < step ? 'bg-success text-white' :
+                i === step ? 'bg-primary text-white' :
+                'bg-neutral-200 text-neutral-500'
+              }`}>
+                {i < step ? <Check className="h-4 w-4" /> : i + 1}
+              </div>
+              <span className={`text-xs font-medium ${i === step ? 'text-primary' : 'text-neutral-500'}`}>
+                {s.label}
+              </span>
+              {i < totalSteps - 1 && <div className="flex-1 h-px bg-neutral-200" />}
+            </div>
+          ))}
+        </div>
+
+        {/* Content */}
+        <div className="px-6 py-6 max-h-[60vh] overflow-y-auto bg-cream-surface">
+          {/* STEP 0: Power Type Selection */}
+          {step === 0 && (
+            <div className="space-y-3">
+              <h3 className="text-sm font-bold text-neutral-900 mb-4">Select your lens type</h3>
+              {lensOptions.map((opt) => (
+                <button
+                  key={opt.id}
+                  onClick={() => setSelectedLensOption(opt)}
+                  className={`w-full flex items-center justify-between rounded-xl border-2 p-4 text-left transition-all ${
+                    selectedLensOption?.id === opt.id
+                      ? 'border-primary bg-primary/5 shadow-sm'
+                      : 'border-cream-border hover:border-neutral-300 bg-cream-light'
+                  }`}
+                >
+                  <div>
+                    <p className="font-bold text-neutral-900">{opt.lens_name}</p>
+                    {opt.description && <p className="mt-1 text-xs text-neutral-500">{opt.description}</p>}
+                  </div>
+                  {opt.additional_price > 0 ? (
+                    <span className="text-sm font-bold text-secondary-dark">+{formatCurrencyINR(opt.additional_price)}</span>
+                  ) : (
+                    <span className="text-xs font-bold text-success">FREE</span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* STEP 1: Lens Package Selection */}
+          {step === 1 && (
+            <div className="space-y-3">
+              <h3 className="text-sm font-bold text-neutral-900 mb-4">Choose your lens package</h3>
+              {lensPackages.map((pkg) => (
+                <button
+                  key={pkg.id}
+                  onClick={() => setSelectedPackage(pkg)}
+                  className={`w-full flex items-center justify-between rounded-xl border-2 p-4 text-left transition-all ${
+                    selectedPackage?.id === pkg.id
+                      ? 'border-primary bg-primary/5 shadow-sm'
+                      : 'border-cream-border hover:border-neutral-300 bg-cream-light'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className="font-bold text-neutral-900">{pkg.name}</p>
+                      {pkg.price === 0 && <span className="rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-bold text-success">INCLUDED</span>}
+                    </div>
+                    {pkg.description && <p className="mt-1 text-xs text-neutral-500">{pkg.description}</p>}
+                  </div>
+                  {pkg.price > 0 ? (
+                    <span className="text-sm font-bold text-secondary-dark whitespace-nowrap">+{formatCurrencyINR(pkg.price)}</span>
+                  ) : (
+                    <span className="text-xs font-bold text-success">FREE</span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* STEP 2: Prescription Form / Selection */}
+          {step === 2 && !isZeroPower && (
+            <div className="space-y-5">
+              {!powerSubmissionMethod ? (
+                <>
+                  <h3 className="text-sm font-bold text-neutral-900 mb-4">How would you like to provide your power?</h3>
+                  <div className="space-y-3">
+                    <button
+                      onClick={() => setPowerSubmissionMethod('later')}
+                      className="w-full flex items-center gap-4 rounded-xl border-2 border-cream-border bg-cream-light p-4 text-left hover:border-primary hover:bg-primary/5 transition-all"
+                    >
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cream-surface border border-cream-border text-primary">
+                        <Clock className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <p className="font-bold text-neutral-900">Submit Power Later</p>
+                        <p className="mt-1 text-xs text-neutral-500">Checkout now and share it with us within 15 days.</p>
+                      </div>
+                    </button>
+                    
+                    <button
+                      onClick={() => setPowerSubmissionMethod('upload')}
+                      className="w-full flex items-center gap-4 rounded-xl border-2 border-cream-border bg-cream-light p-4 text-left hover:border-primary hover:bg-primary/5 transition-all"
+                    >
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cream-surface border border-cream-border text-primary">
+                        <UploadCloud className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <p className="font-bold text-neutral-900">Upload Prescription</p>
+                        <p className="mt-1 text-xs text-neutral-500">Upload a photo or PDF of your prescription.</p>
+                      </div>
+                    </button>
+
+                    <button
+                      onClick={() => setPowerSubmissionMethod('manual')}
+                      className="w-full flex items-center gap-4 rounded-xl border-2 border-cream-border bg-cream-light p-4 text-left hover:border-primary hover:bg-primary/5 transition-all"
+                    >
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cream-surface border border-cream-border text-primary">
+                        <Edit3 className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <p className="font-bold text-neutral-900">Enter Power Manually</p>
+                        <p className="mt-1 text-xs text-neutral-500">Type in your SPH, CYL, and AXIS values.</p>
+                      </div>
+                    </button>
+                  </div>
+                </>
+              ) : powerSubmissionMethod === 'upload' ? (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-sm font-bold text-neutral-900">Upload Prescription</h3>
+                      <p className="text-xs text-neutral-500 mt-1">Supported formats: JPG, PNG, PDF</p>
+                    </div>
+                    <button onClick={() => setPowerSubmissionMethod(null)} className="text-xs font-bold text-primary hover:underline">Change</button>
+                  </div>
+                  <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-cream-border border-dashed rounded-xl cursor-pointer bg-cream-light hover:bg-cream-hover transition-colors">
+                    <div className="flex flex-col items-center justify-center pt-5 pb-6">
+                      <UploadCloud className="w-8 h-8 mb-3 text-neutral-400" />
+                      {uploadedFile ? (
+                        <p className="mb-2 text-sm font-bold text-primary">{uploadedFile.name}</p>
+                      ) : (
+                        <p className="mb-2 text-sm text-neutral-500"><span className="font-semibold">Click to upload</span> or drag and drop</p>
+                      )}
+                    </div>
+                    <input type="file" className="hidden" accept="image/*,.pdf" onChange={(e) => {
+                      if (e.target.files && e.target.files[0]) {
+                        setUploadedFile(e.target.files[0]);
+                      }
+                    }} />
+                  </label>
+                </div>
+              ) : powerSubmissionMethod === 'manual' ? (
+                <>
+                  <div className="flex items-center justify-between mb-1">
+                    <h3 className="text-sm font-bold text-neutral-900">Enter your prescription</h3>
+                    <button onClick={() => setPowerSubmissionMethod(null)} className="text-xs font-bold text-primary hover:underline">Change</button>
+                  </div>
+                  <p className="text-xs text-neutral-500 mb-4">You can find these values on your eye prescription from your optometrist.</p>
+                  
+                  {/* Right Eye */}
+                  <div>
+                    <p className="text-xs font-bold text-neutral-700 mb-2">Right Eye (OD)</p>
+                    <div className="grid grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-[10px] font-medium text-neutral-500 mb-1">SPH</label>
+                        <button 
+                          onClick={() => setActivePicker({ field: 'rightSph', type: 'sph_cyl', title: 'Right Eye SPH' })}
+                          className="w-full text-left rounded-lg border border-cream-border px-3 py-2 text-sm bg-cream-input hover:border-primary transition-colors min-h-[38px]"
+                        >
+                          {prescription.rightSph || <span className="text-neutral-400">Select</span>}
+                        </button>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-medium text-neutral-500 mb-1">CYL</label>
+                        <button 
+                          onClick={() => setActivePicker({ field: 'rightCyl', type: 'sph_cyl', title: 'Right Eye CYL' })}
+                          className="w-full text-left rounded-lg border border-cream-border px-3 py-2 text-sm bg-cream-input hover:border-primary transition-colors min-h-[38px]"
+                        >
+                          {prescription.rightCyl || <span className="text-neutral-400">Select</span>}
+                        </button>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-medium text-neutral-500 mb-1">AXIS</label>
+                        <button 
+                          onClick={() => setActivePicker({ field: 'rightAxis', type: 'axis', title: 'Right Eye AXIS' })}
+                          className="w-full text-left rounded-lg border border-cream-border px-3 py-2 text-sm bg-cream-input hover:border-primary transition-colors min-h-[38px]"
+                        >
+                          {prescription.rightAxis || <span className="text-neutral-400">Select</span>}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+              
+              {/* Left Eye */}
+              <div>
+                <p className="text-xs font-bold text-neutral-700 mb-2">Left Eye (OS)</p>
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-medium text-neutral-500 mb-1">SPH</label>
+                    <button 
+                      onClick={() => setActivePicker({ field: 'leftSph', type: 'sph_cyl', title: 'Left Eye SPH' })}
+                      className="w-full text-left rounded-lg border border-cream-border px-3 py-2 text-sm bg-cream-input hover:border-primary transition-colors min-h-[38px]"
+                    >
+                      {prescription.leftSph || <span className="text-neutral-400">Select</span>}
+                    </button>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-medium text-neutral-500 mb-1">CYL</label>
+                    <button 
+                      onClick={() => setActivePicker({ field: 'leftCyl', type: 'sph_cyl', title: 'Left Eye CYL' })}
+                      className="w-full text-left rounded-lg border border-cream-border px-3 py-2 text-sm bg-cream-input hover:border-primary transition-colors min-h-[38px]"
+                    >
+                      {prescription.leftCyl || <span className="text-neutral-400">Select</span>}
+                    </button>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-medium text-neutral-500 mb-1">AXIS</label>
+                    <button 
+                      onClick={() => setActivePicker({ field: 'leftAxis', type: 'axis', title: 'Left Eye AXIS' })}
+                      className="w-full text-left rounded-lg border border-cream-border px-3 py-2 text-sm bg-cream-input hover:border-primary transition-colors min-h-[38px]"
+                    >
+                      {prescription.leftAxis || <span className="text-neutral-400">Select</span>}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t border-cream-border pt-4 mt-6">
+                <p className="text-xs font-bold text-neutral-700 mb-2">Patient Details</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-medium text-neutral-500 mb-1">Name *</label>
+                    <input type="text" required className="w-full rounded-lg border border-cream-border bg-cream-input px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
+                      value={prescription.patientName} onChange={(e) => setPrescription(p => ({ ...p, patientName: e.target.value }))} />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-medium text-neutral-500 mb-1">Phone *</label>
+                    <input type="tel" required className="w-full rounded-lg border border-cream-border bg-cream-input px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
+                      value={prescription.patientPhone} onChange={(e) => setPrescription(p => ({ ...p, patientPhone: e.target.value }))} />
+                  </div>
+                </div>
+              </div>
+            </>
+            ) : powerSubmissionMethod === 'later' ? (
+              <div className="py-6 text-center">
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-primary/10 mb-4">
+                  <Check className="h-8 w-8 text-primary" />
+                </div>
+                <h3 className="text-lg font-bold text-neutral-900 mb-2">We'll get your power later!</h3>
+                <p className="text-sm text-neutral-600">You can proceed with checkout now. Our team will contact you to collect your prescription, or you can update it in your account within 15 days.</p>
+                <button onClick={() => setPowerSubmissionMethod(null)} className="mt-6 text-sm font-bold text-primary hover:underline">Choose a different option</button>
+              </div>
+            ) : null}
+            </div>
+          )}
+        </div>
+
+        {/* Footer — Price Summary + Navigation */}
+        <div className="border-t border-cream-border bg-cream-light px-6 py-4">
+          {/* Running Total */}
+          <div className="flex items-center justify-between mb-4">
+            <div className="text-sm text-neutral-600">
+              <span>Frame: {formatCurrencyINR(variant.sellingPrice)}</span>
+              {lensPrice > 0 && <span className="ml-2">+ Lenses: {formatCurrencyINR(lensPrice)}</span>}
+            </div>
+            <div className="text-lg font-bold text-primary">{formatCurrencyINR(totalPrice)}</div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {step > 0 && (
+              <button
+                onClick={() => setStep((s) => s - 1)}
+                className="flex items-center gap-1 rounded-lg border border-cream-border bg-cream-surface px-4 py-3 text-sm font-medium text-neutral-700 hover:bg-cream-hover transition-colors"
+              >
+                <ChevronLeft className="h-4 w-4" /> Back
+              </button>
+            )}
+            <button
+              onClick={handleNext}
+              disabled={!canProceed() || isSubmitting}
+              className="flex-1 flex items-center justify-center gap-2 rounded-lg bg-primary py-3 text-sm font-bold text-white transition-colors hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isSubmitting ? (
+                <><Loader2 className="h-4 w-4 animate-spin" /> Adding...</>
+              ) : step === totalSteps - 1 || (step === 1 && isZeroPower) ? (
+                <>ADD TO CART</>
+              ) : (
+                <>Continue <ChevronRight className="h-4 w-4" /></>
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <PrescriptionValuePicker 
+        isOpen={!!activePicker}
+        onClose={() => setActivePicker(null)}
+        onSelect={(val) => {
+          if (activePicker) {
+            setPrescription(p => ({ ...p, [activePicker.field]: val }));
+          }
+        }}
+        title={activePicker?.title || ''}
+        type={activePicker?.type || 'sph_cyl'}
+      />
+    </div>
+  );
+}

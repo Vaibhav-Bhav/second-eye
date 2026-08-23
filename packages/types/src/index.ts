@@ -95,6 +95,35 @@ export interface LensOption {
   isActive: boolean;
 }
 
+export interface LensPackage {
+  id: string;
+  name: string;
+  description?: string;
+  price: number;
+  isActive: boolean;
+}
+
+export interface Prescription {
+  rightSph: string;
+  rightCyl: string;
+  rightAxis: string;
+  leftSph: string;
+  leftCyl: string;
+  leftAxis: string;
+  patientName: string;
+  patientPhone: string;
+}
+
+export interface CartRow {
+  id: string;
+  userId: string;
+  variantId: string;
+  lensTypeId?: string | null;
+  lensPackageId?: string | null;
+  prescription?: Prescription | null;
+  quantity: number;
+}
+
 export interface BranchInventory {
   id: string;
   branchId: string;
@@ -151,6 +180,8 @@ export interface Order {
   grandTotal: number;
   orderStatus: OrderStatus;
   paymentStatus: PaymentStatus;
+  razorpayOrderId?: string | null;
+  razorpayPaymentId?: string | null;
   createdAt: string;
 }
 
@@ -159,6 +190,8 @@ export interface OrderItem {
   orderId: string;
   variantId: string;
   lensTypeId?: string | null;
+  lensPackageId?: string | null;
+  prescription?: Prescription | null;
   quantity: number;
   unitPrice: number;
   totalPrice: number;

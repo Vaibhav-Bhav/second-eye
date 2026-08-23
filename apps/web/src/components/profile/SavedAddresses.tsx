@@ -154,7 +154,7 @@ export function SavedAddresses() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between border-b border-neutral-200 pb-4">
+      <div className="flex items-center justify-between border-b border-cream-border pb-4">
         <h2 className="text-xl font-bold text-neutral-900">Saved Addresses</h2>
         {!isAdding && (
           <button 
@@ -167,7 +167,7 @@ export function SavedAddresses() {
       </div>
 
       {isAdding && (
-        <div className="bg-neutral-50 rounded-xl p-6 border border-neutral-200 shadow-sm animate-in fade-in slide-in-from-top-4">
+        <div className="bg-cream-surface rounded-xl p-6 border border-cream-border shadow-sm animate-in fade-in slide-in-from-top-4">
           <h3 className="font-bold text-lg mb-4 text-neutral-900">Add New Address</h3>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -175,7 +175,7 @@ export function SavedAddresses() {
                 <label className="block text-sm font-medium text-neutral-700 mb-1">Full Name</label>
                 <input 
                   {...register('fullName')} 
-                  className="w-full rounded-md border border-neutral-300 p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
+                  className="w-full rounded-md border border-cream-border bg-cream-input p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
                   placeholder="John Doe"
                 />
                 {errors.fullName && <p className="text-xs text-error mt-1">{errors.fullName.message}</p>}
@@ -184,7 +184,7 @@ export function SavedAddresses() {
                 <label className="block text-sm font-medium text-neutral-700 mb-1">Phone Number</label>
                 <input 
                   {...register('phone')} 
-                  className="w-full rounded-md border border-neutral-300 p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
+                  className="w-full rounded-md border border-cream-border bg-cream-input p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
                   placeholder="9876543210"
                 />
                 {errors.phone && <p className="text-xs text-error mt-1">{errors.phone.message}</p>}
@@ -195,7 +195,7 @@ export function SavedAddresses() {
               <label className="block text-sm font-medium text-neutral-700 mb-1">Address Line 1</label>
               <input 
                 {...register('addressLine1')} 
-                className="w-full rounded-md border border-neutral-300 p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
+                className="w-full rounded-md border border-cream-border bg-cream-input p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
                 placeholder="Flat/House No, Building, Street"
               />
               {errors.addressLine1 && <p className="text-xs text-error mt-1">{errors.addressLine1.message}</p>}
@@ -205,7 +205,7 @@ export function SavedAddresses() {
               <label className="block text-sm font-medium text-neutral-700 mb-1">Address Line 2 (Optional)</label>
               <input 
                 {...register('addressLine2')} 
-                className="w-full rounded-md border border-neutral-300 p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
+                className="w-full rounded-md border border-cream-border bg-cream-input p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
                 placeholder="Landmark, Area, etc."
               />
             </div>
@@ -215,7 +215,7 @@ export function SavedAddresses() {
                 <label className="block text-sm font-medium text-neutral-700 mb-1">City</label>
                 <input 
                   {...register('city')} 
-                  className="w-full rounded-md border border-neutral-300 p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
+                  className="w-full rounded-md border border-cream-border bg-cream-input p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
                 />
                 {errors.city && <p className="text-xs text-error mt-1">{errors.city.message}</p>}
               </div>
@@ -223,7 +223,7 @@ export function SavedAddresses() {
                 <label className="block text-sm font-medium text-neutral-700 mb-1">State</label>
                 <input 
                   {...register('state')} 
-                  className="w-full rounded-md border border-neutral-300 p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
+                  className="w-full rounded-md border border-cream-border bg-cream-input p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
                 />
                 {errors.state && <p className="text-xs text-error mt-1">{errors.state.message}</p>}
               </div>
@@ -231,7 +231,7 @@ export function SavedAddresses() {
                 <label className="block text-sm font-medium text-neutral-700 mb-1">Pincode</label>
                 <input 
                   {...register('pincode')} 
-                  className="w-full rounded-md border border-neutral-300 p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
+                  className="w-full rounded-md border border-cream-border bg-cream-input p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
                 />
                 {errors.pincode && <p className="text-xs text-error mt-1">{errors.pincode.message}</p>}
               </div>
@@ -254,7 +254,7 @@ export function SavedAddresses() {
               <label htmlFor="isDefault" className="text-sm text-neutral-700 cursor-pointer">Make this my default address</label>
             </div>
 
-            <div className="flex justify-end gap-3 pt-4 border-t border-neutral-200">
+            <div className="flex justify-end gap-3 pt-4 border-t border-cream-border">
               <button 
                 type="button" 
                 onClick={() => { setIsAdding(false); reset(); }}
@@ -275,7 +275,7 @@ export function SavedAddresses() {
       )}
 
       {!isAdding && (!addresses || addresses.length === 0) && (
-        <div className="flex flex-col items-center justify-center h-64 bg-neutral-50 rounded-xl border-2 border-dashed border-neutral-200 text-neutral-500">
+        <div className="flex flex-col items-center justify-center h-64 bg-cream-light rounded-xl border-2 border-dashed border-cream-border text-neutral-500">
           <MapPin className="h-12 w-12 mb-4 text-neutral-300" />
           <p className="text-lg font-medium text-neutral-900 mb-2">No Saved Addresses</p>
           <p className="text-sm mb-6 text-center max-w-sm">You haven't added any addresses yet. Add a delivery address to make checkout faster.</p>
@@ -291,18 +291,18 @@ export function SavedAddresses() {
       {!isAdding && addresses && addresses.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {addresses.map((address) => (
-            <div key={address.id} className={`p-5 rounded-xl border ${address.is_default ? 'border-primary/50 bg-primary/5' : 'border-neutral-200 bg-white'} relative shadow-sm hover:shadow-md transition-shadow group`}>
+            <div key={address.id} className={`p-5 rounded-xl border ${address.is_default ? 'border-primary/50 bg-primary/5' : 'border-cream-border bg-cream-surface'} relative shadow-sm hover:shadow-md transition-shadow group`}>
               {address.is_default && (
                 <span className="absolute top-4 right-4 bg-primary text-white text-[10px] font-bold px-2 py-1 rounded-full uppercase tracking-wider">
                   Default
                 </span>
               )}
               <div className="flex items-center gap-2 mb-3">
-                <div className="p-1.5 bg-neutral-100 rounded-md text-neutral-600">
+                <div className="p-1.5 bg-cream-light rounded-md text-neutral-600">
                   {getIcon(address.address_type)}
                 </div>
                 <h3 className="font-bold text-neutral-900">{address.full_name}</h3>
-                <span className="text-xs font-medium text-neutral-500 ml-1 py-0.5 px-2 bg-neutral-100 rounded-full">{address.address_type}</span>
+                <span className="text-xs font-medium text-neutral-500 ml-1 py-0.5 px-2 bg-cream-light rounded-full">{address.address_type}</span>
               </div>
               <div className="text-sm text-neutral-600 space-y-1 mb-4">
                 <p>{address.address_line1}</p>
@@ -311,7 +311,7 @@ export function SavedAddresses() {
                 <p className="pt-1 font-medium text-neutral-800">Phone: {address.phone}</p>
               </div>
               
-              <div className="flex items-center gap-4 pt-4 border-t border-neutral-100 mt-auto">
+              <div className="flex items-center gap-4 pt-4 border-t border-cream-border mt-auto">
                 <button 
                   onClick={() => {/* TODO: Edit */}}
                   className="flex items-center gap-1.5 text-xs font-bold text-neutral-500 hover:text-primary transition-colors"

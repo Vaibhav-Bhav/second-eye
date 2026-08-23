@@ -87,7 +87,7 @@ export default function SiteLayout() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-surface font-sans text-neutral-900">
+    <div className="flex min-h-screen flex-col bg-cream-light font-sans text-neutral-900">
       {/* ---- Mobile overlay ---- */}
       {mobileOpen && (
         <div
@@ -97,7 +97,7 @@ export default function SiteLayout() {
       )}
 
       {/* ---- Header ---- */}
-      <header className="sticky top-0 z-30 border-b border-neutral-300/40 bg-white">
+      <header className="sticky top-0 z-30 border-b border-cream-border bg-cream-light">
         <div className="mx-auto flex h-20 max-w-[1440px] items-center gap-6 px-4 lg:px-8">
           
           {/* Mobile hamburger */}
@@ -144,7 +144,7 @@ export default function SiteLayout() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="What are you looking for?"
-                className="w-full rounded-md border border-neutral-300 bg-surface py-2.5 pl-4 pr-10 text-sm text-primary placeholder:text-neutral-600 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                className="w-full rounded-md border border-cream-border bg-cream-input py-2.5 pl-4 pr-10 text-sm text-primary placeholder:text-neutral-600 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
               />
               <button
                 type="submit"
@@ -189,7 +189,7 @@ export default function SiteLayout() {
                 </button>
 
                 {profileOpen && (
-                  <div className="absolute right-0 top-full mt-2 w-48 rounded-lg border border-neutral-200 bg-white shadow-lg py-1 z-50 animate-in fade-in zoom-in-95">
+                  <div className="absolute right-0 top-full mt-2 w-48 rounded-lg border border-cream-border bg-cream-surface shadow-lg py-1 z-50 animate-in fade-in zoom-in-95">
                     <div className="px-4 py-2 border-b border-neutral-100">
                       <p className="text-sm font-bold text-neutral-900 truncate">{user.fullName}</p>
                       <p className="text-xs text-neutral-500 truncate">{user.email}</p>
@@ -197,14 +197,14 @@ export default function SiteLayout() {
                     <Link 
                       to="/profile" 
                       onClick={() => setProfileOpen(false)}
-                      className="block px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-50 hover:text-primary"
+                      className="block px-4 py-2 text-sm text-neutral-700 hover:bg-cream-hover hover:text-primary"
                     >
                       My Account
                     </Link>
                     <Link 
                       to="/orders" 
                       onClick={() => setProfileOpen(false)}
-                      className="block px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-50 hover:text-primary"
+                      className="block px-4 py-2 text-sm text-neutral-700 hover:bg-cream-hover hover:text-primary"
                     >
                       My Orders
                     </Link>
@@ -234,7 +234,7 @@ export default function SiteLayout() {
       {/* ---- Mobile drawer ---- */}
       <aside
         className={`
-          fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col bg-white border-r border-neutral-300/50
+          fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col bg-cream-light border-r border-cream-border
           transition-transform duration-200 ease-in-out lg:hidden
           ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}
         `}
@@ -248,7 +248,7 @@ export default function SiteLayout() {
           </Link>
           <button
             type="button"
-            className="rounded-md p-2 text-neutral-600 hover:bg-surface hover:text-primary"
+            className="rounded-md p-2 text-neutral-600 hover:bg-cream-hover hover:text-primary"
             onClick={() => setMobileOpen(false)}
           >
             <Icon d={icons.close} className="h-6 w-6" />
@@ -256,14 +256,14 @@ export default function SiteLayout() {
         </div>
 
         {/* Mobile search */}
-        <div className="px-4 py-4 border-b border-neutral-300/40 bg-surface">
+        <div className="px-4 py-4 border-b border-cream-border bg-cream-surface">
           <form onSubmit={handleSearch} className="relative">
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search eyewear…"
-              className="w-full rounded-md border border-neutral-300 bg-white py-2.5 pl-10 pr-4 text-sm focus:border-primary focus:outline-none"
+              className="w-full rounded-md border border-cream-border bg-cream-input py-2.5 pl-10 pr-4 text-sm focus:border-primary focus:outline-none"
             />
             <Icon
               d={icons.search}
@@ -295,13 +295,13 @@ export default function SiteLayout() {
 
           {user ? (
             <>
-              <NavLink to="/profile" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-3 text-sm font-bold text-neutral-900 hover:bg-surface">
+              <NavLink to="/profile" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-3 text-sm font-bold text-neutral-900 hover:bg-cream-hover">
                 My Profile
               </NavLink>
-              <NavLink to="/orders" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-3 text-sm font-bold text-neutral-900 hover:bg-surface">
+              <NavLink to="/orders" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-3 text-sm font-bold text-neutral-900 hover:bg-cream-hover">
                 My Orders
               </NavLink>
-              <NavLink to="/wishlist" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-3 text-sm font-bold text-neutral-900 hover:bg-surface">
+              <NavLink to="/wishlist" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-3 text-sm font-bold text-neutral-900 hover:bg-cream-hover">
                 Wishlist
               </NavLink>
             </>
@@ -319,7 +319,7 @@ export default function SiteLayout() {
       </main>
 
       {/* ---- Footer ---- */}
-      <footer className="border-t border-neutral-300/60 bg-white mt-auto">
+      <footer className="border-t border-cream-border bg-cream-surface mt-auto">
         <div className="mx-auto max-w-[1440px] px-4 py-12 lg:px-8">
           <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
             <div>

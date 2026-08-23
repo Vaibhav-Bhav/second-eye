@@ -33,7 +33,7 @@ const branches = [
 
 export default function StoreLocator() {
   return (
-    <div className="bg-surface min-h-screen pb-20">
+    <div className="bg-cream-light min-h-screen pb-20">
       {/* Header */}
       <div className="bg-primary px-4 py-16 text-center lg:px-8">
         <h1 className="font-display text-4xl font-bold text-white">Find a Store</h1>
@@ -46,8 +46,8 @@ export default function StoreLocator() {
       <div className="mx-auto max-w-[1440px] px-4 pt-12 lg:px-8">
         <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
           {branches.map((branch) => (
-            <div key={branch.id} className="flex flex-col rounded-2xl border border-neutral-300/60 bg-white p-6 md:p-8 shadow-sm transition-shadow hover:shadow-md">
-              <h2 className="font-display text-2xl font-bold text-primary mb-6 border-b border-neutral-300/40 pb-4">
+            <div key={branch.id} className="flex flex-col rounded-2xl border border-cream-border bg-cream-surface p-6 md:p-8 shadow-sm transition-shadow hover:shadow-md">
+              <h2 className="font-display text-2xl font-bold text-primary mb-6 border-b border-cream-border pb-4">
                 {branch.name}
               </h2>
               

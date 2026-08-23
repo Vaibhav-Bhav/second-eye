@@ -39,7 +39,7 @@ export default function Profile() {
   };
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-10 lg:px-8 bg-surface min-h-screen">
+    <div className="mx-auto max-w-[1440px] px-4 py-10 lg:px-8 bg-cream-light min-h-screen">
       <h1 className="font-display text-3xl font-bold text-primary mb-8">My Account</h1>
 
       <div className="flex flex-col md:flex-row gap-8">
@@ -47,19 +47,19 @@ export default function Profile() {
         <div className="w-full md:w-64 shrink-0 space-y-2">
           <button 
             onClick={() => setActiveTab('info')}
-            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-bold transition-colors ${activeTab === 'info' ? 'bg-primary/10 text-primary' : 'text-neutral-600 hover:bg-white hover:text-primary'}`}
+            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-bold transition-colors ${activeTab === 'info' ? 'bg-primary/10 text-primary' : 'text-neutral-600 hover:bg-cream-hover hover:text-primary'}`}
           >
             <User className="h-5 w-5" /> Personal Info
           </button>
           <button 
             onClick={() => setActiveTab('addresses')}
-            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-bold transition-colors ${activeTab === 'addresses' ? 'bg-primary/10 text-primary' : 'text-neutral-600 hover:bg-white hover:text-primary'}`}
+            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-bold transition-colors ${activeTab === 'addresses' ? 'bg-primary/10 text-primary' : 'text-neutral-600 hover:bg-cream-hover hover:text-primary'}`}
           >
             <MapPin className="h-5 w-5" /> Saved Addresses
           </button>
           <button 
             onClick={() => setActiveTab('settings')}
-            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-bold transition-colors ${activeTab === 'settings' ? 'bg-primary/10 text-primary' : 'text-neutral-600 hover:bg-white hover:text-primary'}`}
+            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-bold transition-colors ${activeTab === 'settings' ? 'bg-primary/10 text-primary' : 'text-neutral-600 hover:bg-cream-hover hover:text-primary'}`}
           >
             <Settings className="h-5 w-5" /> Account Settings
           </button>
@@ -67,18 +67,18 @@ export default function Profile() {
 
         {/* Main Content */}
         <div className="flex-1 space-y-6">
-          <div className="rounded-2xl border border-neutral-300/60 bg-white p-6 md:p-8 shadow-sm min-h-[400px]">
+          <div className="rounded-2xl border border-cream-border bg-cream-surface p-6 md:p-8 shadow-sm min-h-[400px]">
             {activeTab === 'info' && (
               <>
-                <h2 className="text-xl font-bold text-neutral-900 mb-6 border-b border-neutral-300/40 pb-4">Personal Information</h2>
+                <h2 className="text-xl font-bold text-neutral-900 mb-6 border-b border-cream-border pb-4">Personal Information</h2>
                 <form className="space-y-5 max-w-lg" onSubmit={handleUpdateProfile}>
                   <div>
                     <label className="block text-sm font-medium text-neutral-900 mb-1.5">Full Name</label>
-                    <input name="fullName" type="text" defaultValue={user.fullName} className="w-full rounded-md border border-neutral-300 p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary" />
+                    <input name="fullName" type="text" defaultValue={user.fullName} className="w-full rounded-md border border-cream-border bg-cream-input p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary" />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-neutral-900 mb-1.5">Email Address</label>
-                    <input type="email" defaultValue={user.email} disabled className="w-full rounded-md border border-neutral-300 p-2.5 text-sm bg-neutral-50 text-neutral-500 cursor-not-allowed" />
+                    <input type="email" defaultValue={user.email} disabled className="w-full rounded-md border border-cream-border p-2.5 text-sm bg-cream-light text-neutral-500 cursor-not-allowed" />
                     <p className="text-xs text-neutral-500 mt-1">Email cannot be changed.</p>
                   </div>
                   <button type="submit" disabled={isUpdatingProfile} className="mt-4 rounded-md bg-primary px-8 py-3 text-sm font-bold text-white transition-colors hover:bg-primary-hover disabled:opacity-50">
@@ -94,15 +94,15 @@ export default function Profile() {
 
             {activeTab === 'settings' && (
               <>
-                <h2 className="text-xl font-bold text-neutral-900 mb-6 border-b border-neutral-300/40 pb-4">Account Settings</h2>
+                <h2 className="text-xl font-bold text-neutral-900 mb-6 border-b border-cream-border pb-4">Account Settings</h2>
                 <div className="space-y-6 max-w-lg">
                   <div>
                     <h3 className="font-bold text-neutral-900 mb-2">Change Password</h3>
-                    <button className="rounded-md border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50">
+                    <button className="rounded-md border border-cream-border bg-cream-surface px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-cream-hover">
                       Send Reset Link
                     </button>
                   </div>
-                  <div className="pt-4 border-t border-neutral-200">
+                  <div className="pt-4 border-t border-cream-border">
                     <h3 className="font-bold text-error mb-2">Danger Zone</h3>
                     <p className="text-sm text-neutral-500 mb-4">Once you delete your account, there is no going back. Please be certain.</p>
                     <button className="rounded-md border border-error text-error px-4 py-2 text-sm font-medium hover:bg-error hover:text-white transition-colors">

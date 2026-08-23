@@ -1,22 +1,21 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useParams, Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../lib/api-client';
-import { useCart } from '../contexts/CartContext';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import { toast } from 'sonner';
-import type { Product, ProductVariant } from '@secondeye/types';
+import type { Product } from '@secondeye/types';
 import { formatCurrencyINR } from '@secondeye/utils';
+import LensConfigurator from '../components/product/LensConfigurator';
 
 export default function ProductDetail() {
   const { id } = useParams<{ id: string }>();
-  const { addItem } = useCart();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
-  const [isAdded, setIsAdded] = useState(false);
   const [isWishlisted, setIsWishlisted] = useState(false);
+  const [showConfigurator, setShowConfigurator] = useState(false);
 
   const { data: product, isLoading } = useQuery({
     queryKey: ['product', id],
@@ -56,26 +55,13 @@ export default function ProductDetail() {
     enabled: !!user && !!currentVariant,
   });
 
-  const handleAddToCart = () => {
-    if (currentVariant && product) {
-      addItem({
-        variantId: currentVariant.id,
-        quantity: 1,
-        variant: {
-          id: currentVariant.id,
-          productId: product.id,
-          color: currentVariant.color,
-          frameSize: currentVariant.frameSize,
-          sku: currentVariant.sku,
-          sellingPrice: currentVariant.sellingPrice,
-          mrp: currentVariant.mrp,
-          productName: product.productName,
-          imageUrl: primaryImage,
-        },
-      });
-      setIsAdded(true);
-      setTimeout(() => setIsAdded(false), 2000);
+  const handleSelectLenses = () => {
+    if (!user) {
+      toast.error('Please sign in to add items to your cart.');
+      return;
     }
+    if (!currentVariant) return;
+    setShowConfigurator(true);
   };
 
   const handleWishlist = async () => {
@@ -87,25 +73,31 @@ export default function ProductDetail() {
     if (!currentVariant) return;
 
     try {
-      if (isWishlisted) {
+      // Always check DB state to prevent stale local state from causing unique constraint errors
+      const { data: existing } = await supabase
+        .from('wishlists')
+        .select('id')
+        .eq('user_id', user.id)
+        .eq('variant_id', currentVariant.id)
+        .maybeSingle();
+
+      if (existing) {
+        // Row exists — remove it
         const { error } = await supabase
           .from('wishlists')
           .delete()
-          .match({ user_id: user.id, variant_id: currentVariant.id });
-
+          .eq('id', existing.id);
         if (error) throw error;
-        
         setIsWishlisted(false);
         queryClient.invalidateQueries({ queryKey: ['wishlist'] });
         toast.success('Removed from wishlist');
       } else {
+        // Row does not exist — insert it
         const { error } = await supabase.from('wishlists').insert({
           user_id: user.id,
           variant_id: currentVariant.id,
         });
-
         if (error) throw error;
-        
         setIsWishlisted(true);
         queryClient.invalidateQueries({ queryKey: ['wishlist'] });
         toast.success('Added to wishlist!');
@@ -228,15 +220,11 @@ export default function ProductDetail() {
           {/* Add to Cart / Actions */}
           <div className="mt-auto space-y-4 pt-6">
             <button
-              onClick={handleAddToCart}
-              disabled={!currentVariant || isAdded}
-              className={`w-full rounded-md py-4 text-sm font-bold transition-colors disabled:opacity-50 ${
-                isAdded 
-                  ? 'bg-success text-white' 
-                  : 'bg-primary text-white hover:bg-primary-hover'
-              }`}
+              onClick={handleSelectLenses}
+              disabled={!currentVariant}
+              className="w-full rounded-md py-4 text-sm font-bold transition-colors disabled:opacity-50 bg-primary text-white hover:bg-primary-hover"
             >
-              {isAdded ? 'ADDED ✓' : 'ADD TO CART'}
+              SELECT LENSES & ADD TO CART
             </button>
             <div className="grid grid-cols-2 gap-4">
               <Link
@@ -269,6 +257,17 @@ export default function ProductDetail() {
           )}
         </div>
       </div>
+
+      {/* Lens Configurator Modal */}
+      {currentVariant && product && (
+        <LensConfigurator
+          isOpen={showConfigurator}
+          onClose={() => setShowConfigurator(false)}
+          variant={currentVariant}
+          product={product}
+          primaryImage={primaryImage}
+        />
+      )}
     </div>
   );
 }

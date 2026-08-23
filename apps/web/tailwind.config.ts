@@ -9,20 +9,32 @@ export default {
     extend: {
       colors: {
         primary: {
-          DEFAULT: '#3D0324', // deep wine — buttons, active nav, headers, links
+          DEFAULT: '#3B0A21', // deep wine — buttons, active nav, headers, links
           hover: '#2A0219',   // derived darker shade for hover/pressed states
         },
         secondary: {
-          DEFAULT: '#A9927D', // warm taupe — decorative only, fails WCAG AA as text (2.96:1)
-          light: '#C7B7A6',   // derived lighter tint for subtle fills
-          dark: '#786350',    // 5.68:1 contrast — use for anything with text on/in it
+          DEFAULT: '#A9927D', // warm taupe (Brand Cream)
+          light: '#C7B7A6',
+          dark: '#786350',
         },
-        surface: '#F2F4F3', // near-white page background — never pure #FFFFFF for large surfaces
+        cream: {
+          light: '#FAF7F2',    // Global Page Background
+          surface: '#F2ECE4',  // Warm Surface / Card Background
+          hover: '#E5DCCE',    // Elevated / Hover Cream
+          border: '#D8CBB9',   // Soft Border / Divider
+          input: '#EFE7DC',    // Input / Pill Fill
+          accent: '#A9927D',   // Cream Accent (matches secondary)
+        },
+        surface: '#F2ECE4', // alias to cream.surface for backwards compatibility
         neutral: {
-          50: '#F8F7F7',
-          300: '#C3BBC0',
-          600: '#61565D',  // muted text, secondary labels
-          900: '#1E1A1C',  // body text, headings
+          50: '#FAF7F2',
+          100: '#EFE7DC',
+          200: '#E5DCCE',
+          300: '#D8CBB9',
+          400: '#C7B7A6',
+          500: '#A9927D',
+          600: '#786350',
+          900: '#1E1A1C',
         },
         success: {
           DEFAULT: '#1E7B45',
