@@ -8,7 +8,7 @@ export function CompareActionBar() {
   if (selectedProducts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-40 animate-in slide-in-from-bottom-full bg-white border-t shadow-[0_-4px_10px_-1px_rgba(0,0,0,0.1)] px-4 py-3 sm:px-6">
+    <div className="w-full bg-[#F9F6F0] border-b border-neutral-200 p-4 animate-in slide-in-from-bottom-2">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 overflow-hidden">
         <div className="flex items-center gap-4 overflow-x-auto pb-1 no-scrollbar">
           {selectedProducts.map((p) => {
@@ -19,7 +19,7 @@ export function CompareActionBar() {
               <div key={p.id} className="relative flex items-center gap-3 rounded-lg border bg-neutral-50 p-2 pr-6 shrink-0 w-48 shadow-sm">
                 <button
                   onClick={() => toggleProduct(p)}
-                  className="absolute -right-2 -top-2 rounded-full bg-neutral-200 p-1 text-neutral-600 hover:bg-error hover:text-white z-10 transition-colors shadow-sm"
+                  className="absolute -right-2 -top-2 rounded-full bg-white border border-neutral-200 p-1 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 z-10 transition-colors shadow-sm"
                   title="Remove"
                 >
                   <X className="h-3 w-3" />
@@ -51,7 +51,7 @@ export function CompareActionBar() {
           <button
             onClick={() => setModalOpen(true)}
             disabled={selectedProducts.length < 2}
-            className="flex items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed shadow-md"
+            className="flex items-center gap-2 rounded-full bg-purple-900 px-6 py-2 text-sm font-bold text-white transition-colors hover:bg-purple-800 disabled:opacity-50 disabled:cursor-not-allowed shadow-md"
           >
             <Scale className="h-4 w-4" />
             Compare

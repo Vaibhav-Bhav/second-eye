@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useMemo,
+  useState,
   type ReactNode,
 } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -51,7 +52,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const { data: items = [], isLoading } = useQuery({
+  const [localItems, setLocalItems] = useState<CartItem[]>(() => {
+    try {
+      const stored = localStorage.getItem('cart');
+      return stored ? JSON.parse(stored) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const saveLocal = (newItems: CartItem[]) => {
+    setLocalItems(newItems);
+    localStorage.setItem('cart', JSON.stringify(newItems));
+  };
+
+  const { data: remoteItems = [], isLoading } = useQuery({
     queryKey: ['cart-items', user?.id],
     queryFn: async () => {
       if (!user) return [];
@@ -114,11 +129,27 @@ export function CartProvider({ children }: { children: ReactNode }) {
     enabled: !!user,
   });
 
+  const items = user ? remoteItems : localItems;
+
   const addItemMutation = useMutation({
-    mutationFn: async (item: Omit<CartItem, 'id' | 'variant'>) => {
-      if (!user) throw new Error('Must be logged in to add to cart.');
+    mutationFn: async (item: Omit<CartItem, 'id' | 'variant'> & { variant?: any }) => {
+      if (!user) {
+        const existing = localItems.find((i: CartItem) => 
+          i.variantId === item.variantId && 
+          i.lensTypeId === item.lensTypeId &&
+          i.lensPackageId === item.lensPackageId &&
+          JSON.stringify(i.prescription) === JSON.stringify(item.prescription)
+        );
+
+        if (existing) {
+          saveLocal(localItems.map((i: CartItem) => i.id === existing.id ? { ...i, quantity: i.quantity + item.quantity } : i));
+        } else {
+          saveLocal([...localItems, { ...item, id: crypto.randomUUID() } as CartItem]);
+        }
+        return;
+      }
       
-      const existing = items.find(i => 
+      const existing = items.find((i: CartItem) => 
         i.variantId === item.variantId && 
         i.lensTypeId === item.lensTypeId &&
         i.lensPackageId === item.lensPackageId &&
@@ -157,6 +188,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const updateQuantityMutation = useMutation({
     mutationFn: async ({ id, quantity }: { id: string; quantity: number }) => {
       if (quantity < 1) return;
+      if (!user) {
+        saveLocal(localItems.map((i: CartItem) => i.id === id ? { ...i, quantity } : i));
+        return;
+      }
       const { error } = await supabase
         .from('cart')
         .update({ quantity })
@@ -169,6 +204,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const removeItemMutation = useMutation({
     mutationFn: async (id: string) => {
+      if (!user) {
+        saveLocal(localItems.filter((i: CartItem) => i.id !== id));
+        return;
+      }
       const { error } = await supabase
         .from('cart')
         .delete()
@@ -181,7 +220,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const clearCartMutation = useMutation({
     mutationFn: async () => {
-      if (!user) return;
+      if (!user) {
+        saveLocal([]);
+        return;
+      }
       const { error } = await supabase
         .from('cart')
         .delete()
@@ -192,11 +234,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     onError: () => toast.error('Failed to clear cart.')
   });
 
-  const itemCount = useMemo(() => items.reduce((sum, i) => sum + i.quantity, 0), [items]);
+  const itemCount = useMemo(() => items.reduce((sum: number, i: CartItem) => sum + i.quantity, 0), [items]);
 
   const subtotal = useMemo(
     () =>
-      items.reduce((sum, i) => {
+      items.reduce((sum: number, i: CartItem) => {
         if (!i) return sum;
         const price = i.variant?.sellingPrice ?? 0;
         const lensOptPrice = i.lensOption?.additionalPrice ?? 0;

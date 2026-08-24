@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCart } from '../../contexts/CartContext';
-import { CompareActionBar } from '../compare/CompareActionBar';
 import { CompareModal } from '../compare/CompareModal';
 
 /* ------------------------------------------------------------------ */
@@ -362,7 +361,6 @@ export default function SiteLayout() {
           </div>
         </div>
       </footer>
-      <CompareActionBar />
       <CompareModal />
     </div>
   );

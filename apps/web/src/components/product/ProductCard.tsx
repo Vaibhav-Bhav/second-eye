@@ -65,18 +65,18 @@ export default function ProductCard({ product }: ProductCardProps) {
   return (
     <Link
       to={`/products/${product.id}`}
-      className="card group overflow-hidden transition-shadow duration-150 hover:shadow-md relative"
+      className="group flex flex-col bg-white rounded-2xl overflow-hidden border border-neutral-100 shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.08)] transition-all duration-300 relative"
     >
       {/* Image area — Off-White surface */}
-      <div className="aspect-[3/2] w-full overflow-hidden bg-[#F5F2E8] relative">
+      <div className="aspect-square w-full overflow-hidden bg-[#F5F2E8] relative">
 
         {/* ── Compare toggle — STRICT: Burgundy bg, Off-White icon ── */}
         <button
           onClick={handleCompare}
-          className={`absolute top-2 left-2 z-10 p-2 rounded-full shadow-sm transition-opacity ${
+          className={`absolute top-3 left-3 z-10 rounded-full p-2 transition-colors shadow-sm ${
             isCompared
-              ? 'bg-[#3B062C] text-[#F5F2E8] opacity-100'
-              : 'bg-[#3B062C] text-[#F5F2E8] opacity-70 hover:opacity-100'
+              ? 'bg-[#3B062C] text-white hover:bg-[#5B3A48]'
+              : 'bg-white/80 text-[#3B062C] hover:bg-[#3B062C] hover:text-white'
           }`}
           title={isCompared ? 'Remove from Compare' : 'Add to Compare'}
         >
@@ -113,35 +113,35 @@ export default function ProductCard({ product }: ProductCardProps) {
       </div>
 
       {/* Card info */}
-      <div className="p-4 bg-[#F5F2E8]">
-        <p className="text-xs font-medium uppercase tracking-wide text-[#D4AF37]">
+      <div className="p-4 flex flex-col flex-1 bg-[#F5F2E8]">
+        <p className="text-xs font-bold text-yellow-600 uppercase tracking-wider mb-1">
           {product.frameShape}
         </p>
-        <h3 className="mt-1 truncate font-display text-base text-[#3A4A52]">
+        <h3 className="font-display text-base text-neutral-800 truncate">
           {product.productName}
         </h3>
 
         {product.reviewCount > 0 && (
-          <div className="mt-1 flex items-center gap-1 text-xs text-[#3A4A52]/70">
-            <span className="text-[#D4AF37]">★</span>
+          <div className="flex items-center gap-1 text-xs text-neutral-600 mb-2 mt-1">
+            <span className="text-yellow-600">★</span>
             <span>{product.averageRating.toFixed(1)}</span>
             <span>({product.reviewCount})</span>
           </div>
         )}
 
         {cheapest ? (
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-base font-semibold text-[#3A4A52]">
+          <div className="mt-auto flex items-baseline gap-2 pt-2">
+            <span className="text-base font-bold text-neutral-900">
               {formatCurrencyINR(cheapest.sellingPrice)}
             </span>
             {hasDiscount && (
-              <span className="text-xs text-[#3A4A52]/50 line-through">
+              <span className="text-xs font-medium text-neutral-400 line-through">
                 {formatCurrencyINR(cheapest.mrp)}
               </span>
             )}
           </div>
         ) : (
-          <p className="mt-2 text-sm text-[#3A4A52]/60">Out of stock</p>
+          <p className="mt-auto pt-2 text-sm text-neutral-400">Out of stock</p>
         )}
       </div>
     </Link>

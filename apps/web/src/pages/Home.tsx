@@ -10,12 +10,6 @@ interface ProductListResponse {
 }
 
 export default function Home() {
-  const { data: categories, isLoading: categoriesLoading } = useQuery({
-    queryKey: ['categories'],
-    queryFn: () => apiClient.get<Category[]>('/categories'),
-    staleTime: 300_000,
-  });
-
   const { data: featured, isLoading: featuredLoading } = useQuery({
     queryKey: ['products', 'featured'],
     queryFn: () => apiClient.get<ProductListResponse>('/products?featured=true&limit=8'),
@@ -55,46 +49,34 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ---- Top Categories ---- */}
-      <section className="mx-auto max-w-[1440px] px-4 py-16 lg:px-8">
-        <h2 className="font-display text-2xl font-bold text-[#3A4A52] mb-8">Top Categories</h2>
-
-        {categoriesLoading && (
-          <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="flex flex-col items-center gap-3">
-                <div className="h-32 w-full rounded-2xl animate-pulse bg-[#3A4A52]/10" />
-                <div className="h-4 w-20 animate-pulse bg-[#3A4A52]/10 rounded" />
+      {/* ---- Shop by Category & Gender ---- */}
+      <section className="mx-auto max-w-6xl px-4 py-16 lg:px-8">
+        <div className="space-y-16">
+          {['Eyeglasses', 'Sunglasses', 'Computer Glasses', 'Clip Ons'].map((categoryName) => (
+            <div key={categoryName}>
+              <h2 className="font-display text-3xl font-bold text-[#3A4A52] mb-6 capitalize">{categoryName}</h2>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {['Men', 'Women', 'Kids', 'On Sale'].map((label) => (
+                  <Link
+                    key={label}
+                    to={`/products?category=${encodeURIComponent(categoryName)}${label === 'On Sale' ? '&featured=true' : `&gender=${encodeURIComponent(label)}`}`}
+                    className="group relative aspect-square overflow-hidden rounded-2xl bg-neutral-200 transition-transform duration-300 hover:-translate-y-1 hover:shadow-lg block"
+                  >
+                    <img 
+                      src="https://images.unsplash.com/photo-1591076482161-42ce6da69f67?auto=format&fit=crop&q=80&w=400&h=500"
+                      alt={`${label} ${categoryName}`}
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
+                    <div className="absolute bottom-6 left-6">
+                      <span className="text-xl font-bold text-white tracking-wide">{label}</span>
+                    </div>
+                  </Link>
+                ))}
               </div>
-            ))}
-          </div>
-        )}
-
-        {!categoriesLoading && categories && categories.length > 0 && (
-          <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-            {categories.map((category) => (
-              <Link
-                key={category.id}
-                to={`/products?category=${category.id}`}
-                className="group flex flex-col items-center gap-4"
-              >
-                {/* Category Icon Container */}
-                <div className="aspect-[4/3] w-full rounded-2xl bg-[#F5F2E8] flex items-center justify-center p-4 transition-transform duration-300 group-hover:-translate-y-1 shadow-sm border border-[#3A4A52]/20">
-                  <span className="font-display text-lg font-bold text-[#3A4A52] text-center">
-                    {category.categoryName}
-                  </span>
-                </div>
-                <span className="text-sm font-bold text-[#3A4A52]/70 group-hover:text-[#3B062C] transition-colors">
-                  {category.categoryName}
-                </span>
-              </Link>
-            ))}
-          </div>
-        )}
-
-        {!categoriesLoading && (!categories || categories.length === 0) && (
-          <p className="text-sm text-[#3A4A52]/60">Categories are being set up — check back soon.</p>
-        )}
+            </div>
+          ))}
+        </div>
       </section>
 
       {/* ---- Featured Frames ---- */}
@@ -154,6 +136,7 @@ export default function Home() {
           </Link>
         </div>
       </section>
+
     </div>
   );
 }

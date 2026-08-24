@@ -13,12 +13,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { addressSchema } from '@secondeye/validation';
 import type { z } from 'zod';
 
-declare global {
-  interface Window {
-    Razorpay: any;
-  }
-}
-
 type AddressFormValues = z.infer<typeof addressSchema>;
 
 interface AddressRow {
