@@ -33,11 +33,11 @@ const branches = [
 
 export default function StoreLocator() {
   return (
-    <div className="bg-cream-light min-h-screen pb-20">
+    <div className="bg-[#F5F2E8] min-h-screen pb-20">
       {/* Header */}
-      <div className="bg-primary px-4 py-16 text-center lg:px-8">
-        <h1 className="font-display text-4xl font-bold text-white">Find a Store</h1>
-        <p className="mt-4 text-white/80 max-w-xl mx-auto">
+      <div className="bg-[#3B062C] px-4 py-16 text-center lg:px-8">
+        <h1 className="font-display text-4xl font-bold text-[#F5F2E8]">Find a Store</h1>
+        <p className="mt-4 text-[#F5F2E8]/70 max-w-xl mx-auto">
           Visit any of our three branches for a personalized fitting, expert eye tests, or quick repairs.
         </p>
       </div>
@@ -46,27 +46,27 @@ export default function StoreLocator() {
       <div className="mx-auto max-w-[1440px] px-4 pt-12 lg:px-8">
         <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
           {branches.map((branch) => (
-            <div key={branch.id} className="flex flex-col rounded-2xl border border-cream-border bg-cream-surface p-6 md:p-8 shadow-sm transition-shadow hover:shadow-md">
-              <h2 className="font-display text-2xl font-bold text-primary mb-6 border-b border-cream-border pb-4">
+            <div key={branch.id} className="flex flex-col rounded-2xl border border-[#3A4A52]/20 bg-[#F5F2E8] p-6 md:p-8 shadow-sm transition-shadow hover:shadow-md">
+              <h2 className="font-display text-2xl font-bold text-[#3B062C] mb-6 border-b border-[#3A4A52]/15 pb-4">
                 {branch.name}
               </h2>
               
               <div className="space-y-4 flex-1">
-                <div className="flex items-start gap-3 text-neutral-600">
-                  <MapPin className="h-5 w-5 shrink-0 text-secondary-dark mt-0.5" />
+                <div className="flex items-start gap-3 text-[#3A4A52]/70">
+                  <MapPin className="h-5 w-5 shrink-0 text-[#D4AF37] mt-0.5" />
                   <div>
-                    <p className="font-medium text-neutral-900">{branch.address}</p>
+                    <p className="font-medium text-[#3A4A52]">{branch.address}</p>
                     <p className="text-sm">{branch.city}</p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 text-neutral-600">
-                  <Phone className="h-5 w-5 shrink-0 text-secondary-dark" />
+                <div className="flex items-center gap-3 text-[#3A4A52]/70">
+                  <Phone className="h-5 w-5 shrink-0 text-[#D4AF37]" />
                   <p className="text-sm">{branch.phone}</p>
                 </div>
 
-                <div className="flex items-start gap-3 text-neutral-600">
-                  <Clock className="h-5 w-5 shrink-0 text-secondary-dark mt-0.5" />
+                <div className="flex items-start gap-3 text-[#3A4A52]/70">
+                  <Clock className="h-5 w-5 shrink-0 text-[#D4AF37] mt-0.5" />
                   <p className="text-sm leading-tight">{branch.hours}</p>
                 </div>
               </div>
@@ -76,7 +76,7 @@ export default function StoreLocator() {
                 href={`https://www.google.com/maps/search/?api=1&query=${branch.mapQuery}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-8 flex w-full items-center justify-center gap-2 rounded-md border-2 border-primary py-3 text-sm font-bold text-primary transition-colors hover:bg-primary/5"
+                className="mt-8 flex w-full items-center justify-center gap-2 rounded-md border-2 border-[#3B062C] py-3 text-sm font-bold text-[#3B062C] transition-colors hover:bg-[#3B062C]/5"
               >
                 GET DIRECTIONS
                 <ExternalLink className="h-4 w-4" />

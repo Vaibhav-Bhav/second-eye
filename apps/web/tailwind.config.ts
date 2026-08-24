@@ -1,39 +1,50 @@
 import type { Config } from 'tailwindcss';
 
-// Brand palette per PRD/Master doc §5 — client-confirmed, do not change.
-// Extended with semantic tokens, neutral scale, and status colors per the
-// admin build brief. Must stay in sync with apps/admin/tailwind.config.ts.
+// Golden Premium brand palette — client-confirmed rollout, do not change.
+// primary  = Burgundy  #3B062C  — main brand, buttons, active nav, headers
+// accent   = Gold      #D4AF37  — CTAs, highlights, active states
+// slate    = Slate     #3A4A52  — body text, secondary headings, borders
+// surface  = Off-White #F5F2E8  — page & card backgrounds
+// Must stay in sync with apps/admin/tailwind.config.ts.
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       colors: {
         primary: {
-          DEFAULT: '#3B0A21', // deep wine — buttons, active nav, headers, links
-          hover: '#2A0219',   // derived darker shade for hover/pressed states
+          DEFAULT: '#3B062C', // Burgundy — buttons, active nav, headers, links
+          hover: '#2D0421',   // derived darker shade for hover/pressed states
+        },
+        accent: {
+          DEFAULT: '#D4AF37', // Gold — CTAs, highlights, active states
+          hover: '#B8962A',   // darker gold for hover states
+        },
+        slate: {
+          DEFAULT: '#3A4A52', // Slate — body text, secondary headings, card borders
+          light: '#5C6E79',   // lighter slate for muted text
         },
         secondary: {
-          DEFAULT: '#A9927D', // warm taupe (Brand Cream)
-          light: '#C7B7A6',
-          dark: '#786350',
+          DEFAULT: '#D4AF37', // Gold (aliased as secondary for CTA consistency)
+          light: '#E4C96A',
+          dark: '#B8962A',
         },
         cream: {
-          light: '#FAF7F2',    // Global Page Background
-          surface: '#F2ECE4',  // Warm Surface / Card Background
-          hover: '#E5DCCE',    // Elevated / Hover Cream
-          border: '#D8CBB9',   // Soft Border / Divider
-          input: '#EFE7DC',    // Input / Pill Fill
-          accent: '#A9927D',   // Cream Accent (matches secondary)
+          light: '#F5F2E8',   // Global Page Background (Off-White)
+          surface: '#F5F2E8', // Warm Surface / Card Background (Off-White)
+          hover: '#EAE6D6',   // Elevated / Hover surface
+          border: '#3A4A52',  // Border color — use with opacity (e.g. border-cream-border/20)
+          input: '#EDE9DB',   // Input / Pill Fill
+          accent: '#D4AF37',  // Cream Accent (matches gold accent)
         },
-        surface: '#F2ECE4', // alias to cream.surface for backwards compatibility
+        surface: '#F5F2E8',   // alias to cream.surface for backwards compatibility
         neutral: {
-          50: '#FAF7F2',
-          100: '#EFE7DC',
-          200: '#E5DCCE',
-          300: '#D8CBB9',
-          400: '#C7B7A6',
-          500: '#A9927D',
-          600: '#786350',
+          50: '#F5F2E8',
+          100: '#EDE9DB',
+          200: '#EAE6D6',
+          300: '#D6D0BE',
+          400: '#B0A899',
+          500: '#8A8070',
+          600: '#6B6255',
           900: '#1E1A1C',
         },
         success: {
@@ -50,7 +61,7 @@ export default {
         },
       },
       fontFamily: {
-        display: ['"Playfair Display"', 'serif'],     // hero headlines, section titles — echoes wordmark
+        display: ['"Playfair Display"', 'serif'],      // hero headlines, section titles
         sans: ['Inter', 'ui-sans-serif', 'system-ui'], // all UI, forms, body text, buttons
       },
     },

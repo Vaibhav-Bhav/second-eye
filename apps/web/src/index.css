@@ -3,14 +3,14 @@
 @tailwind utilities;
 
 @layer base {
-  /* Body defaults — cream-light bg, neutral-900 text, Inter for all UI */
+  /* Body defaults — Off-White bg, Slate text, Inter for all UI */
   body {
-    @apply bg-cream-light text-neutral-900 font-sans antialiased;
+    @apply bg-[#F5F2E8] text-[#3A4A52] font-sans antialiased;
   }
 
   /* Consistent focus rings across all interactive elements */
   *:focus-visible {
-    @apply outline-2 outline-offset-2 outline-primary;
+    @apply outline-2 outline-offset-2 outline-[#3B062C];
   }
 
   /* Smooth scrolling */
@@ -25,9 +25,9 @@
 }
 
 @layer components {
-  /* Reusable card surface */
+  /* Reusable card surface — Off-White bg, subtle Slate border */
   .card {
-    @apply bg-cream-surface rounded-xl border border-cream-border shadow-sm;
+    @apply bg-[#F5F2E8] rounded-xl border border-[#3A4A52]/20 shadow-sm;
   }
 
   /* Status badge base */
@@ -44,35 +44,35 @@
     @apply badge bg-warning-light text-warning;
   }
   .badge-neutral {
-    @apply badge bg-cream-hover text-primary;
+    @apply badge bg-[#EAE6D6] text-[#3B062C];
   }
 
-  /* Form input base */
+  /* Form input base — Slate border, Off-White bg */
   .input {
-    @apply w-full rounded-lg border border-cream-border bg-cream-input px-3 py-2
-           text-sm text-neutral-900 placeholder:text-neutral-600/60
-           focus:border-primary focus:ring-1 focus:ring-primary
+    @apply w-full rounded-lg border border-[#3A4A52]/30 bg-[#EDE9DB] px-3 py-2
+           text-sm text-[#3A4A52] placeholder:text-[#3A4A52]/50
+           focus:border-[#3B062C] focus:ring-1 focus:ring-[#3B062C]
            disabled:cursor-not-allowed disabled:opacity-50
            transition-colors duration-150;
   }
 
-  /* Primary button */
+  /* Primary button — Gold bg, Slate text */
   .btn-primary {
     @apply inline-flex items-center justify-center gap-2
-           rounded-lg bg-primary px-4 py-2.5
-           text-sm font-medium text-white
-           hover:bg-primary-hover active:scale-[0.98]
-           focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary
+           rounded-lg bg-[#D4AF37] px-4 py-2.5
+           text-sm font-medium text-[#3A4A52]
+           hover:bg-[#B8962A] active:scale-[0.98]
+           focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37]
            disabled:opacity-50 disabled:pointer-events-none
            transition-all duration-150;
   }
 
-  /* Secondary / outline button */
+  /* Secondary / outline button — Off-White bg, Slate border */
   .btn-secondary {
     @apply inline-flex items-center justify-center gap-2
-           rounded-lg border border-cream-border bg-cream-surface px-4 py-2.5
-           text-sm font-medium text-neutral-900
-           hover:bg-cream-hover active:scale-[0.98]
+           rounded-lg border border-[#3A4A52]/30 bg-[#F5F2E8] px-4 py-2.5
+           text-sm font-medium text-[#3A4A52]
+           hover:bg-[#EAE6D6] active:scale-[0.98]
            disabled:opacity-50 disabled:pointer-events-none
            transition-all duration-150;
   }
@@ -81,8 +81,8 @@
   .btn-ghost {
     @apply inline-flex items-center justify-center gap-2
            rounded-lg px-3 py-2
-           text-sm font-medium text-neutral-600
-           hover:bg-cream-hover hover:text-neutral-900
+           text-sm font-medium text-[#3A4A52]/70
+           hover:bg-[#EAE6D6] hover:text-[#3A4A52]
            disabled:opacity-50 disabled:pointer-events-none
            transition-all duration-150;
   }
@@ -102,7 +102,7 @@
   /* Custom scrollbar for sidebar and tables */
   .scrollbar-thin {
     scrollbar-width: thin;
-    scrollbar-color: theme('colors.neutral.300') transparent;
+    scrollbar-color: #D6D0BE transparent;
   }
   .scrollbar-thin::-webkit-scrollbar {
     width: 6px;
@@ -112,7 +112,16 @@
     background: transparent;
   }
   .scrollbar-thin::-webkit-scrollbar-thumb {
-    background-color: theme('colors.neutral.300');
+    background-color: #D6D0BE;
     border-radius: 3px;
+  }
+
+  /* Hide scrollbar utility */
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
 }

@@ -23,27 +23,31 @@ export default function Home() {
   });
 
   return (
-    <div className="bg-cream-light min-h-screen">
-      {/* ---- Lenskart-style Hero Banner ---- */}
-      <section className="bg-primary">
+    <div className="bg-[#F5F2E8] min-h-screen">
+      {/* ---- Hero Banner ---- */}
+      <section className="bg-[#3B062C]">
         <div className="mx-auto flex max-w-[1440px] flex-col items-center text-center gap-6 px-4 py-20 lg:px-8 lg:py-28">
-          <p className="text-sm font-bold uppercase tracking-[0.2em] text-secondary-light">
+          <p className="text-sm font-bold uppercase tracking-[0.2em] text-[#D4AF37]">
             SecondEye Opticals
           </p>
-          <h1 className="max-w-3xl font-display text-4xl leading-tight text-cream-light lg:text-6xl">
+          <h1 className="max-w-3xl font-display text-4xl leading-tight text-[#F5F2E8] lg:text-6xl">
             Eyewear that fits your face — and your life.
           </h1>
-          <p className="max-w-xl text-lg text-cream-light/90 font-light">
+          <p className="max-w-xl text-lg text-[#F5F2E8]/80 font-light">
             Browse eyeglasses, sunglasses, and computer glasses across all three branches, or let
             our Face Shape AI find your perfect match in seconds.
           </p>
           <div className="mt-4 flex flex-wrap justify-center gap-4">
-            <Link to="/products" className="rounded-md bg-cream-light px-8 py-3.5 text-sm font-bold tracking-wide text-primary shadow-sm hover:bg-cream-hover transition-colors">
+            {/* Primary CTA — Gold bg, Slate text on hover */}
+            <Link
+              to="/products"
+              className="rounded-md bg-[#D4AF37] px-8 py-3.5 text-sm font-bold tracking-wide text-[#3B062C] shadow-sm hover:bg-[#B8962A] hover:text-[#3A4A52] transition-colors"
+            >
               SHOP ALL FRAMES
             </Link>
             <Link
               to="/face-shape-ai"
-              className="rounded-md border border-cream-light/30 bg-transparent px-8 py-3.5 text-sm font-bold tracking-wide text-cream-light hover:bg-white/10 transition-colors"
+              className="rounded-md border border-[#F5F2E8]/30 bg-transparent px-8 py-3.5 text-sm font-bold tracking-wide text-[#F5F2E8] hover:bg-white/10 transition-colors"
             >
               TRY FACE SHAPE AI
             </Link>
@@ -51,16 +55,16 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ---- Top Categories (Lenskart Style) ---- */}
+      {/* ---- Top Categories ---- */}
       <section className="mx-auto max-w-[1440px] px-4 py-16 lg:px-8">
-        <h2 className="font-display text-2xl font-bold text-primary mb-8">Top Categories</h2>
+        <h2 className="font-display text-2xl font-bold text-[#3A4A52] mb-8">Top Categories</h2>
 
         {categoriesLoading && (
           <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
             {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="flex flex-col items-center gap-3">
-                <div className="h-32 w-full rounded-2xl animate-pulse bg-neutral-300/40" />
-                <div className="h-4 w-20 animate-pulse bg-neutral-300/40 rounded" />
+                <div className="h-32 w-full rounded-2xl animate-pulse bg-[#3A4A52]/10" />
+                <div className="h-4 w-20 animate-pulse bg-[#3A4A52]/10 rounded" />
               </div>
             ))}
           </div>
@@ -75,12 +79,12 @@ export default function Home() {
                 className="group flex flex-col items-center gap-4"
               >
                 {/* Category Icon Container */}
-                <div className="aspect-[4/3] w-full rounded-2xl bg-cream-surface flex items-center justify-center p-4 transition-transform duration-300 group-hover:-translate-y-1 shadow-sm border border-cream-border">
-                  <span className="font-display text-lg font-bold text-primary text-center">
+                <div className="aspect-[4/3] w-full rounded-2xl bg-[#F5F2E8] flex items-center justify-center p-4 transition-transform duration-300 group-hover:-translate-y-1 shadow-sm border border-[#3A4A52]/20">
+                  <span className="font-display text-lg font-bold text-[#3A4A52] text-center">
                     {category.categoryName}
                   </span>
                 </div>
-                <span className="text-sm font-bold text-neutral-600 group-hover:text-primary transition-colors">
+                <span className="text-sm font-bold text-[#3A4A52]/70 group-hover:text-[#3B062C] transition-colors">
                   {category.categoryName}
                 </span>
               </Link>
@@ -89,16 +93,16 @@ export default function Home() {
         )}
 
         {!categoriesLoading && (!categories || categories.length === 0) && (
-          <p className="text-sm text-neutral-600">Categories are being set up — check back soon.</p>
+          <p className="text-sm text-[#3A4A52]/60">Categories are being set up — check back soon.</p>
         )}
       </section>
 
-      {/* ---- Featured frames ---- */}
-      <section className="bg-cream-surface border-y border-cream-border py-16">
+      {/* ---- Featured Frames ---- */}
+      <section className="bg-[#EAE6D6] border-y border-[#3A4A52]/15 py-16">
         <div className="mx-auto max-w-[1440px] px-4 lg:px-8">
           <div className="flex items-baseline justify-between mb-8">
-            <h2 className="font-display text-2xl font-bold text-primary">Featured Frames</h2>
-            <Link to="/products" className="text-sm font-bold text-secondary-dark hover:text-primary hover:underline transition-all">
+            <h2 className="font-display text-2xl font-bold text-[#3A4A52]">Featured Frames</h2>
+            <Link to="/products" className="text-sm font-bold text-[#B8962A] hover:text-[#3B062C] hover:underline transition-all">
               VIEW ALL
             </Link>
           </div>
@@ -106,7 +110,7 @@ export default function Home() {
           {featuredLoading && (
             <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-4">
               {Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="h-80 rounded-xl animate-pulse bg-neutral-300/30" />
+                <div key={i} className="h-80 rounded-xl animate-pulse bg-[#3A4A52]/10" />
               ))}
             </div>
           )}
@@ -120,7 +124,7 @@ export default function Home() {
           )}
 
           {!featuredLoading && (!featured || featured.products.length === 0) && (
-            <p className="text-sm text-neutral-600">
+            <p className="text-sm text-[#3A4A52]/60">
               No featured frames yet — mark some products as featured from the admin portal.
             </p>
           )}
@@ -130,21 +134,21 @@ export default function Home() {
       {/* ---- Promo strip: AI + Eye Test + Stores ---- */}
       <section className="mx-auto max-w-[1440px] px-4 py-16 lg:px-8">
         <div className="grid gap-6 md:grid-cols-3">
-          <Link to="/face-shape-ai" className="group rounded-2xl bg-cream-surface p-8 transition-shadow duration-300 hover:shadow-md border border-cream-border">
-            <h3 className="font-display text-xl font-bold text-primary group-hover:text-secondary-dark transition-colors">Face Shape AI</h3>
-            <p className="mt-3 text-sm text-neutral-600 leading-relaxed">
+          <Link to="/face-shape-ai" className="group rounded-2xl bg-[#F5F2E8] p-8 transition-shadow duration-300 hover:shadow-md border border-[#3A4A52]/20">
+            <h3 className="font-display text-xl font-bold text-[#3A4A52] group-hover:text-[#3B062C] transition-colors">Face Shape AI</h3>
+            <p className="mt-3 text-sm text-[#3A4A52]/70 leading-relaxed">
               Scan your face shape and get frame recommendations tailored to you.
             </p>
           </Link>
-          <Link to="/eye-test-request" className="group rounded-2xl bg-cream-surface p-8 transition-shadow duration-300 hover:shadow-md border border-cream-border">
-            <h3 className="font-display text-xl font-bold text-primary group-hover:text-secondary-dark transition-colors">Request an Eye Test</h3>
-            <p className="mt-3 text-sm text-neutral-600 leading-relaxed">
+          <Link to="/eye-test-request" className="group rounded-2xl bg-[#F5F2E8] p-8 transition-shadow duration-300 hover:shadow-md border border-[#3A4A52]/20">
+            <h3 className="font-display text-xl font-bold text-[#3A4A52] group-hover:text-[#3B062C] transition-colors">Request an Eye Test</h3>
+            <p className="mt-3 text-sm text-[#3A4A52]/70 leading-relaxed">
               Tell us a preferred branch and time — our team will call to confirm.
             </p>
           </Link>
-          <Link to="/stores" className="group rounded-2xl bg-cream-surface p-8 transition-shadow duration-300 hover:shadow-md border border-cream-border">
-            <h3 className="font-display text-xl font-bold text-primary group-hover:text-secondary-dark transition-colors">Visit a Branch</h3>
-            <p className="mt-3 text-sm text-neutral-600 leading-relaxed">
+          <Link to="/stores" className="group rounded-2xl bg-[#F5F2E8] p-8 transition-shadow duration-300 hover:shadow-md border border-[#3A4A52]/20">
+            <h3 className="font-display text-xl font-bold text-[#3A4A52] group-hover:text-[#3B062C] transition-colors">Visit a Branch</h3>
+            <p className="mt-3 text-sm text-[#3A4A52]/70 leading-relaxed">
               Three branches across the city, ready for a fitting or a quick repair.
             </p>
           </Link>

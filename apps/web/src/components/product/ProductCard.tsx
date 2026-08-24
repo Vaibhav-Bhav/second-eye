@@ -67,18 +67,22 @@ export default function ProductCard({ product }: ProductCardProps) {
       to={`/products/${product.id}`}
       className="card group overflow-hidden transition-shadow duration-150 hover:shadow-md relative"
     >
-      <div className="aspect-[3/2] w-full overflow-hidden bg-cream-surface relative">
+      {/* Image area — Off-White surface */}
+      <div className="aspect-[3/2] w-full overflow-hidden bg-[#F5F2E8] relative">
+
+        {/* ── Compare toggle — STRICT: Burgundy bg, Off-White icon ── */}
         <button
           onClick={handleCompare}
-          className={`absolute top-2 left-2 z-10 p-2 rounded-full backdrop-blur-md shadow-sm transition-colors ${
-            isCompared 
-              ? 'bg-primary text-white' 
-              : 'bg-cream-hover/90 text-primary hover:bg-cream-hover hover:text-primary'
+          className={`absolute top-2 left-2 z-10 p-2 rounded-full shadow-sm transition-opacity ${
+            isCompared
+              ? 'bg-[#3B062C] text-[#F5F2E8] opacity-100'
+              : 'bg-[#3B062C] text-[#F5F2E8] opacity-70 hover:opacity-100'
           }`}
-          title={isCompared ? "Remove from Compare" : "Add to Compare"}
+          title={isCompared ? 'Remove from Compare' : 'Add to Compare'}
         >
           <Scale className="h-4 w-4" />
         </button>
+
         {primaryImage ? (
           <img
             src={primaryImage}
@@ -87,18 +91,19 @@ export default function ProductCard({ product }: ProductCardProps) {
             loading="lazy"
           />
         ) : (
-          <div className="flex h-full items-center justify-center text-sm text-neutral-600">
+          <div className="flex h-full items-center justify-center text-sm text-[#3A4A52]/60">
             No image
           </div>
         )}
 
+        {/* ── Cart toggle ── */}
         {cheapest && (
           <button
             onClick={handleAddToCart}
-            className={`absolute bottom-3 right-3 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-all ${
+            className={`absolute bottom-3 right-3 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-colors duration-200 ${
               isInCart
-                ? 'bg-primary text-white'
-                : 'bg-cream-hover text-primary hover:bg-primary hover:text-white'
+                ? 'bg-[#5B3A48] text-white hover:bg-[#3B062C]'
+                : 'bg-white text-[#3B062C] hover:bg-neutral-100'
             }`}
             title={isInCart ? 'In cart' : 'Add to cart'}
           >
@@ -107,17 +112,18 @@ export default function ProductCard({ product }: ProductCardProps) {
         )}
       </div>
 
-      <div className="p-4">
-        <p className="text-xs font-medium uppercase tracking-wide text-secondary-dark">
+      {/* Card info */}
+      <div className="p-4 bg-[#F5F2E8]">
+        <p className="text-xs font-medium uppercase tracking-wide text-[#D4AF37]">
           {product.frameShape}
         </p>
-        <h3 className="mt-1 truncate font-display text-base text-neutral-900">
+        <h3 className="mt-1 truncate font-display text-base text-[#3A4A52]">
           {product.productName}
         </h3>
 
         {product.reviewCount > 0 && (
-          <div className="mt-1 flex items-center gap-1 text-xs text-neutral-600">
-            <span className="text-secondary-dark">★</span>
+          <div className="mt-1 flex items-center gap-1 text-xs text-[#3A4A52]/70">
+            <span className="text-[#D4AF37]">★</span>
             <span>{product.averageRating.toFixed(1)}</span>
             <span>({product.reviewCount})</span>
           </div>
@@ -125,17 +131,17 @@ export default function ProductCard({ product }: ProductCardProps) {
 
         {cheapest ? (
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-base font-semibold text-neutral-900">
+            <span className="text-base font-semibold text-[#3A4A52]">
               {formatCurrencyINR(cheapest.sellingPrice)}
             </span>
             {hasDiscount && (
-              <span className="text-xs text-secondary line-through">
+              <span className="text-xs text-[#3A4A52]/50 line-through">
                 {formatCurrencyINR(cheapest.mrp)}
               </span>
             )}
           </div>
         ) : (
-          <p className="mt-2 text-sm text-neutral-600">Out of stock</p>
+          <p className="mt-2 text-sm text-[#3A4A52]/60">Out of stock</p>
         )}
       </div>
     </Link>
