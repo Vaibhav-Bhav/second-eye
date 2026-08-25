@@ -34,17 +34,19 @@ export default function Products() {
   });
 
   // Fetch categories and brands for filters
-  const { data: categories } = useQuery({
+  const { data: categoriesData } = useQuery({
     queryKey: ['categories'],
-    queryFn: () => apiClient.get<Category[]>('/products?meta=categories'),
+    queryFn: () => apiClient.get<Category[]>('/categories'),
     staleTime: 300_000,
   });
+  const categories: any[] = Array.isArray(categoriesData) ? categoriesData : ((categoriesData as any)?.data ?? []);
 
-  const { data: brands } = useQuery({
+  const { data: brandsData } = useQuery({
     queryKey: ['brands'],
-    queryFn: () => apiClient.get<Brand[]>('/products?meta=brands'),
+    queryFn: () => apiClient.get<Brand[]>('/brands'),
     staleTime: 300_000,
   });
+  const brands: any[] = Array.isArray(brandsData) ? brandsData : ((brandsData as any)?.data ?? []);
 
   // Archive product
   const archiveMutation = useMutation({
@@ -52,8 +54,8 @@ export default function Products() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['products'] }),
   });
 
-  const products = productsData?.products ?? (Array.isArray(productsData) ? productsData as Product[] : []);
-  const total = productsData?.total ?? products.length;
+  const products: any[] = productsData?.products ?? (Array.isArray(productsData) ? productsData as Product[] : []);
+  const total = productsData?.pagination?.total ?? productsData?.total ?? products.length;
 
   return (
     <div className="space-y-5">
@@ -111,7 +113,7 @@ export default function Products() {
           >
             <option value="">All Categories</option>
             {(categories ?? []).map((c) => (
-              <option key={c.id} value={c.id}>{c.categoryName}</option>
+              <option key={c.id} value={c.id}>{c.categoryName || c.category_name}</option>
             ))}
           </select>
           <select
@@ -121,7 +123,7 @@ export default function Products() {
           >
             <option value="">All Brands</option>
             {(brands ?? []).map((b) => (
-              <option key={b.id} value={b.id}>{b.brandName}</option>
+              <option key={b.id} value={b.id}>{b.brandName || b.brand_name}</option>
             ))}
           </select>
           <select
@@ -192,8 +194,8 @@ export default function Products() {
                     <td className="px-5 py-3 text-center">
                       {product.reviewCount > 0 ? (
                         <span className="text-neutral-900">
-                          ⭐ {product.averageRating.toFixed(1)}
-                          <span className="text-neutral-600 text-xs ml-1">({product.reviewCount})</span>
+                          ⭐ {(product.averageRating || product.average_rating || 0).toFixed(1)}
+                          <span className="text-neutral-600 text-xs ml-1">({product.reviewCount || product.review_count || 0})</span>
                         </span>
                       ) : (
                         <span className="text-neutral-600 text-xs">No reviews</span>

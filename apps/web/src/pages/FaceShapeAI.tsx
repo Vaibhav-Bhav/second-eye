@@ -1,29 +1,238 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { Link } from 'react-router';
-import { ScanFace, Upload, Camera, Sparkles, RefreshCcw } from 'lucide-react';
+import { ScanFace, Upload, Camera, Sparkles, RefreshCcw, ShoppingBag, Star, AlertCircle } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
+import { analyzeFaceShape, FaceAnalysisResult, LandmarkPoint } from '../components/ai/faceShapeMath';
+import { supabase } from '../lib/supabase';
+import type { UIProduct } from '../types/ui-product';
 
-type AIState = 'idle' | 'analyzing' | 'result';
+type AIState = 'idle' | 'ready' | 'loading' | 'analyzing' | 'result' | 'error';
+
+// --- Fetcher Logic from FaceAnalyzerPage ---
+async function fetchProductsByFrameShapes(shapes: string[]): Promise<UIProduct[]> {
+  if (shapes.length === 0) return [];
+  const FALLBACK_IMG = 'https://images.unsplash.com/photo-1572635196237-14b3f281503f?auto=format&fit=crop&q=80&w=400&h=400';
+  const { data, error } = await supabase
+    .from('products')
+    .select(`*, brands (*), categories (*), product_variants!inner (*, product_images (*))`)
+    .eq('is_active', true)
+    .or(shapes.map((s) => `frame_shape.ilike.%${s}%`).join(','))
+    .order('created_at', { ascending: false })
+    .limit(12);
+  if (error) throw error;
+  return (data || []).map((row: any): UIProduct => {
+    const variants = row.product_variants || [];
+    const firstVariant = variants[0] || {};
+    const images = firstVariant.product_images || [];
+    const primaryImg = images.find((i: any) => i.is_primary)?.image_url || images[0]?.image_url || FALLBACK_IMG;
+    const price = firstVariant.selling_price || 0;
+    const originalPrice = firstVariant.mrp || 0;
+    const discount = originalPrice > price ? Math.round(((originalPrice - price) / originalPrice) * 100) : 0;
+    const colors = [...new Set(variants.map((v: any) => v.color).filter(Boolean))] as string[];
+    return {
+      id: row.id, name: row.product_name, brand: row.brands?.brand_name || 'Unknown Brand',
+      price, originalPrice, discount, rating: row.average_rating || 4.5, reviewCount: row.review_count || 12,
+      frameWidth: firstVariant.frame_size || '135mm', faceWidth: 'Medium', colors,
+      category: row.categories?.category_name || 'Category', gender: row.gender || 'Unisex',
+      shape: row.frame_shape || 'Square', tags: row.is_featured ? ['Bestseller'] : [],
+      imageUrl: primaryImg, _raw: row, defaultVariantId: firstVariant.id,
+    };
+  });
+}
+
+function ProductCardSkeleton() {
+  return (
+    <div className="animate-pulse rounded-2xl border border-neutral-200 bg-white overflow-hidden">
+      <div className="aspect-square bg-neutral-200" />
+      <div className="p-3 space-y-2">
+        <div className="h-3 bg-neutral-200 rounded w-3/4" />
+        <div className="h-3 bg-neutral-200 rounded w-1/2" />
+        <div className="h-4 bg-neutral-200 rounded w-1/3" />
+      </div>
+    </div>
+  );
+}
+
+function ProductCard({ product }: { product: UIProduct }) {
+  return (
+    <Link to={`/products/${product.id}`} className="group rounded-2xl border border-neutral-200 bg-white overflow-hidden hover:shadow-lg hover:border-primary/30 transition-all duration-200">
+      <div className="relative aspect-square bg-surface overflow-hidden">
+        <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy"
+          onError={(e) => { (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1572635196237-14b3f281503f?auto=format&fit=crop&q=80&w=400&h=400'; }} />
+        {product.discount > 0 && (
+          <span className="absolute top-2 left-2 rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-white">{product.discount}% OFF</span>
+        )}
+      </div>
+      <div className="p-3">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-primary/60 truncate">{product.brand}</p>
+        <p className="mt-0.5 text-sm font-bold text-neutral-800 line-clamp-2 leading-tight">{product.name}</p>
+        <div className="mt-1.5 flex items-center gap-1">
+          <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+          <span className="text-xs font-medium text-neutral-600">{product.rating.toFixed(1)}</span>
+          <span className="text-xs text-neutral-400">({product.reviewCount})</span>
+        </div>
+        <div className="mt-2 flex items-baseline gap-1.5">
+          <span className="text-base font-bold text-neutral-800">&#8377;{product.price.toLocaleString('en-IN')}</span>
+          {product.originalPrice > product.price && (
+            <span className="text-xs text-neutral-400 line-through">&#8377;{product.originalPrice.toLocaleString('en-IN')}</span>
+          )}
+        </div>
+      </div>
+    </Link>
+  );
+}
 
 export default function FaceShapeAI() {
-  const [aiState, setAiState] = useState<AIState>('idle');
-  const [detectedShape, setDetectedShape] = useState<string | null>(null);
+  const [aiState, setAiState] = useState<AIState>('loading');
+  const [imageSrc, setImageSrc] = useState<string | null>(null);
+  const [faceResult, setFaceResult] = useState<FaceAnalysisResult | null>(null);
+  const [recommendedShapes, setRecommendedShapes] = useState<string[]>([]);
 
-  // Mock function to simulate the MediaPipe Face Mesh processing time
-  const handleUploadClick = () => {
-    setAiState('analyzing');
-    // TODO: Integrate actual MediaPipe client-side tensor logic here
-    setTimeout(() => {
-      // Simulate random result
-      const shapes = ['Oval', 'Round', 'Square', 'Heart'];
-      setDetectedShape(shapes[Math.floor(Math.random() * shapes.length)]);
-      setAiState('result');
-    }, 2500);
+  // Camera States
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  // MediaPipe Lifecycle Refs
+  const landmarkerRef = useRef<FaceLandmarker | null>(null);
+
+  // Initialize MediaPipe
+  useEffect(() => {
+    const initModel = async () => {
+      try {
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm"
+        );
+        const landmarker = await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+            delegate: "GPU"
+          },
+          outputFacialTransformationMatrixes: true,
+          runningMode: "IMAGE",
+          numFaces: 1
+        });
+        landmarkerRef.current = landmarker;
+        setAiState('ready');
+      } catch (err) {
+        console.error("MediaPipe Init Error:", err);
+        setAiState('error');
+      }
+    };
+    initModel();
+
+    return () => {
+      stopCamera();
+    };
+  }, []);
+
+  const startCamera = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        streamRef.current = stream;
+        setIsCameraOpen(true);
+      }
+    } catch (err) {
+      console.error("Error accessing webcam", err);
+      alert("Could not access camera. Please check your browser permissions.");
+    }
   };
+
+  const stopCamera = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+    }
+    setIsCameraOpen(false);
+  };
+
+  const executeAnalysis = (imgElement: HTMLImageElement | HTMLCanvasElement) => {
+    if (landmarkerRef.current) {
+      try {
+        const result = landmarkerRef.current.detect(imgElement);
+        if (result.faceLandmarks && result.faceLandmarks.length > 0) {
+          const landmarks = result.faceLandmarks[0];
+          // HTMLImageElement uses naturalWidth/naturalHeight; HTMLCanvasElement uses width/height directly.
+          const imgWidth = 'naturalWidth' in imgElement ? imgElement.naturalWidth : imgElement.width;
+          const imgHeight = 'naturalHeight' in imgElement ? imgElement.naturalHeight : imgElement.height;
+          const analysis = analyzeFaceShape(landmarks, result, imgWidth, imgHeight);
+
+          setFaceResult(analysis);
+          setRecommendedShapes(analysis.recommendation);
+          setAiState('result');
+        } else {
+          setAiState('error');
+        }
+      } catch (e) {
+        console.error("Detection failed", e);
+        setAiState('error');
+      }
+    }
+  };
+
+  const capturePhoto = () => {
+    if (videoRef.current) {
+      const canvas = document.createElement('canvas');
+      canvas.width = videoRef.current.videoWidth;
+      canvas.height = videoRef.current.videoHeight;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(videoRef.current, 0, 0);
+        const dataUrl = canvas.toDataURL('image/jpeg');
+
+        stopCamera();
+
+        setImageSrc(dataUrl);
+        setAiState('analyzing');
+
+        const imgObj = new Image();
+        imgObj.src = dataUrl;
+        imgObj.onload = () => {
+          executeAnalysis(imgObj);
+        };
+      }
+    }
+  };
+
+  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onloadend = () => {
+      setImageSrc(reader.result as string);
+      setAiState('analyzing');
+
+      const imgObj = new Image();
+      imgObj.src = reader.result as string;
+      imgObj.onload = () => {
+        executeAnalysis(imgObj);
+      };
+    };
+  };
+
+  const resetAnalysis = () => {
+    setImageSrc(null);
+    setFaceResult(null);
+    setRecommendedShapes([]);
+    setAiState('ready');
+  };
+
+  const { data: products, isLoading, isError, error: queryError } = useQuery<UIProduct[], Error>({
+    queryKey: ['virtual-stylist-products', recommendedShapes],
+    queryFn: () => fetchProductsByFrameShapes(recommendedShapes),
+    enabled: (recommendedShapes?.length ?? 0) > 0,
+    staleTime: 5 * 60_000,
+  });
 
   return (
     <div className="bg-surface min-h-screen">
       <div className="mx-auto max-w-[1440px] px-4 py-12 lg:px-8">
-        
+
         {/* Header */}
         <div className="mb-10 text-center max-w-2xl mx-auto">
           <div className="inline-flex items-center justify-center p-3 bg-primary/10 rounded-full mb-4">
@@ -36,10 +245,18 @@ export default function FaceShapeAI() {
         </div>
 
         {/* Main Content Area */}
-        <div className="max-w-4xl mx-auto bg-white rounded-3xl border border-neutral-300/60 shadow-sm overflow-hidden">
-          
-          {/* IDLE STATE */}
-          {aiState === 'idle' && (
+        <div className="max-w-4xl mx-auto bg-white rounded-3xl border border-neutral-300/60 shadow-sm overflow-hidden mb-16">
+
+          {/* LOADING INIT STATE */}
+          {aiState === 'loading' && (
+            <div className="p-16 text-center flex flex-col items-center justify-center min-h-[400px]">
+              <div className="h-12 w-12 rounded-full border-4 border-surface border-t-primary animate-spin mb-4"></div>
+              <p className="text-neutral-600">Initializing AI Model...</p>
+            </div>
+          )}
+
+          {/* IDLE / READY STATE */}
+          {(aiState === 'idle' || aiState === 'ready') && (
             <div className="p-8 md:p-16 text-center">
               <div className="grid md:grid-cols-2 gap-8 items-center">
                 <div className="space-y-4 text-left order-2 md:order-1">
@@ -53,56 +270,164 @@ export default function FaceShapeAI() {
                     * Your privacy is guaranteed. Images are processed locally on your device and are never saved to our servers.
                   </p>
                 </div>
-                
-                <div className="order-1 md:order-2 border-2 border-dashed border-neutral-300 rounded-2xl p-8 bg-surface flex flex-col items-center justify-center min-h-[300px]">
-                  <Camera className="h-12 w-12 text-neutral-400 mb-4" />
-                  <button onClick={handleUploadClick} className="btn-primary w-full flex items-center justify-center gap-2 mb-3">
-                    <Camera className="h-4 w-4" /> TAKE PHOTO
-                  </button>
-                  <button onClick={handleUploadClick} className="w-full rounded-md border border-neutral-300 bg-white py-2.5 text-sm font-bold text-primary hover:bg-neutral-50 flex items-center justify-center gap-2">
-                    <Upload className="h-4 w-4" /> UPLOAD IMAGE
-                  </button>
+
+                <div className="order-1 md:order-2 border-2 border-dashed border-neutral-300 rounded-2xl p-8 bg-surface flex flex-col items-center justify-center min-h-[300px] overflow-hidden">
+                  {isCameraOpen ? (
+                    <div className="w-full flex flex-col items-center">
+                      <video ref={videoRef} autoPlay playsInline className="w-full rounded-lg mb-4 bg-black aspect-video object-cover"></video>
+                      <div className="flex gap-4 w-full">
+                        <button onClick={capturePhoto} className="flex-1 rounded-md border border-primary bg-primary py-2.5 text-sm font-bold text-white hover:bg-primary/90 flex items-center justify-center gap-2">
+                          <Camera className="h-4 w-4" /> CAPTURE
+                        </button>
+                        <button onClick={stopCamera} className="flex-1 rounded-md border border-neutral-300 bg-white py-2.5 text-sm font-bold text-primary hover:bg-neutral-50 flex items-center justify-center gap-2">
+                          CANCEL
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <Camera className="h-12 w-12 text-neutral-400 mb-4" />
+
+                      <button onClick={startCamera} className="w-full rounded-md border border-primary bg-primary py-2.5 text-sm font-bold text-white hover:bg-primary/90 flex items-center justify-center gap-2 mb-3">
+                        <Camera className="h-4 w-4" /> TAKE PHOTO
+                      </button>
+
+                      <input type="file" onChange={handleFileUpload} accept="image/*" className="hidden" id="upload-file" />
+                      <label htmlFor="upload-file" className="w-full cursor-pointer">
+                        <div className="w-full rounded-md border border-neutral-300 bg-white py-2.5 text-sm font-bold text-primary hover:bg-neutral-50 flex items-center justify-center gap-2 cursor-pointer">
+                          <Upload className="h-4 w-4" /> UPLOAD IMAGE
+                        </div>
+                      </label>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
           )}
 
-          {/* ANALYZING STATE */}
-          {aiState === 'analyzing' && (
+          {/* ERROR STATE */}
+          {aiState === 'error' && (
             <div className="p-16 text-center flex flex-col items-center justify-center min-h-[400px]">
-              <div className="relative">
-                <div className="h-24 w-24 rounded-full border-4 border-surface border-t-primary animate-spin"></div>
-                <Sparkles className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-8 w-8 text-secondary-dark animate-pulse" />
+              <div className="h-24 w-24 bg-red-100 rounded-full flex items-center justify-center mb-6">
+                <AlertCircle className="h-12 w-12 text-red-500" />
               </div>
-              <h2 className="mt-8 font-display text-2xl font-bold text-primary animate-pulse">Analyzing Facial Landmarks...</h2>
-              <p className="mt-2 text-neutral-600">Mapping 468 points on your face.</p>
+              <h2 className="mt-4 font-display text-2xl font-bold text-primary">Oops! Analysis Failed</h2>
+              <p className="mt-2 text-neutral-600 mb-6">We couldn't detect a face properly or the model failed to load. Please try again with a clearer picture.</p>
+              <button onClick={resetAnalysis} className="rounded-md border border-neutral-300 bg-white py-3 px-6 text-sm font-bold text-primary hover:bg-neutral-50 flex items-center justify-center gap-2">
+                <RefreshCcw className="h-4 w-4" /> TRY AGAIN
+              </button>
             </div>
           )}
 
-          {/* RESULT STATE */}
-          {aiState === 'result' && (
-            <div className="p-8 md:p-12 text-center flex flex-col items-center">
-              <div className="h-24 w-24 bg-success/10 rounded-full flex items-center justify-center mb-6">
-                <ScanFace className="h-12 w-12 text-success" />
-              </div>
-              <p className="text-neutral-600 uppercase tracking-widest text-sm font-bold mb-2">Analysis Complete</p>
-              <h2 className="font-display text-5xl font-bold text-primary mb-6">You have an <span className="text-secondary-dark border-b-4 border-secondary-dark pb-1">{detectedShape}</span> face.</h2>
-              
-              <p className="max-w-lg mx-auto text-neutral-600 mb-10">
-                Based on your proportions, frames that contrast your natural shape will look best. We've curated a specific collection just for you.
-              </p>
+          {/* ANALYZING & RESULT STATE (Showing Image) */}
+          {(aiState === 'analyzing' || aiState === 'result') && imageSrc && (
+            <div className="grid md:grid-cols-2">
+              {/* Left side: Uploaded Image with Canvas Overlay */}
+              <div className="relative border-r border-neutral-300/60 bg-neutral-100 min-h-[400px] flex items-center justify-center overflow-hidden">
+                <img src={imageSrc} className="absolute inset-0 object-contain w-full h-full pointer-events-none" alt="Uploaded face" />
+                <canvas
+                  width={640}
+                  height={640}
+                  className="absolute inset-0 w-full h-full pointer-events-none"
+                ></canvas>
 
-              <div className="flex flex-col sm:flex-row gap-4 w-full justify-center max-w-md">
-                <Link to={`/products?shape=${detectedShape}`} className="btn-primary flex-1 py-4">
-                  VIEW RECOMMENDED FRAMES
-                </Link>
-                <button onClick={() => setAiState('idle')} className="rounded-md border border-neutral-300 bg-white py-4 px-6 text-sm font-bold text-primary hover:bg-neutral-50 flex items-center justify-center gap-2">
-                  <RefreshCcw className="h-4 w-4" /> RETRY
-                </button>
+                {aiState === 'analyzing' && (
+                  <div className="absolute inset-0 bg-white/70 backdrop-blur-sm flex flex-col items-center justify-center z-10">
+                    <div className="relative">
+                      <div className="h-16 w-16 rounded-full border-4 border-surface border-t-primary animate-spin"></div>
+                      <Sparkles className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-6 w-6 text-secondary-dark animate-pulse" />
+                    </div>
+                    <p className="mt-4 font-bold text-primary animate-pulse">Analyzing...</p>
+                  </div>
+                )}
+              </div>
+
+              {/* Right side: Results */}
+              <div className="p-8 flex flex-col justify-center items-center text-center">
+                {aiState === 'result' && faceResult && (
+                  <>
+                    <div className="h-20 w-20 bg-success/10 rounded-full flex items-center justify-center mb-4">
+                      <ScanFace className="h-10 w-10 text-success" />
+                    </div>
+                    <p className="text-neutral-600 uppercase tracking-widest text-xs font-bold mb-1">Analysis Complete</p>
+                    <h2 className="font-display text-4xl font-bold text-primary mb-2">{faceResult.shape}</h2>
+                    <p className="text-sm text-neutral-500 mb-6">Confidence: {faceResult.confidence}%</p>
+
+                    <p className="text-neutral-600 mb-8 text-sm">
+                      Based on your proportions, frames that contrast your natural shape will look best.
+                    </p>
+
+                    <button onClick={resetAnalysis} className="w-full rounded-md border border-neutral-300 bg-white py-3 px-4 text-sm font-bold text-primary hover:bg-neutral-50 flex items-center justify-center gap-2">
+                      <RefreshCcw className="h-4 w-4" /> TEST ANOTHER PHOTO
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           )}
         </div>
+
+        {/* Recommended Products Section */}
+        {aiState === 'result' && (recommendedShapes?.length ?? 0) > 0 && (
+          <section aria-label="Recommended frames">
+            <div className="flex items-center justify-between mb-6">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <Sparkles className="h-5 w-5 text-[#D4AF37]" />
+                  <h2 className="font-display text-2xl font-bold text-primary">Curated Just for You</h2>
+                </div>
+                <p className="text-sm text-neutral-600">
+                  Frames suited for{' '}
+                  {recommendedShapes.slice(0, 3).map((s, i) => (
+                    <span key={s}>{i > 0 && ', '}<span className="font-semibold text-primary">{s}</span></span>
+                  ))}{' '}face shapes
+                </p>
+              </div>
+              <Link to={`/products?frameShape=${recommendedShapes.join(',')}`}
+                className="hidden sm:inline-flex items-center gap-2 rounded-lg border border-primary/30 bg-white px-4 py-2 text-sm font-bold text-primary hover:bg-primary/5 transition-colors">
+                <ShoppingBag className="h-4 w-4" /> View All
+              </Link>
+            </div>
+            {isError && (
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-red-200 bg-red-50 py-16 text-center">
+                <AlertCircle className="h-10 w-10 text-red-400 mb-3" />
+                <p className="font-semibold text-red-700">Failed to load recommendations</p>
+                <p className="text-sm text-red-500 mt-1">{queryError?.message ?? 'An unexpected error occurred.'}</p>
+              </div>
+            )}
+            {isLoading && (
+              <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+                {Array.from({ length: 8 }).map((_, i) => <ProductCardSkeleton key={i} />)}
+              </div>
+            )}
+            {!isLoading && !isError && products && products?.length > 0 && (
+              <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+                {products.map((product) => <ProductCard key={product.id} product={product} />)}
+              </div>
+            )}
+            {!isLoading && !isError && products && products?.length === 0 && (
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-neutral-200 bg-white py-16 text-center">
+                <ShoppingBag className="h-10 w-10 text-neutral-300 mb-3" />
+                <p className="font-semibold text-primary">No matching frames found</p>
+                <p className="text-sm text-neutral-600 mt-1 max-w-xs">
+                  We couldn't find frames for {recommendedShapes.join(', ')} shapes in our catalog right now.
+                </p>
+                <Link to="/products" className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-bold text-white hover:bg-primary/90 transition-colors">
+                  Browse All Frames
+                </Link>
+              </div>
+            )}
+            {!isLoading && products && products?.length > 0 && (
+              <div className="mt-8 flex justify-center sm:hidden">
+                <Link to={`/products?frameShape=${recommendedShapes.join(',')}`}
+                  className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-bold text-white hover:bg-primary/90 transition-colors">
+                  <ShoppingBag className="h-4 w-4" /> View All Recommended Frames
+                </Link>
+              </div>
+            )}
+          </section>
+        )}
+
       </div>
     </div>
   );

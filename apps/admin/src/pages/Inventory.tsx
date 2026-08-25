@@ -48,8 +48,8 @@ export default function Inventory() {
     },
   });
 
-  const items = data?.items ?? [];
-  const total = data?.total ?? 0;
+  const items: any[] = Array.isArray(data) ? data : (data?.items ?? (data as any)?.data?.items ?? []);
+  const total = Array.isArray(data) ? data.length : (data?.total ?? (data as any)?.data?.total ?? 0);
 
   return (
     <div className="space-y-5">
@@ -83,7 +83,7 @@ export default function Inventory() {
             >
               <option value="">All Branches</option>
               {/* Branches extracted from inventory data for simplicity */}
-              {Array.from(new Set(items.map((i) => JSON.stringify({ id: i.branchId, name: i.branchName }))))
+              {Array.from(new Set(items.map((i) => JSON.stringify({ id: i.branchId || i.branch_id, name: i.branches?.branch_name || i.branchName || i.branch_name }))))
                 .map((s) => JSON.parse(s) as { id: string; name: string })
                 .map((b) => (
                   <option key={b.id} value={b.id}>{b.name}</option>
@@ -118,19 +118,19 @@ export default function Inventory() {
               </thead>
               <tbody className="divide-y divide-neutral-300/30">
                 {items.map((item) => (
-                  <tr key={item.id} className={`hover:bg-neutral-50/50 transition-colors ${item.availableQuantity <= 5 ? 'bg-warning-light/30' : ''}`}>
+                  <tr key={item.id} className={`hover:bg-neutral-50/50 transition-colors ${(item.availableQuantity ?? item.available_quantity) <= 5 ? 'bg-warning-light/30' : ''}`}>
                     <td className="px-5 py-3">
-                      <p className="font-medium text-neutral-900">{item.productName}</p>
-                      <p className="text-xs text-neutral-600">{item.color}</p>
+                      <p className="font-medium text-neutral-900">{item.product_variants?.products?.product_name || item.productName || item.product_name || 'Unknown'}</p>
+                      <p className="text-xs text-neutral-600">{item.product_variants?.color || item.color}</p>
                     </td>
-                    <td className="px-5 py-3 font-mono text-xs text-neutral-600">{item.sku}</td>
-                    {user?.role === 'Owner' && <td className="px-5 py-3 text-neutral-600">{item.branchName}</td>}
+                    <td className="px-5 py-3 font-mono text-xs text-neutral-600">{item.product_variants?.sku || item.sku || 'N/A'}</td>
+                    {user?.role === 'Owner' && <td className="px-5 py-3 text-neutral-600">{item.branches?.branch_name || item.branchName || item.branch_name || 'N/A'}</td>}
                     <td className="px-5 py-3 text-center">
-                      <span className={`font-semibold ${item.availableQuantity === 0 ? 'text-error' : item.availableQuantity <= 5 ? 'text-warning' : 'text-neutral-900'}`}>
-                        {item.availableQuantity}
+                      <span className={`font-semibold ${(item.availableQuantity ?? item.available_quantity) === 0 ? 'text-error' : (item.availableQuantity ?? item.available_quantity) <= 5 ? 'text-warning' : 'text-neutral-900'}`}>
+                        {item.availableQuantity ?? item.available_quantity}
                       </span>
                     </td>
-                    <td className="px-5 py-3 text-center text-neutral-600">{item.reservedQuantity}</td>
+                    <td className="px-5 py-3 text-center text-neutral-600">{item.reservedQuantity ?? item.reserved_quantity}</td>
                     <td className="px-5 py-3 text-right">
                       <button
                         className="btn-ghost text-xs !px-2 !py-1"
@@ -288,7 +288,7 @@ function TransactionHistoryModal({ item, onClose }: { item: InventoryRow; onClos
   const transactions = data?.transactions ?? [];
 
   return (
-    <ModalOverlay onClose={onClose} title={`History: ${item.productName} (${item.sku})`}>
+    <ModalOverlay onClose={onClose} title={`History: ${item.product_variants?.products?.product_name || item.productName} (${item.product_variants?.sku || item.sku})`}>
       {isLoading ? (
         <div className="flex justify-center py-8">
           <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />

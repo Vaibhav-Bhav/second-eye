@@ -20,10 +20,12 @@ export default function Offers() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingOffer, setEditingOffer] = useState<OfferWithProducts | null>(null);
 
-  const { data: offers, isLoading } = useQuery({
+  const { data: offersData, isLoading } = useQuery({
     queryKey: ['offers'],
     queryFn: () => apiClient.get<OfferWithProducts[]>('/offers'),
   });
+
+  const offers: any[] = Array.isArray(offersData) ? offersData : ((offersData as any)?.data ?? []);
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiClient.delete(`/offers/${id}`),
@@ -81,23 +83,29 @@ export default function Offers() {
               </thead>
               <tbody className="divide-y divide-neutral-300/30">
                 {offers.map((offer) => {
-                  const isExpired = new Date(offer.endDate) < new Date();
+                  const endDate = offer.endDate || offer.end_date;
+                  const startDate = offer.startDate || offer.start_date;
+                  const isExpired = new Date(endDate) < new Date();
+                  const offerType = offer.offerType || offer.offer_type;
+                  const discountValue = offer.discountValue ?? offer.discount_value;
+                  const isActive = offer.isActive ?? offer.is_active;
+
                   return (
                     <tr key={offer.id} className="hover:bg-neutral-50/50 transition-colors">
-                      <td className="px-5 py-3 font-medium text-neutral-900">{offer.offerName}</td>
+                      <td className="px-5 py-3 font-medium text-neutral-900">{offer.offerName || offer.offer_name}</td>
                       <td className="px-5 py-3 text-neutral-900 font-semibold">
-                        {offer.offerType === 'Percentage'
-                          ? `${offer.discountValue}% OFF`
-                          : `₹${offer.discountValue} OFF`}
+                        {offerType === 'Percentage'
+                          ? `${discountValue}% OFF`
+                          : `₹${discountValue} OFF`}
                       </td>
                       <td className="px-5 py-3 text-xs text-neutral-600">
-                        {new Date(offer.startDate).toLocaleDateString('en-IN')} -{' '}
-                        {new Date(offer.endDate).toLocaleDateString('en-IN')}
+                        {new Date(startDate).toLocaleDateString('en-IN')} -{' '}
+                        {new Date(endDate).toLocaleDateString('en-IN')}
                       </td>
                       <td className="px-5 py-3 text-center">
                         {isExpired ? (
                           <span className="badge-error">Expired</span>
-                        ) : offer.isActive ? (
+                        ) : isActive ? (
                           <span className="badge-success">Active</span>
                         ) : (
                           <span className="badge-neutral">Disabled</span>
@@ -111,16 +119,16 @@ export default function Offers() {
                               onClick={() => {
                                 toggleActiveMutation.mutate({
                                   id: offer.id,
-                                  isActive: !offer.isActive,
+                                  isActive: !isActive,
                                 });
                               }}
                             >
-                              {offer.isActive ? 'Disable' : 'Enable'}
+                              {isActive ? 'Disable' : 'Enable'}
                             </button>
                             <button
                               className="btn-ghost text-xs !px-2 !py-1 text-error hover:text-error"
                               onClick={() => {
-                                if (confirm(`Delete offer "${offer.offerName}"?`)) {
+                                if (confirm(`Delete offer "${offer.offerName || offer.offer_name}"?`)) {
                                   deleteMutation.mutate(offer.id);
                                 }
                               }}
@@ -169,11 +177,11 @@ function OfferModal({
   } = useForm<OfferFormData>({
     resolver: zodResolver(offerSchema),
     defaultValues: {
-      offerName: offer?.offerName ?? '',
-      offerType: offer?.offerType ?? 'Percentage',
-      discountValue: offer?.discountValue ?? 10,
-      startDate: offer?.startDate ? offer.startDate.split('T')[0] : new Date().toISOString().split('T')[0],
-      endDate: offer?.endDate ? offer.endDate.split('T')[0] : new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+      offerName: (offer as any)?.offerName ?? (offer as any)?.offer_name ?? '',
+      offerType: (offer as any)?.offerType ?? (offer as any)?.offer_type ?? 'Percentage',
+      discountValue: (offer as any)?.discountValue ?? (offer as any)?.discount_value ?? 10,
+      startDate: ((offer as any)?.startDate || (offer as any)?.start_date) ? ((offer as any)?.startDate || (offer as any)?.start_date).split('T')[0] : new Date().toISOString().split('T')[0],
+      endDate: ((offer as any)?.endDate || (offer as any)?.end_date) ? ((offer as any)?.endDate || (offer as any)?.end_date).split('T')[0] : new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
     },
   });
 

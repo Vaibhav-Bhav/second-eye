@@ -16,9 +16,9 @@ export async function listInventory(req: Request, res: Response, next: NextFunct
     let query = supabaseAdmin
       .from('branch_inventory')
       .select(`
-        id, branch_id, variant_id, available_quantity, reserved_quantity,
-        branches!inner(branch_name),
-        product_variants!inner(sku, color, frame_size, selling_price, mrp, products!inner(product_name, model_number))
+        *,
+        branches(branch_name),
+        product_variants(sku, color, frame_size, selling_price, mrp, products(product_name, model_number))
       `, { count: 'exact' });
 
     if (branchFilter) query = query.eq('branch_id', branchFilter);
@@ -31,28 +31,10 @@ export async function listInventory(req: Request, res: Response, next: NextFunct
     query = query.range(offset, offset + limit - 1);
 
     const { data, count, error } = await query;
+    console.log('[DEBUG] Raw inventory data:', JSON.stringify(data, null, 2));
     if (error) throw new ApiError(500, 'QUERY_ERROR', error.message);
 
-    const items = (data ?? []).map((row: Record<string, unknown>) => {
-      const branch = row.branches as Record<string, unknown>;
-      const variant = row.product_variants as Record<string, unknown>;
-      const product = variant?.products as Record<string, unknown>;
-      return {
-        id: row.id,
-        branchId: row.branch_id,
-        branchName: branch?.branch_name ?? '',
-        variantId: row.variant_id,
-        sku: variant?.sku ?? '',
-        color: variant?.color ?? '',
-        frameSize: variant?.frame_size,
-        sellingPrice: variant?.selling_price,
-        mrp: variant?.mrp,
-        productName: product?.product_name ?? '',
-        modelNumber: product?.model_number ?? '',
-        availableQuantity: row.available_quantity,
-        reservedQuantity: row.reserved_quantity,
-      };
-    });
+    const items = data ?? [];
 
     res.json({
       success: true,

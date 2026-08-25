@@ -19,35 +19,40 @@ export default function Reports() {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<ReportTab>('sales');
 
-  const { data: sales, isLoading: loadingSales } = useQuery({
+  const { data: salesData, isLoading: loadingSales } = useQuery({
     queryKey: ['reports', 'sales'],
     queryFn: () => apiClient.get<any[]>('/reports/sales'),
     enabled: activeTab === 'sales',
   });
+  const sales: any[] = Array.isArray(salesData) ? salesData : ((salesData as any)?.data ?? []);
 
-  const { data: inventory, isLoading: loadingInv } = useQuery({
+  const { data: inventoryData, isLoading: loadingInv } = useQuery({
     queryKey: ['reports', 'inventory'],
     queryFn: () => apiClient.get<any[]>('/reports/inventory'),
     enabled: activeTab === 'inventory',
   });
+  const inventory: any[] = Array.isArray(inventoryData) ? inventoryData : ((inventoryData as any)?.data ?? []);
 
-  const { data: lowStock, isLoading: loadingLow } = useQuery({
+  const { data: lowStockData, isLoading: loadingLow } = useQuery({
     queryKey: ['reports', 'low-stock'],
     queryFn: () => apiClient.get<any[]>('/reports/low-stock'),
     enabled: activeTab === 'low-stock',
   });
+  const lowStock: any[] = Array.isArray(lowStockData) ? lowStockData : ((lowStockData as any)?.data ?? []);
 
-  const { data: branches, isLoading: loadingBranches } = useQuery({
+  const { data: branchesData, isLoading: loadingBranches } = useQuery({
     queryKey: ['reports', 'branch-performance'],
     queryFn: () => apiClient.get<any[]>('/reports/branch-performance'),
     enabled: activeTab === 'branch' && user?.role === 'Owner',
   });
+  const branches: any[] = Array.isArray(branchesData) ? branchesData : ((branchesData as any)?.data ?? []);
 
-  const { data: customers, isLoading: loadingCust } = useQuery({
+  const { data: customersData, isLoading: loadingCust } = useQuery({
     queryKey: ['reports', 'customers'],
     queryFn: () => apiClient.get<any[]>('/reports/customers'),
     enabled: activeTab === 'customers' && user?.role === 'Owner',
   });
+  const customers: any[] = Array.isArray(customersData) ? customersData : ((customersData as any)?.data ?? []);
 
   return (
     <div className="space-y-5">

@@ -44,39 +44,60 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  // On mount: try to restore session from stored token
+  // On mount: try to restore session from supabase session
   useEffect(() => {
-    const stored = localStorage.getItem(TOKEN_KEY);
-    if (!stored) {
-      setIsLoading(false);
-      return;
-    }
+    let mounted = true;
 
-    // Validate the stored token is still alive
-    setAccessToken(stored);
-    apiClient
-      .get<{ user: Record<string, unknown> }>('/admin/dashboard')
-      .then(() => {
-        // Token is valid — we need the user profile though.
-        // Re-fetch via a lightweight call. We'll use Supabase's getUser
-        // to avoid adding a dedicated /me endpoint.
-        return supabase.auth.getUser(stored);
-      })
-      .then(async ({ data }) => {
-        if (!data.user) throw new Error('Invalid session');
-        // Fetch the profile row
-        const profile = await apiClient.get<Record<string, unknown>>(
-          '/profile',
-        );
-        setUser(resolveUser(profile));
-      })
-      .catch(() => {
-        // Token expired or invalid — clear it
-        localStorage.removeItem(TOKEN_KEY);
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session?.access_token) {
+        setAccessToken(session.access_token);
+        localStorage.setItem(TOKEN_KEY, session.access_token);
+        
+        apiClient.get<Record<string, unknown>>('/profile')
+          .then((profile) => {
+            if (mounted) setUser(resolveUser(profile));
+          })
+          .catch(() => {
+            if (mounted) {
+              setAccessToken(null);
+              setUser(null);
+              localStorage.removeItem(TOKEN_KEY);
+            }
+          })
+          .finally(() => {
+            if (mounted) setIsLoading(false);
+          });
+      } else {
+        if (mounted) setIsLoading(false);
+      }
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.access_token) {
+        setAccessToken(session.access_token);
+        localStorage.setItem(TOKEN_KEY, session.access_token);
+        
+        // Fetch profile if we don't have it yet
+        apiClient.get<Record<string, unknown>>('/profile')
+          .then((profile) => {
+            if (mounted) setUser(resolveUser(profile));
+          })
+          .catch(() => {
+            if (mounted) setUser(null);
+          });
+      } else {
         setAccessToken(null);
         setUser(null);
-      })
-      .finally(() => setIsLoading(false));
+        localStorage.removeItem(TOKEN_KEY);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
   }, [resolveUser]);
 
   const login = useCallback(

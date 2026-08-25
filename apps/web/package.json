@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",
+    "@mediapipe/face_mesh": "^0.4.1633559619",
+    "@mediapipe/tasks-vision": "^1.0.1",
     "@secondeye/types": "*",
     "@secondeye/utils": "*",
     "@secondeye/validation": "*",

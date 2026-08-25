@@ -34,16 +34,21 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
 
     const { data: profile, error: profileError } = await supabaseAdmin
       .from('users')
-      .select('id, branch_id, is_active, roles(role_name)')
+      .select('id, branch_id, is_active, roles!fk_users_roles(role_name)')
       .eq('id', authData.user.id)
       .single();
 
-    if (profileError || !profile || !profile.is_active) {
+    if (profileError) {
+      console.error('Supabase Profile Lookup Error:', profileError);
+      throw new ApiError(500, 'INTERNAL_SERVER_ERROR', profileError.message);
+    }
+
+    if (!profile || !profile.is_active) {
       throw new ApiError(403, 'ACCOUNT_DISABLED', 'Account not found or disabled.');
     }
 
-    const roleName = Array.isArray(profile.roles) 
-      ? profile.roles[0]?.role_name 
+    const roleName = Array.isArray(profile.roles)
+      ? profile.roles[0]?.role_name
       : (profile.roles as any)?.role_name;
 
     if (!roleName) {

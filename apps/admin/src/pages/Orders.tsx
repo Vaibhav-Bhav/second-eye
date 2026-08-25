@@ -22,8 +22,8 @@ export default function Orders() {
     },
   });
 
-  const orders: Order[] = Array.isArray(data) ? data : data?.orders ?? [];
-  const total = Array.isArray(data) ? data.length : data?.total ?? orders.length;
+  const orders: any[] = Array.isArray(data) ? data : (data?.orders ?? (data as any)?.data?.orders ?? (data as any)?.data ?? []);
+  const total = Array.isArray(data) ? data.length : (data?.total ?? (data as any)?.data?.total ?? orders.length);
 
   return (
     <div className="space-y-5">
@@ -84,25 +84,25 @@ export default function Orders() {
                 {orders.map((order) => (
                   <tr key={order.id} className="hover:bg-neutral-50/50 transition-colors">
                     <td className="px-5 py-3 font-medium text-neutral-900 font-mono">
-                      {order.orderNumber}
+                      {order.orderNumber || order.order_number || order.id}
                     </td>
                     <td className="px-5 py-3 text-neutral-600 text-xs">
-                      {new Date(order.createdAt).toLocaleDateString('en-IN', {
+                      {new Date(order.createdAt || order.created_at).toLocaleDateString('en-IN', {
                         day: '2-digit',
                         month: 'short',
                         year: 'numeric',
                       })}
                     </td>
                     <td className="px-5 py-3 text-center">
-                      <span className="badge-neutral">{order.orderStatus}</span>
+                      <span className="badge-neutral">{order.orderStatus || order.order_status}</span>
                     </td>
                     <td className="px-5 py-3 text-center">
-                      <span className={order.paymentStatus === 'Success' ? 'badge-success' : 'badge-warning'}>
-                        {order.paymentStatus}
+                      <span className={(order.paymentStatus || order.payment_status) === 'Success' ? 'badge-success' : 'badge-warning'}>
+                        {order.paymentStatus || order.payment_status}
                       </span>
                     </td>
                     <td className="px-5 py-3 text-right font-medium text-neutral-900">
-                      {formatCurrencyINR(order.grandTotal)}
+                      {formatCurrencyINR(Number(order.grandTotal ?? order.grand_total ?? order.totalAmount ?? order.total_amount ?? 0))}
                     </td>
                     <td className="px-5 py-3 text-right">
                       <button
@@ -133,7 +133,7 @@ function OrderDetailModal({ order, onClose }: { order: any; onClose: () => void 
       <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-semibold text-neutral-900 font-display">
-            Order #{order.orderNumber}
+            Order #{order.orderNumber || order.order_number || order.id}
           </h3>
           <button className="btn-ghost !p-1" onClick={onClose}>✕</button>
         </div>
@@ -141,29 +141,29 @@ function OrderDetailModal({ order, onClose }: { order: any; onClose: () => void 
           <div className="grid grid-cols-2 gap-2">
             <div>
               <span className="text-xs text-neutral-600 block">Status</span>
-              <span className="badge-neutral mt-0.5">{order.orderStatus}</span>
+              <span className="badge-neutral mt-0.5">{order.orderStatus || order.order_status}</span>
             </div>
             <div>
               <span className="text-xs text-neutral-600 block">Payment</span>
-              <span className="badge-success mt-0.5">{order.paymentStatus}</span>
+              <span className="badge-success mt-0.5">{order.paymentStatus || order.payment_status}</span>
             </div>
           </div>
           <div className="border-t border-neutral-300/40 pt-3 space-y-1.5">
             <div className="flex justify-between">
               <span className="text-neutral-600">Subtotal (pre-tax)</span>
-              <span>{formatCurrencyINR(order.subtotal)}</span>
+              <span>{formatCurrencyINR(Number(order.subtotal ?? 0))}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-neutral-600">GST</span>
-              <span>{formatCurrencyINR(order.gst)}</span>
+              <span>{formatCurrencyINR(Number(order.gst ?? 0))}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-neutral-600">Delivery</span>
-              <span>{formatCurrencyINR(order.deliveryCharge ?? 0)}</span>
+              <span>{formatCurrencyINR(Number(order.deliveryCharge ?? order.delivery_charge ?? 0))}</span>
             </div>
             <div className="flex justify-between font-bold text-primary pt-1 border-t border-neutral-300/40">
               <span>Grand Total</span>
-              <span>{formatCurrencyINR(order.grandTotal)}</span>
+              <span>{formatCurrencyINR(Number(order.grandTotal ?? order.grand_total ?? order.totalAmount ?? order.total_amount ?? 0))}</span>
             </div>
           </div>
         </div>

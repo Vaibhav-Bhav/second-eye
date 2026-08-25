@@ -46,8 +46,8 @@ export default function StockTransfers() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['transfers'] }),
   });
 
-  const transfers = data?.transfers ?? [];
-  const total = data?.total ?? 0;
+  const transfers: any[] = Array.isArray(data) ? data : (data?.transfers ?? (data as any)?.data?.transfers ?? []);
+  const total = Array.isArray(data) ? data.length : (data?.total ?? (data as any)?.data?.total ?? 0);
 
   const statusColor: Record<string, string> = {
     Pending: 'badge-warning',

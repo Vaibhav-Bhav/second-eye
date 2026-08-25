@@ -96,9 +96,9 @@ export default function Dashboard() {
                 data={kpis.recentOrders
                   .slice()
                   .reverse()
-                  .map((o: Order) => ({
-                    name: o.orderNumber.slice(-6),
-                    revenue: Number(o.grandTotal),
+                  .map((o: any) => ({
+                    name: (o.order_number || o.orderNumber) ? (o.order_number || o.orderNumber).slice(-6) : (o.id?.slice(-6) ?? 'N/A'),
+                    revenue: Number(o.grand_total ?? o.grandTotal ?? o.total_amount ?? o.totalAmount ?? 0),
                   }))}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#C3BBC0" />
@@ -159,11 +159,10 @@ export default function Dashboard() {
                     </p>
                   </div>
                   <span
-                    className={`shrink-0 ml-3 text-sm font-semibold ${
-                      item.availableQuantity === 0
+                    className={`shrink-0 ml-3 text-sm font-semibold ${item.availableQuantity === 0
                         ? 'text-error'
                         : 'text-warning'
-                    }`}
+                      }`}
                   >
                     {item.availableQuantity} left
                   </span>
@@ -206,29 +205,29 @@ export default function Dashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-300/30">
-                {kpis.recentOrders.map((order: Order) => (
+                {kpis.recentOrders.map((order: any) => (
                   <tr
                     key={order.id}
                     className="hover:bg-neutral-50/50 transition-colors"
                   >
                     <td className="px-5 py-3 font-medium text-neutral-900">
-                      {order.orderNumber}
+                      {order.order_number || order.orderNumber || order.id}
                     </td>
                     <td className="px-5 py-3 text-neutral-600">
-                      {new Date(order.createdAt).toLocaleDateString('en-IN', {
+                      {new Date(order.created_at || order.createdAt).toLocaleDateString('en-IN', {
                         day: '2-digit',
                         month: 'short',
                         year: 'numeric',
                       })}
                     </td>
                     <td className="px-5 py-3">
-                      <OrderStatusBadge status={order.orderStatus} />
+                      <OrderStatusBadge status={order.order_status || order.orderStatus} />
                     </td>
                     <td className="px-5 py-3">
-                      <PaymentStatusBadge status={order.paymentStatus} />
+                      <PaymentStatusBadge status={order.payment_status || order.paymentStatus} />
                     </td>
                     <td className="px-5 py-3 text-right font-medium text-neutral-900">
-                      {formatCurrencyINR(order.grandTotal)}
+                      {formatCurrencyINR(Number(order.grand_total ?? order.grandTotal ?? order.total_amount ?? order.totalAmount ?? 0))}
                     </td>
                   </tr>
                 ))}

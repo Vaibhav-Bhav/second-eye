@@ -92,8 +92,7 @@ export default function AdminLayout() {
     (item) => !item.ownerOnly || user?.role === 'Owner',
   );
 
-  const isActive = (to: string) =>
-    to === '/' ? location.pathname === '/' : location.pathname.startsWith(to);
+
 
   /* ----- Sidebar content (shared between desktop & mobile) ----- */
   const sidebarContent = (
@@ -103,9 +102,10 @@ export default function AdminLayout() {
           key={item.to}
           to={item.to}
           onClick={() => setMobileOpen(false)}
-          className={`group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150
+          end={item.to === '/' || item.to === '/inventory'}
+          className={({ isActive }) => `group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150
             ${
-              isActive(item.to)
+              isActive
                 ? 'bg-primary text-white'
                 : 'text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900'
             }
