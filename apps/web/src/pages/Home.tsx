@@ -9,6 +9,33 @@ interface ProductListResponse {
   pagination: { page: number; limit: number; total: number; totalPages: number };
 }
 
+const CATEGORY_SECTIONS = [
+  {
+    title: "Eyeglasses",
+    items: [
+      { id: "men-eye", label: "Men", imgSrc: "/assets/categories/men-eyeglasses.jpg", link: "/products?category=Eyeglasses&gender=Men" },
+      { id: "women-eye", label: "Women", imgSrc: "/assets/categories/women-eyeglasses.jpg", link: "/products?category=Eyeglasses&gender=Women" },
+      { id: "kids-eye", label: "Kids", imgSrc: "/assets/categories/children-eyeglasses.jpg", link: "/products?category=Eyeglasses&gender=Kids" },
+    ]
+  },
+  {
+    title: "Sunglasses",
+    items: [
+      { id: "men-sun", label: "Men", imgSrc: "/assets/categories/men-sunglasses.jpg", link: "/products?category=Sunglasses&gender=Men" },
+      { id: "women-sun", label: "Women", imgSrc: "/assets/categories/women-sunglasses.jpg", link: "/products?category=Sunglasses&gender=Women" },
+      { id: "kids-sun", label: "Kids", imgSrc: "/assets/categories/children-sunglasses.jpg", link: "/products?category=Sunglasses&gender=Kids" },
+    ]
+  },
+  {
+    title: "Computer Glasses",
+    items: [
+      { id: "men-comp", label: "Men", imgSrc: "/assets/categories/men-computerglasses.jpg", link: "/products?category=Computer%20Glasses&gender=Men" },
+      { id: "women-comp", label: "Women", imgSrc: "/assets/categories/women-computerglasses.jpg", link: "/products?category=Computer%20Glasses&gender=Women" },
+      { id: "kids-comp", label: "Kids", imgSrc: "/assets/categories/children-computerglasses.jpg", link: "/products?category=Computer%20Glasses&gender=Kids" },
+    ]
+  }
+];
+
 export default function Home() {
   const { data: featured, isLoading: featuredLoading } = useQuery({
     queryKey: ['products', 'featured'],
@@ -52,24 +79,29 @@ export default function Home() {
       {/* ---- Shop by Category & Gender ---- */}
       <section className="mx-auto max-w-6xl px-4 py-16 lg:px-8">
         <div className="space-y-16">
-          {['Eyeglasses', 'Sunglasses', 'Computer Glasses', 'Clip Ons'].map((categoryName) => (
-            <div key={categoryName}>
-              <h2 className="font-display text-3xl font-bold text-[#3A4A52] mb-6 capitalize">{categoryName}</h2>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                {['Men', 'Women', 'Kids', 'On Sale'].map((label) => (
+          {CATEGORY_SECTIONS.map((section) => (
+            <div key={section.title}>
+              <h2 className="font-display text-3xl font-bold text-[#3A4A52] mb-6 capitalize">
+                {section.title}
+              </h2>
+
+              {/* Changed to a 3-column grid to match your 3 images per category */}
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                {section.items.map((item) => (
                   <Link
-                    key={label}
-                    to={`/products?category=${encodeURIComponent(categoryName)}${label === 'On Sale' ? '&featured=true' : `&gender=${encodeURIComponent(label)}`}`}
-                    className="group relative aspect-square overflow-hidden rounded-2xl bg-neutral-200 transition-transform duration-300 hover:-translate-y-1 hover:shadow-lg block"
+                    key={item.id}
+                    to={item.link}
+                    className="group relative block aspect-[4/3] overflow-hidden rounded-2xl bg-neutral-200 transition-transform duration-300 hover:-translate-y-1 hover:shadow-lg"
                   >
-                    <img 
-                      src="https://images.unsplash.com/photo-1591076482161-42ce6da69f67?auto=format&fit=crop&q=80&w=400&h=500"
-                      alt={`${label} ${categoryName}`}
+                    <img
+                      src={item.imgSrc}
+                      alt={`${item.label} ${section.title}`}
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      loading="lazy"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-80 group-hover:opacity-100 transition-opacity duration-300" />
                     <div className="absolute bottom-6 left-6">
-                      <span className="text-xl font-bold text-white tracking-wide">{label}</span>
+                      <span className="text-xl font-bold text-white tracking-wide">{item.label}</span>
                     </div>
                   </Link>
                 ))}

@@ -7,7 +7,7 @@ import { formatCurrencyINR } from '@secondeye/utils';
 export default function OrderDetail() {
   const { id } = useParams();
 
-  const { data: order, isLoading, error } = useQuery({
+  const { data: order, isLoading, isPending, isFetching, error } = useQuery({
     queryKey: ['order', id],
     queryFn: async () => {
       if (!id) return null;
@@ -32,26 +32,35 @@ export default function OrderDetail() {
         .single();
 
       if (error) throw error;
+      
+      // Strict check for relational data to prevent race condition showing empty items
+      if (!data.order_items || data.order_items.length === 0 || !data.addresses || (Array.isArray(data.addresses) && data.addresses.length === 0)) {
+        throw new Error('Order data not fully synced yet');
+      }
+
       return data as any;
     },
     enabled: !!id,
+    retry: 5,
+    retryDelay: 1000,
   });
 
-  if (isLoading) {
-    return (
-      <div className="flex h-[50vh] items-center justify-center bg-cream-light">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
-  }
-
-  if (error || !order) {
+  if (error) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-10 lg:px-8 bg-cream-light min-h-screen text-center">
         <AlertCircle className="h-12 w-12 text-error mx-auto mb-4" />
         <h1 className="text-2xl font-bold text-neutral-900 mb-2">Order Not Found</h1>
         <p className="text-neutral-600 mb-6">We couldn't find the order you're looking for.</p>
         <Link to="/orders" className="btn-primary px-6">Back to Orders</Link>
+      </div>
+    );
+  }
+
+  if (isLoading || isPending || isFetching || !order) {
+    return (
+      <div className="flex h-[50vh] flex-col items-center justify-center bg-cream-light gap-4">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <p className="text-neutral-600 font-medium animate-pulse">Verifying your order details...</p>
       </div>
     );
   }
@@ -72,6 +81,10 @@ export default function OrderDetail() {
       default: return 'bg-neutral-100 text-neutral-600';
     }
   };
+
+  const totalAmount = Number(order.subtotal) || 0;
+  const baseTotal = totalAmount / 1.18;
+  const gstAmount = totalAmount - baseTotal;
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-8 lg:px-8 bg-cream-light min-h-screen">
@@ -201,7 +214,7 @@ export default function OrderDetail() {
             <div className="space-y-3 text-sm text-neutral-700">
               <div className="flex justify-between">
                 <span>Subtotal</span>
-                <span className="font-medium">{formatCurrencyINR(Number(order.subtotal) || 0)}</span>
+                <span className="font-medium">{formatCurrencyINR(baseTotal)}</span>
               </div>
               {Number(order.discount) > 0 && (
                 <div className="flex justify-between text-success">
@@ -211,7 +224,7 @@ export default function OrderDetail() {
               )}
               <div className="flex justify-between">
                 <span>GST (18%)</span>
-                <span className="font-medium">{formatCurrencyINR(Number(order.gst) || 0)}</span>
+                <span className="font-medium">{formatCurrencyINR(gstAmount)}</span>
               </div>
               <div className="flex justify-between">
                 <span>Delivery</span>

@@ -12,33 +12,11 @@ type AIState = 'idle' | 'ready' | 'loading' | 'analyzing' | 'result' | 'error';
 // --- Fetcher Logic from FaceAnalyzerPage ---
 async function fetchProductsByFrameShapes(shapes: string[]): Promise<UIProduct[]> {
   if (shapes.length === 0) return [];
-  const FALLBACK_IMG = 'https://images.unsplash.com/photo-1572635196237-14b3f281503f?auto=format&fit=crop&q=80&w=400&h=400';
-  const { data, error } = await supabase
-    .from('products')
-    .select(`*, brands (*), categories (*), product_variants!inner (*, product_images (*))`)
-    .eq('is_active', true)
-    .or(shapes.map((s) => `frame_shape.ilike.%${s}%`).join(','))
-    .order('created_at', { ascending: false })
-    .limit(12);
-  if (error) throw error;
-  return (data || []).map((row: any): UIProduct => {
-    const variants = row.product_variants || [];
-    const firstVariant = variants[0] || {};
-    const images = firstVariant.product_images || [];
-    const primaryImg = images.find((i: any) => i.is_primary)?.image_url || images[0]?.image_url || FALLBACK_IMG;
-    const price = firstVariant.selling_price || 0;
-    const originalPrice = firstVariant.mrp || 0;
-    const discount = originalPrice > price ? Math.round(((originalPrice - price) / originalPrice) * 100) : 0;
-    const colors = [...new Set(variants.map((v: any) => v.color).filter(Boolean))] as string[];
-    return {
-      id: row.id, name: row.product_name, brand: row.brands?.brand_name || 'Unknown Brand',
-      price, originalPrice, discount, rating: row.average_rating || 4.5, reviewCount: row.review_count || 12,
-      frameWidth: firstVariant.frame_size || '135mm', faceWidth: 'Medium', colors,
-      category: row.categories?.category_name || 'Category', gender: row.gender || 'Unisex',
-      shape: row.frame_shape || 'Square', tags: row.is_featured ? ['Bestseller'] : [],
-      imageUrl: primaryImg, _raw: row, defaultVariantId: firstVariant.id,
-    };
+  const { data, error } = await supabase.functions.invoke('frame-recommendations', {
+    body: { shapes },
   });
+  if (error) throw error;
+  return data.products as UIProduct[];
 }
 
 function ProductCardSkeleton() {
@@ -88,6 +66,7 @@ export default function FaceShapeAI() {
   const [imageSrc, setImageSrc] = useState<string | null>(null);
   const [faceResult, setFaceResult] = useState<FaceAnalysisResult | null>(null);
   const [recommendedShapes, setRecommendedShapes] = useState<string[]>([]);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Camera States
   const [isCameraOpen, setIsCameraOpen] = useState(false);
@@ -130,11 +109,18 @@ export default function FaceShapeAI() {
   const startCamera = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        streamRef.current = stream;
-        setIsCameraOpen(true);
-      }
+      streamRef.current = stream;
+
+      // 1. Tell React to update the UI and render the <video> tag
+      setIsCameraOpen(true);
+
+      // 2. Wait 50 milliseconds for the DOM to update, then attach the video feed
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+      }, 50);
+
     } catch (err) {
       console.error("Error accessing webcam", err);
       alert("Could not access camera. Please check your browser permissions.");
@@ -155,6 +141,20 @@ export default function FaceShapeAI() {
         const result = landmarkerRef.current.detect(imgElement);
         if (result.faceLandmarks && result.faceLandmarks.length > 0) {
           const landmarks = result.faceLandmarks[0];
+
+          const nose = landmarks[1];
+          const leftCheek = landmarks[234];
+          const rightCheek = landmarks[454];
+          const dLeft = Math.hypot(nose.x - leftCheek.x, nose.y - leftCheek.y);
+          const dRight = Math.hypot(nose.x - rightCheek.x, nose.y - rightCheek.y);
+          const ratio = Math.max(dLeft, dRight) / Math.min(dLeft, dRight);
+
+          if (ratio > 1.25) {
+            setErrorMessage("Your head is turned. Please face the camera directly.");
+            setAiState('error');
+            return;
+          }
+
           // HTMLImageElement uses naturalWidth/naturalHeight; HTMLCanvasElement uses width/height directly.
           const imgWidth = 'naturalWidth' in imgElement ? imgElement.naturalWidth : imgElement.width;
           const imgHeight = 'naturalHeight' in imgElement ? imgElement.naturalHeight : imgElement.height;
@@ -175,16 +175,28 @@ export default function FaceShapeAI() {
 
   const capturePhoto = () => {
     if (videoRef.current) {
+      const video = videoRef.current;
+
+      // Ensure the video has actually loaded its dimensions
+      if (video.videoWidth === 0 || video.videoHeight === 0) {
+        console.error("Video dimensions not ready yet.");
+        return;
+      }
+
       const canvas = document.createElement('canvas');
-      canvas.width = videoRef.current.videoWidth;
-      canvas.height = videoRef.current.videoHeight;
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
       const ctx = canvas.getContext('2d');
+
       if (ctx) {
-        ctx.drawImage(videoRef.current, 0, 0);
-        const dataUrl = canvas.toDataURL('image/jpeg');
+        // Mirror the canvas so the photo looks like a natural mirror
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
 
         stopCamera();
-
         setImageSrc(dataUrl);
         setAiState('analyzing');
 
@@ -219,6 +231,7 @@ export default function FaceShapeAI() {
     setImageSrc(null);
     setFaceResult(null);
     setRecommendedShapes([]);
+    setErrorMessage(null);
     setAiState('ready');
   };
 
@@ -262,9 +275,10 @@ export default function FaceShapeAI() {
                 <div className="space-y-4 text-left order-2 md:order-1">
                   <h3 className="font-display text-2xl font-bold text-primary">How it works:</h3>
                   <ul className="space-y-4 text-neutral-600">
-                    <li className="flex items-center gap-3"><div className="h-6 w-6 rounded-full bg-surface flex items-center justify-center text-xs font-bold text-primary">1</div> Look straight at the camera.</li>
-                    <li className="flex items-center gap-3"><div className="h-6 w-6 rounded-full bg-surface flex items-center justify-center text-xs font-bold text-primary">2</div> Ensure your face is well-lit.</li>
-                    <li className="flex items-center gap-3"><div className="h-6 w-6 rounded-full bg-surface flex items-center justify-center text-xs font-bold text-primary">3</div> Remove glasses or hair blocking your face.</li>
+                    <li className="flex items-center gap-3"><div className="h-6 w-6 rounded-full bg-surface flex items-center justify-center text-xs font-bold text-primary">1</div> Keep phone/webcam at eye level.</li>
+                    <li className="flex items-center gap-3"><div className="h-6 w-6 rounded-full bg-surface flex items-center justify-center text-xs font-bold text-primary">2</div> Face a light source directly to avoid heavy shadows.</li>
+                    <li className="flex items-center gap-3"><div className="h-6 w-6 rounded-full bg-surface flex items-center justify-center text-xs font-bold text-primary">3</div> Tie hair back and remove glasses.</li>
+                    <li className="flex items-center gap-3"><div className="h-6 w-6 rounded-full bg-surface flex items-center justify-center text-xs font-bold text-primary">4</div> Keep a neutral expression and fit face inside the oval.</li>
                   </ul>
                   <p className="text-xs text-neutral-500 italic mt-6 border-t border-neutral-300/40 pt-4">
                     * Your privacy is guaranteed. Images are processed locally on your device and are never saved to our servers.
@@ -274,12 +288,49 @@ export default function FaceShapeAI() {
                 <div className="order-1 md:order-2 border-2 border-dashed border-neutral-300 rounded-2xl p-8 bg-surface flex flex-col items-center justify-center min-h-[300px] overflow-hidden">
                   {isCameraOpen ? (
                     <div className="w-full flex flex-col items-center">
-                      <video ref={videoRef} autoPlay playsInline className="w-full rounded-lg mb-4 bg-black aspect-video object-cover"></video>
-                      <div className="flex gap-4 w-full">
-                        <button onClick={capturePhoto} className="flex-1 rounded-md border border-primary bg-primary py-2.5 text-sm font-bold text-white hover:bg-primary/90 flex items-center justify-center gap-2">
+
+                      {/* Camera Container */}
+                      <div className="relative w-full max-w-sm rounded-2xl bg-black aspect-[3/4] overflow-hidden mb-4 shadow-lg border border-neutral-200/50">
+                        {/* Video Feed */}
+                        <video
+                          ref={videoRef}
+                          autoPlay
+                          playsInline
+                          muted
+                          className="absolute inset-0 w-full h-full object-cover -scale-x-100"
+                        ></video>
+
+                        {/* Perfect SVG Cutout Overlay */}
+                        <div className="absolute inset-0 z-10 pointer-events-none">
+                          <svg className="absolute inset-0 w-full h-full" preserveAspectRatio="none">
+                            <defs>
+                              <mask id="face-hole">
+                                <rect width="100%" height="100%" fill="white" />
+                                {/* rx and ry control the oval width/height. cy=55% shifts it down slightly for headroom */}
+                                <ellipse cx="50%" cy="55%" rx="38%" ry="35%" fill="black" />
+                              </mask>
+                            </defs>
+                            {/* Dimmed background outside the oval */}
+                            <rect width="100%" height="100%" fill="rgba(0,0,0,0.6)" mask="url(#face-hole)" />
+                            {/* Dashed Border */}
+                            <ellipse cx="50%" cy="55%" rx="38%" ry="35%" fill="none" stroke="rgba(255,255,255,0.8)" strokeWidth="3" strokeDasharray="12 12" />
+                          </svg>
+
+                          {/* Instruction Text - Safely positioned above the oval */}
+                          <div className="absolute top-[8%] left-0 w-full flex justify-center">
+                            <span className="text-white text-xs font-bold uppercase tracking-widest bg-black/40 px-4 py-1.5 rounded-full backdrop-blur-md border border-white/20 shadow-sm">
+                              Align Face Inside
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Action Buttons */}
+                      <div className="flex gap-4 w-full max-w-sm">
+                        <button onClick={capturePhoto} className="flex-1 rounded-xl border border-primary bg-primary py-3.5 text-sm font-bold text-white hover:bg-primary/90 flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-md">
                           <Camera className="h-4 w-4" /> CAPTURE
                         </button>
-                        <button onClick={stopCamera} className="flex-1 rounded-md border border-neutral-300 bg-white py-2.5 text-sm font-bold text-primary hover:bg-neutral-50 flex items-center justify-center gap-2">
+                        <button onClick={stopCamera} className="flex-1 rounded-xl border border-neutral-300 bg-white py-3.5 text-sm font-bold text-primary hover:bg-neutral-50 flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm">
                           CANCEL
                         </button>
                       </div>
@@ -287,14 +338,13 @@ export default function FaceShapeAI() {
                   ) : (
                     <>
                       <Camera className="h-12 w-12 text-neutral-400 mb-4" />
-
-                      <button onClick={startCamera} className="w-full rounded-md border border-primary bg-primary py-2.5 text-sm font-bold text-white hover:bg-primary/90 flex items-center justify-center gap-2 mb-3">
+                      <button onClick={startCamera} className="w-full rounded-md border border-primary bg-primary py-3 text-sm font-bold text-white hover:bg-primary/90 flex items-center justify-center gap-2 mb-3 cursor-pointer transition-colors">
                         <Camera className="h-4 w-4" /> TAKE PHOTO
                       </button>
 
                       <input type="file" onChange={handleFileUpload} accept="image/*" className="hidden" id="upload-file" />
                       <label htmlFor="upload-file" className="w-full cursor-pointer">
-                        <div className="w-full rounded-md border border-neutral-300 bg-white py-2.5 text-sm font-bold text-primary hover:bg-neutral-50 flex items-center justify-center gap-2 cursor-pointer">
+                        <div className="w-full rounded-md border border-neutral-300 bg-white py-3 text-sm font-bold text-primary hover:bg-neutral-50 flex items-center justify-center gap-2 cursor-pointer transition-colors">
                           <Upload className="h-4 w-4" /> UPLOAD IMAGE
                         </div>
                       </label>
@@ -312,7 +362,7 @@ export default function FaceShapeAI() {
                 <AlertCircle className="h-12 w-12 text-red-500" />
               </div>
               <h2 className="mt-4 font-display text-2xl font-bold text-primary">Oops! Analysis Failed</h2>
-              <p className="mt-2 text-neutral-600 mb-6">We couldn't detect a face properly or the model failed to load. Please try again with a clearer picture.</p>
+              <p className="mt-2 text-neutral-600 mb-6">{errorMessage || "We couldn't detect a face properly or the model failed to load. Please try again with a clearer picture."}</p>
               <button onClick={resetAnalysis} className="rounded-md border border-neutral-300 bg-white py-3 px-6 text-sm font-bold text-primary hover:bg-neutral-50 flex items-center justify-center gap-2">
                 <RefreshCcw className="h-4 w-4" /> TRY AGAIN
               </button>
@@ -377,10 +427,10 @@ export default function FaceShapeAI() {
                   <h2 className="font-display text-2xl font-bold text-primary">Curated Just for You</h2>
                 </div>
                 <p className="text-sm text-neutral-600">
-                  Frames suited for{' '}
+                  Frames suited for your <span className="font-semibold text-primary">{faceResult?.shape}</span> face:{' '}
                   {recommendedShapes.slice(0, 3).map((s, i) => (
                     <span key={s}>{i > 0 && ', '}<span className="font-semibold text-primary">{s}</span></span>
-                  ))}{' '}face shapes
+                  ))}
                 </p>
               </div>
               <Link to={`/products?frameShape=${recommendedShapes.join(',')}`}

@@ -104,10 +104,9 @@ export default function AdminLayout() {
           onClick={() => setMobileOpen(false)}
           end={item.to === '/' || item.to === '/inventory'}
           className={({ isActive }) => `group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150
-            ${
-              isActive
-                ? 'bg-primary text-white'
-                : 'text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900'
+            ${isActive
+              ? 'bg-primary text-white'
+              : 'text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900'
             }
             ${collapsed ? 'justify-center' : ''}
           `}
@@ -142,11 +141,10 @@ export default function AdminLayout() {
       >
         {/* Logo / Brand */}
         <div
-          className={`flex items-center border-b border-neutral-300/40 px-4 h-16 shrink-0 ${
-            collapsed ? 'justify-center' : 'gap-3'
-          }`}
+          className={`flex items-center border-b border-neutral-300/40 px-4 h-16 shrink-0 ${collapsed ? 'justify-center' : 'gap-3'
+            }`}
         >
-          <img src="/logo.jpg" alt="SecondEye Logo" className="h-8 w-8 rounded-lg object-contain shrink-0" />
+          <img src="/logo.png" alt="SecondEye Logo" className="h-8 w-8 rounded-lg object-contain shrink-0" />
           {!collapsed && (
             <div className="min-w-0">
               <h2 className="text-sm font-semibold text-neutral-900 truncate">

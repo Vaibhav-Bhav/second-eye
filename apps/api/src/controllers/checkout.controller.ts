@@ -58,8 +58,8 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
       subtotal += (framePrice + lensOptPrice + lensPkgPrice) * item.quantity;
     }
 
-    const gst = Math.round(subtotal * 0.18 * 100) / 100;
-    const grandTotal = subtotal + gst;
+    const gst = 0; // Prices are now GST-inclusive
+    const grandTotal = subtotal;
     const amountInPaise = Math.round(grandTotal * 100);
 
     // Create Razorpay order
@@ -170,8 +170,8 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
       });
     }
 
-    const gst = Math.round(subtotal * 0.18 * 100) / 100;
-    const grandTotal = subtotal + gst;
+    const gst = 0; // Prices are now GST-inclusive
+    const grandTotal = subtotal;
 
     // Generate order number
     const orderNumber = `SE-${Date.now()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;

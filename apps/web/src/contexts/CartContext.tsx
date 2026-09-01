@@ -39,7 +39,9 @@ interface CartState {
   removeItem: (id: string) => void;
   clearCart: () => void;
   itemCount: number;
-  subtotal: number;
+  inclusiveTotal: number; // The final price the customer pays
+  baseTotal: number;      // The price before GST
+  gstAmount: number;      // The 18% tax cut
 }
 
 const CartContext = createContext<CartState | null>(null);
@@ -91,7 +93,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         const product = variant?.products ? (Array.isArray(variant.products) ? variant.products[0] : variant.products) : null;
         const images = variant?.product_images || [];
         const primaryImg = images.find((img: any) => img.is_primary)?.image_url || images[0]?.image_url;
-        
+
         const lensOpt = row.lens_options ? (Array.isArray(row.lens_options) ? row.lens_options[0] : row.lens_options) : null;
         const lensPkg = row.lens_packages ? (Array.isArray(row.lens_packages) ? row.lens_packages[0] : row.lens_packages) : null;
 
@@ -134,8 +136,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const addItemMutation = useMutation({
     mutationFn: async (item: Omit<CartItem, 'id' | 'variant'> & { variant?: any }) => {
       if (!user) {
-        const existing = localItems.find((i: CartItem) => 
-          i.variantId === item.variantId && 
+        const existing = localItems.find((i: CartItem) =>
+          i.variantId === item.variantId &&
           i.lensTypeId === item.lensTypeId &&
           i.lensPackageId === item.lensPackageId &&
           JSON.stringify(i.prescription) === JSON.stringify(item.prescription)
@@ -148,9 +150,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
         }
         return;
       }
-      
-      const existing = items.find((i: CartItem) => 
-        i.variantId === item.variantId && 
+
+      const existing = items.find((i: CartItem) =>
+        i.variantId === item.variantId &&
         i.lensTypeId === item.lensTypeId &&
         i.lensPackageId === item.lensPackageId &&
         JSON.stringify(i.prescription) === JSON.stringify(item.prescription)
@@ -236,7 +238,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const itemCount = useMemo(() => items.reduce((sum: number, i: CartItem) => sum + i.quantity, 0), [items]);
 
-  const subtotal = useMemo(
+  // 1. Calculate the final total (which now already includes GST)
+  const inclusiveTotal = useMemo(
     () =>
       items.reduce((sum: number, i: CartItem) => {
         if (!i) return sum;
@@ -248,6 +251,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     [items]
   );
 
+  // 2. Reverse-calculate the base price and GST (Assuming 18% GST)
+  const baseTotal = useMemo(() => inclusiveTotal / 1.18, [inclusiveTotal]);
+  const gstAmount = useMemo(() => inclusiveTotal - baseTotal, [inclusiveTotal, baseTotal]);
+
   return (
     <CartContext.Provider
       value={{
@@ -258,13 +265,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
         removeItem: (id) => removeItemMutation.mutate(id),
         clearCart: () => clearCartMutation.mutate(),
         itemCount,
-        subtotal,
+        inclusiveTotal,
+        baseTotal,
+        gstAmount,
       }}
     >
       {children}
     </CartContext.Provider>
   );
 }
+
 
 export function useCart(): CartState {
   const ctx = useContext(CartContext);

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldCheck, MapPin, CreditCard, Trash2, Plus, ChevronRight, Loader2, Check, Home, Briefcase, Map } from 'lucide-react';
@@ -59,13 +59,23 @@ interface CartItemJoined {
 export default function Checkout() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { items: cartItems, isLoading: cartLoading, removeItem, subtotal } = useCart();
+  const { items: cartItems, isLoading: cartLoading, removeItem, inclusiveTotal, baseTotal, gstAmount } = useCart();
   const queryClient = useQueryClient();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
+
+  useEffect(() => {
+    const scriptSrc = 'https://checkout.razorpay.com/v1/checkout.js';
+    if (!document.querySelector(`script[src="${scriptSrc}"]`)) {
+      const script = document.createElement('script');
+      script.src = scriptSrc;
+      script.async = true;
+      document.body.appendChild(script);
+    }
+  }, []);
 
   const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<AddressFormValues>({
     resolver: zodResolver(addressSchema),
@@ -95,10 +105,6 @@ export default function Checkout() {
     },
     enabled: !!user,
   });
-
-  // ── Price calculations ──
-  const gst = subtotal * 0.18;
-  const grandTotal = subtotal + gst;
 
   // ── Remove cart item ──
   const handleRemoveItem = async (cartId: string) => {
@@ -308,9 +314,8 @@ export default function Checkout() {
                         <button
                           key={addr.id}
                           onClick={() => setSelectedAddressId(addr.id)}
-                          className={`w-full text-left rounded-xl border-2 p-4 transition-all ${
-                            selectedAddressId === addr.id ? 'border-primary bg-primary/5' : 'border-cream-border hover:border-neutral-300'
-                          }`}
+                          className={`w-full text-left rounded-xl border-2 p-4 transition-all ${selectedAddressId === addr.id ? 'border-primary bg-primary/5' : 'border-cream-border hover:border-neutral-300'
+                            }`}
                         >
                           <div className="flex items-center gap-2 mb-1">
                             {addressIcon(addr.address_type)}
@@ -422,7 +427,7 @@ export default function Checkout() {
                   disabled={isPaying}
                   className="w-full rounded-lg bg-primary py-4 text-sm font-bold text-white transition-colors hover:bg-primary-hover disabled:opacity-50 shadow-sm flex items-center justify-center gap-2"
                 >
-                  {isPaying ? <><Loader2 className="h-4 w-4 animate-spin" /> Processing...</> : <>PAY {formatCurrencyINR(grandTotal)}</>}
+                  {isPaying ? <><Loader2 className="h-4 w-4 animate-spin" /> Processing...</> : <>PAY {formatCurrencyINR(inclusiveTotal)}</>}
                 </button>
               </div>
             )}
@@ -455,12 +460,12 @@ export default function Checkout() {
 
             <div className="space-y-3 text-sm border-t border-cream-border pt-5">
               <div className="flex justify-between text-neutral-600">
-                <span>Subtotal (Pre-tax)</span>
-                <span className="font-medium text-neutral-900">{formatCurrencyINR(subtotal)}</span>
+                <span>Subtotal (Excl. GST)</span>
+                <span className="font-medium text-neutral-900">{formatCurrencyINR(baseTotal)}</span>
               </div>
               <div className="flex justify-between text-neutral-600">
                 <span>GST (18%)</span>
-                <span className="font-medium text-neutral-900">{formatCurrencyINR(gst)}</span>
+                <span className="font-medium text-neutral-900">{formatCurrencyINR(gstAmount)}</span>
               </div>
               <div className="flex justify-between text-neutral-600">
                 <span>Delivery</span>
@@ -469,7 +474,8 @@ export default function Checkout() {
               <div className="my-3 border-t border-cream-border" />
               <div className="flex justify-between items-center bg-cream-light p-4 rounded-xl">
                 <span className="font-bold text-neutral-900">Total</span>
-                <span className="text-xl font-bold text-primary">{formatCurrencyINR(grandTotal)}</span>
+                {/* Now using inclusiveTotal */}
+                <span className="text-xl font-bold text-primary">{formatCurrencyINR(inclusiveTotal)}</span>
               </div>
             </div>
           </div>

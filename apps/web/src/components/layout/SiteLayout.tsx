@@ -57,7 +57,7 @@ export default function SiteLayout() {
   const { user, logout } = useAuth();
   const { itemCount } = useCart();
   const navigate = useNavigate();
-  
+
   const [profileOpen, setProfileOpen] = useState(false);
   const profileDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -98,7 +98,7 @@ export default function SiteLayout() {
       {/* ---- Header ---- */}
       <header className="sticky top-0 z-30 border-b border-[#3A4A52]/15 bg-[#F5F2E8]">
         <div className="mx-auto flex h-20 max-w-[1440px] items-center gap-6 px-4 lg:px-8">
-          
+
           {/* Mobile hamburger */}
           <button
             type="button"
@@ -110,7 +110,7 @@ export default function SiteLayout() {
 
           {/* Logo / Brand */}
           <Link to="/" className="flex items-center gap-2 shrink-0">
-            <img src="/logo.jpg" alt="SecondEye Logo" className="h-10 w-10 rounded-lg object-contain" />
+            <img src="/logo.png" alt="SecondEye Logo" className="h-10 w-10 rounded-lg object-contain" />
             <span className="hidden sm:block font-display text-xl font-bold tracking-tight text-[#3B062C]">
               SecondEye
             </span>
@@ -123,10 +123,9 @@ export default function SiteLayout() {
                 key={item.to}
                 to={item.to}
                 className={({ isActive }) =>
-                  `text-sm font-bold tracking-wide transition-colors duration-150 ${
-                    isActive
-                      ? 'text-[#3B062C]'
-                      : 'text-[#3A4A52] hover:text-[#3B062C]'
+                  `text-sm font-bold tracking-wide transition-colors duration-150 ${isActive
+                    ? 'text-[#3B062C]'
+                    : 'text-[#3A4A52] hover:text-[#3B062C]'
                   }`
                 }
               >
@@ -193,15 +192,15 @@ export default function SiteLayout() {
                       <p className="text-sm font-bold text-[#3A4A52] truncate">{user.fullName}</p>
                       <p className="text-xs text-[#3A4A52]/50 truncate">{user.email}</p>
                     </div>
-                    <Link 
-                      to="/profile" 
+                    <Link
+                      to="/profile"
                       onClick={() => setProfileOpen(false)}
                       className="block px-4 py-2 text-sm text-[#3A4A52] hover:bg-[#EAE6D6] hover:text-[#3B062C]"
                     >
                       My Account
                     </Link>
-                    <Link 
-                      to="/orders" 
+                    <Link
+                      to="/orders"
                       onClick={() => setProfileOpen(false)}
                       className="block px-4 py-2 text-sm text-[#3A4A52] hover:bg-[#EAE6D6] hover:text-[#3B062C]"
                     >
@@ -240,7 +239,7 @@ export default function SiteLayout() {
       >
         <div className="flex items-center justify-between border-b border-[#3A4A52]/40 px-4 h-20">
           <Link to="/" className="flex items-center gap-2" onClick={() => setMobileOpen(false)}>
-            <img src="/logo.jpg" alt="SecondEye Logo" className="h-8 w-8 rounded-lg object-contain" />
+            <img src="/logo.png" alt="SecondEye Logo" className="h-8 w-8 rounded-lg object-contain" />
             <span className="font-display text-lg font-bold text-[#3B062C]">
               SecondEye
             </span>
@@ -279,10 +278,9 @@ export default function SiteLayout() {
               end={item.to === '/'}
               onClick={() => setMobileOpen(false)}
               className={({ isActive }) =>
-                `rounded-lg px-3 py-3 text-sm font-bold tracking-wide transition-colors duration-150 ${
-                  isActive
-                    ? 'bg-[#3B062C]/10 text-[#3B062C]'
-                    : 'text-[#3A4A52] hover:bg-[#EAE6D6] hover:text-[#3B062C]'
+                `rounded-lg px-3 py-3 text-sm font-bold tracking-wide transition-colors duration-150 ${isActive
+                  ? 'bg-[#3B062C]/10 text-[#3B062C]'
+                  : 'text-[#3A4A52] hover:bg-[#EAE6D6] hover:text-[#3B062C]'
                 }`
               }
             >
@@ -323,7 +321,7 @@ export default function SiteLayout() {
           <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <div className="flex items-center gap-2 mb-4">
-                <img src="/logo.jpg" alt="SecondEye Logo" className="h-8 w-8 rounded-lg object-contain" />
+                <img src="/logo.png" alt="SecondEye Logo" className="h-8 w-8 rounded-lg object-contain" />
                 <span className="font-display text-xl font-bold text-[#3B062C]">SecondEye</span>
               </div>
               <p className="text-sm text-neutral-600 leading-relaxed">
