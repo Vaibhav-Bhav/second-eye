@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { stockTransferSchema } from '@secondeye/validation';
 import { apiClient } from '../lib/api-client';
+import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import type { z } from 'zod';
 
@@ -162,6 +163,29 @@ function NewTransferModal({ onClose }: { onClose: () => void }) {
     onError: (err) => setError(err instanceof Error ? err.message : 'Failed'),
   });
 
+  const { data: branches } = useQuery({
+    queryKey: ['branches-list'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('branches').select('id, branch_name').eq('is_active', true);
+      if (error) throw error;
+      return data;
+    },
+    staleTime: 300_000,
+  });
+
+  const { data: variants } = useQuery({
+    queryKey: ['variants-list'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('product_variants')
+        .select('id, sku, products(product_name)')
+        .eq('is_active', true);
+      if (error) throw error;
+      return data;
+    },
+    staleTime: 300_000,
+  });
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
       <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6" onClick={(e) => e.stopPropagation()}>
@@ -173,17 +197,32 @@ function NewTransferModal({ onClose }: { onClose: () => void }) {
         <form onSubmit={handleSubmit((d) => mutation.mutate(d))} className="space-y-4">
           <div>
             <label className="block text-sm font-medium mb-1">Variant ID</label>
-            <input className="input" {...register('variantId')} placeholder="UUID" />
+            <select className="input" {...register('variantId')}>
+              <option value="">Select variant</option>
+              {variants?.map((v: any) => (
+                <option key={v.id} value={v.id}>{v.sku} - {v.products?.product_name}</option>
+              ))}
+            </select>
             {errors.variantId && <p className="text-xs text-error mt-1">{errors.variantId.message}</p>}
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">Source Branch ID</label>
-            <input className="input" {...register('sourceBranchId')} placeholder="UUID" />
+            <select className="input" {...register('sourceBranchId')}>
+              <option value="">Select source branch</option>
+              {branches?.map((b: any) => (
+                <option key={b.id} value={b.id}>{b.branch_name}</option>
+              ))}
+            </select>
             {errors.sourceBranchId && <p className="text-xs text-error mt-1">{errors.sourceBranchId.message}</p>}
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">Destination Branch ID</label>
-            <input className="input" {...register('destinationBranchId')} placeholder="UUID" />
+            <select className="input" {...register('destinationBranchId')}>
+              <option value="">Select destination branch</option>
+              {branches?.map((b: any) => (
+                <option key={b.id} value={b.id}>{b.branch_name}</option>
+              ))}
+            </select>
             {errors.destinationBranchId && <p className="text-xs text-error mt-1">{errors.destinationBranchId.message}</p>}
           </div>
           <div>

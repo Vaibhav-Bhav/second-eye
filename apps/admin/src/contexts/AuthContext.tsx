@@ -27,15 +27,15 @@ const TOKEN_KEY = 'secondeye_access_token';
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
+  // IMPORTANT: must start as true so ProtectedRoute shows spinner until
+  // the async session check is completely finished.
   const [isLoading, setIsLoading] = useState(true);
 
-  // Resolve profile from the login response (or from a re-validation call)
   const resolveUser = useCallback(
     (profile: Record<string, unknown>): AuthUser => ({
       id: profile.id as string,
       fullName: profile.full_name as string,
       email: profile.email as string,
-      // Supabase join returns roles as { role_name: string }
       role: ((profile.roles as Record<string, string>)?.role_name ??
         profile.role) as UserRole,
       branchId: (profile.branch_id as string) ?? null,
@@ -44,59 +44,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  // On mount: try to restore session from supabase session
   useEffect(() => {
     let mounted = true;
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.access_token) {
-        setAccessToken(session.access_token);
-        localStorage.setItem(TOKEN_KEY, session.access_token);
-        
-        apiClient.get<Record<string, unknown>>('/profile')
-          .then((profile) => {
-            if (mounted) setUser(resolveUser(profile));
-          })
-          .catch(() => {
-            if (mounted) {
-              setAccessToken(null);
-              setUser(null);
-              localStorage.removeItem(TOKEN_KEY);
-            }
-          })
-          .finally(() => {
-            if (mounted) setIsLoading(false);
-          });
-      } else {
-        if (mounted) setIsLoading(false);
-      }
-    });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.access_token) {
-        setAccessToken(session.access_token);
-        localStorage.setItem(TOKEN_KEY, session.access_token);
-        
-        // Fetch profile if we don't have it yet
-        apiClient.get<Record<string, unknown>>('/profile')
-          .then((profile) => {
-            if (mounted) setUser(resolveUser(profile));
-          })
-          .catch(() => {
-            if (mounted) setUser(null);
-          });
-      } else {
+    const clearSession = () => {
+      if (mounted) {
         setAccessToken(null);
         setUser(null);
         localStorage.removeItem(TOKEN_KEY);
       }
-    });
+    };
+
+    const initSession = async () => {
+      setIsLoading(true);
+      const token = localStorage.getItem(TOKEN_KEY);
+
+      if (!token) {
+        clearSession();
+        if (mounted) setIsLoading(false);
+        return;
+      }
+
+      if (mounted) {
+        setAccessToken(token);
+      }
+
+      try {
+        const profile = await apiClient.get<Record<string, unknown>>('/profile', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (mounted) setUser(resolveUser(profile));
+      } catch (err) {
+        console.error('Profile fetch failed during initialization:', err);
+        clearSession();
+      } finally {
+        if (mounted) setIsLoading(false);
+      }
+    };
+
+    initSession();
 
     return () => {
       mounted = false;
-      subscription.unsubscribe();
     };
   }, [resolveUser]);
 
@@ -121,12 +110,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [resolveUser],
   );
 
-  const logout = useCallback(() => {
-    localStorage.removeItem(TOKEN_KEY);
-    setAccessToken(null);
-    setUser(null);
-    // Fire-and-forget — server logout is a no-op (stateless JWT)
-    apiClient.post('/auth/logout').catch(() => {});
+  const logout = useCallback(async () => {
+    try {
+      // Fire server logout first so the interceptor still has the token in localStorage
+      await apiClient.post('/auth/logout');
+    } catch (err) {
+      console.error('Logout request failed:', err);
+    } finally {
+      localStorage.removeItem(TOKEN_KEY);
+      setAccessToken(null);
+      setUser(null);
+    }
   }, []);
 
   return (

@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { inventoryAdjustmentSchema, stockReceiveSchema } from '@secondeye/validation';
 import { apiClient } from '../lib/api-client';
+import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import type { InventoryTransaction } from '@secondeye/types';
 import { formatCurrencyINR } from '@secondeye/utils';
@@ -13,33 +14,48 @@ type AdjustmentForm = z.infer<typeof inventoryAdjustmentSchema>;
 type ReceiveForm = z.infer<typeof stockReceiveSchema>;
 
 interface InventoryRow {
-  id: string;
-  branchId: string;
-  branchName: string;
-  variantId: string;
+  id: string | null;
+  branch_id: string | null;
+  branch_name: string;
+  variant_id: string;
   sku: string;
   color: string;
-  productName: string;
-  modelNumber: string;
-  availableQuantity: number;
-  reservedQuantity: number;
-  sellingPrice: number;
+  product_name: string;
+  model_number: string;
+  available_quantity: number;
+  reserved_quantity: number;
+  selling_price?: number;
 }
 
 export default function Inventory() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [branchFilter, setBranchFilter] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [brandFilter, setBrandFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'' | 'active' | 'inactive'>('active');
   const [page, setPage] = useState(1);
   const [modal, setModal] = useState<{ type: 'receive' | 'adjust' | 'history'; item?: InventoryRow } | null>(null);
 
+  // Debounce search input
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 300);
+    return () => clearTimeout(handler);
+  }, [search]);
+
   const { data, isLoading } = useQuery({
-    queryKey: ['inventory', { search, branchFilter, page }],
+    queryKey: ['inventory', { search: debouncedSearch, branchFilter, categoryFilter, brandFilter, statusFilter, page }],
     queryFn: () => {
       const params = new URLSearchParams();
-      if (search) params.set('search', search);
+      if (debouncedSearch) params.set('search', debouncedSearch);
       if (branchFilter) params.set('branchId', branchFilter);
+      if (categoryFilter) params.set('category', categoryFilter);
+      if (brandFilter) params.set('brand', brandFilter);
+      if (statusFilter) params.set('status', statusFilter);
       params.set('page', String(page));
       params.set('limit', '30');
       return apiClient.get<{ items: InventoryRow[]; total: number }>(
@@ -48,13 +64,42 @@ export default function Inventory() {
     },
   });
 
+  const { data: allBranches } = useQuery({
+    queryKey: ['all-branches'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('branches').select('id, branch_name').eq('is_active', true);
+      if (error) throw error;
+      return data;
+    },
+    staleTime: 300_000,
+  });
+
+  const { data: categoriesData } = useQuery({
+    queryKey: ['categories'],
+    queryFn: () => apiClient.get<any[]>('/categories'),
+    staleTime: 300_000,
+  });
+  const categories: any[] = Array.isArray(categoriesData) ? categoriesData : ((categoriesData as any)?.data ?? []);
+
+  const { data: brandsData } = useQuery({
+    queryKey: ['brands'],
+    queryFn: () => apiClient.get<any[]>('/brands'),
+    staleTime: 300_000,
+  });
+  const brands: any[] = Array.isArray(brandsData) ? brandsData : ((brandsData as any)?.data ?? []);
+
   const items: any[] = Array.isArray(data) ? data : (data?.items ?? (data as any)?.data?.items ?? []);
   const total = Array.isArray(data) ? data.length : (data?.total ?? (data as any)?.data?.total ?? 0);
 
   return (
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <h2 className="text-xl font-bold text-neutral-900 font-display">Inventory</h2>
+        <div>
+          <h2 className="text-xl font-bold text-neutral-900 font-display">Inventory</h2>
+          <p className="text-sm text-neutral-600">
+            {total} item{total !== 1 ? 's' : ''} total
+          </p>
+        </div>
         <div className="flex gap-2">
           <button className="btn-primary text-sm" onClick={() => setModal({ type: 'receive' })}>
             📦 Receive Stock
@@ -67,14 +112,43 @@ export default function Inventory() {
 
       {/* Filters */}
       <div className="card p-4">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <input
             type="text"
             className="input"
-            placeholder="Search by product name or SKU…"
+            placeholder="Search by SKU or name..."
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
           />
+          <select
+            className="input"
+            value={categoryFilter}
+            onChange={(e) => { setCategoryFilter(e.target.value); setPage(1); }}
+          >
+            <option value="">All Categories</option>
+            {categories.map((c: any) => (
+              <option key={c.id} value={c.id}>{c.category_name || c.categoryName}</option>
+            ))}
+          </select>
+          <select
+            className="input"
+            value={brandFilter}
+            onChange={(e) => { setBrandFilter(e.target.value); setPage(1); }}
+          >
+            <option value="">All Brands</option>
+            {brands.map((b: any) => (
+              <option key={b.id} value={b.id}>{b.brand_name || b.brandName}</option>
+            ))}
+          </select>
+          <select
+            className="input"
+            value={statusFilter}
+            onChange={(e) => { setStatusFilter(e.target.value as typeof statusFilter); setPage(1); }}
+          >
+            <option value="">All Statuses</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
           {user?.role === 'Owner' && (
             <select
               className="input"
@@ -82,12 +156,9 @@ export default function Inventory() {
               onChange={(e) => { setBranchFilter(e.target.value); setPage(1); }}
             >
               <option value="">All Branches</option>
-              {/* Branches extracted from inventory data for simplicity */}
-              {Array.from(new Set(items.map((i) => JSON.stringify({ id: i.branchId || i.branch_id, name: i.branches?.branch_name || i.branchName || i.branch_name }))))
-                .map((s) => JSON.parse(s) as { id: string; name: string })
-                .map((b) => (
-                  <option key={b.id} value={b.id}>{b.name}</option>
-                ))}
+              {allBranches?.map((b: any) => (
+                <option key={b.id} value={b.id}>{b.branch_name}</option>
+              ))}
             </select>
           )}
         </div>
@@ -117,30 +188,38 @@ export default function Inventory() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-300/30">
-                {items.map((item) => (
-                  <tr key={item.id} className={`hover:bg-neutral-50/50 transition-colors ${(item.availableQuantity ?? item.available_quantity) <= 5 ? 'bg-warning-light/30' : ''}`}>
-                    <td className="px-5 py-3">
-                      <p className="font-medium text-neutral-900">{item.product_variants?.products?.product_name || item.productName || item.product_name || 'Unknown'}</p>
-                      <p className="text-xs text-neutral-600">{item.product_variants?.color || item.color}</p>
-                    </td>
-                    <td className="px-5 py-3 font-mono text-xs text-neutral-600">{item.product_variants?.sku || item.sku || 'N/A'}</td>
-                    {user?.role === 'Owner' && <td className="px-5 py-3 text-neutral-600">{item.branches?.branch_name || item.branchName || item.branch_name || 'N/A'}</td>}
-                    <td className="px-5 py-3 text-center">
-                      <span className={`font-semibold ${(item.availableQuantity ?? item.available_quantity) === 0 ? 'text-error' : (item.availableQuantity ?? item.available_quantity) <= 5 ? 'text-warning' : 'text-neutral-900'}`}>
-                        {item.availableQuantity ?? item.available_quantity}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3 text-center text-neutral-600">{item.reservedQuantity ?? item.reserved_quantity}</td>
-                    <td className="px-5 py-3 text-right">
-                      <button
-                        className="btn-ghost text-xs !px-2 !py-1"
-                        onClick={() => setModal({ type: 'history', item })}
-                      >
-                        History
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {items.map((item) => {
+                  const key = item.id ?? `${item.variant_id}-${item.branch_id ?? 'all'}`;
+                  const available = item.available_quantity ?? 0;
+                  const reserved = item.reserved_quantity ?? 0;
+                  
+                  return (
+                    <tr key={key} className={`hover:bg-neutral-50/50 transition-colors ${available <= 5 ? 'bg-warning-light/30' : ''}`}>
+                      <td className="px-5 py-3">
+                        <p className="font-medium text-neutral-900">{item.product_name || 'Unknown'}</p>
+                        <p className="text-xs text-neutral-600">{item.color}</p>
+                      </td>
+                      <td className="px-5 py-3 font-mono text-xs text-neutral-600">{item.sku || 'N/A'}</td>
+                      {user?.role === 'Owner' && <td className="px-5 py-3 text-neutral-600">{item.branch_name || 'N/A'}</td>}
+                      <td className="px-5 py-3 text-center">
+                        <span className={`font-semibold ${available === 0 ? 'text-error' : available <= 5 ? 'text-warning' : 'text-neutral-900'}`}>
+                          {available}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3 text-center text-neutral-600">{reserved}</td>
+                      <td className="px-5 py-3 text-right">
+                        <button
+                          className="btn-ghost text-xs !px-2 !py-1"
+                          onClick={() => setModal({ type: 'history', item })}
+                          disabled={!item.id}
+                          title={!item.id ? 'No transactions yet' : ''}
+                        >
+                          History
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -185,18 +264,51 @@ function ReceiveStockModal({ onClose }: { onClose: () => void }) {
     onError: (err) => setError(err instanceof Error ? err.message : 'Failed'),
   });
 
+  const { data: branches } = useQuery({
+    queryKey: ['all-branches'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('branches').select('id, branch_name').eq('is_active', true);
+      if (error) throw error;
+      return data;
+    },
+    staleTime: 300_000,
+  });
+
+  const { data: variants } = useQuery({
+    queryKey: ['variants-list'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('product_variants')
+        .select('id, sku, products(product_name)')
+        .eq('is_active', true);
+      if (error) throw error;
+      return data;
+    },
+    staleTime: 300_000,
+  });
+
   return (
     <ModalOverlay onClose={onClose} title="Receive Stock">
       {error && <p className="text-sm text-error mb-3">{error}</p>}
       <form onSubmit={handleSubmit((d) => mutation.mutate(d))} className="space-y-4">
         <div>
           <label className="block text-sm font-medium mb-1">Variant ID</label>
-          <input className="input" {...register('variantId')} placeholder="UUID" />
+          <select className="input" {...register('variantId')}>
+            <option value="">Select variant</option>
+            {variants?.map((v: any) => (
+              <option key={v.id} value={v.id}>{v.sku} - {v.products?.product_name}</option>
+            ))}
+          </select>
           {errors.variantId && <p className="text-xs text-error mt-1">{errors.variantId.message}</p>}
         </div>
         <div>
           <label className="block text-sm font-medium mb-1">Branch ID</label>
-          <input className="input" {...register('branchId')} placeholder="UUID" />
+          <select className="input" {...register('branchId')}>
+            <option value="">Select branch</option>
+            {branches?.map((b: any) => (
+              <option key={b.id} value={b.id}>{b.branch_name}</option>
+            ))}
+          </select>
           {errors.branchId && <p className="text-xs text-error mt-1">{errors.branchId.message}</p>}
         </div>
         <div>
@@ -234,18 +346,51 @@ function AdjustStockModal({ onClose }: { onClose: () => void }) {
     onError: (err) => setError(err instanceof Error ? err.message : 'Failed'),
   });
 
+  const { data: branches } = useQuery({
+    queryKey: ['all-branches'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('branches').select('id, branch_name').eq('is_active', true);
+      if (error) throw error;
+      return data;
+    },
+    staleTime: 300_000,
+  });
+
+  const { data: variants } = useQuery({
+    queryKey: ['variants-list'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('product_variants')
+        .select('id, sku, products(product_name)')
+        .eq('is_active', true);
+      if (error) throw error;
+      return data;
+    },
+    staleTime: 300_000,
+  });
+
   return (
     <ModalOverlay onClose={onClose} title="Adjust Stock">
       {error && <p className="text-sm text-error mb-3">{error}</p>}
       <form onSubmit={handleSubmit((d) => mutation.mutate(d))} className="space-y-4">
         <div>
           <label className="block text-sm font-medium mb-1">Variant ID</label>
-          <input className="input" {...register('variantId')} placeholder="UUID" />
+          <select className="input" {...register('variantId')}>
+            <option value="">Select variant</option>
+            {variants?.map((v: any) => (
+              <option key={v.id} value={v.id}>{v.sku} - {v.products?.product_name}</option>
+            ))}
+          </select>
           {errors.variantId && <p className="text-xs text-error mt-1">{errors.variantId.message}</p>}
         </div>
         <div>
           <label className="block text-sm font-medium mb-1">Branch ID</label>
-          <input className="input" {...register('branchId')} placeholder="UUID" />
+          <select className="input" {...register('branchId')}>
+            <option value="">Select branch</option>
+            {branches?.map((b: any) => (
+              <option key={b.id} value={b.id}>{b.branch_name}</option>
+            ))}
+          </select>
           {errors.branchId && <p className="text-xs text-error mt-1">{errors.branchId.message}</p>}
         </div>
         <div>
@@ -283,12 +428,13 @@ function TransactionHistoryModal({ item, onClose }: { item: InventoryRow; onClos
     queryFn: () => apiClient.get<{ transactions: InventoryTransaction[] }>(
       `/inventory/${item.id}/transactions`,
     ),
+    enabled: !!item.id,
   });
 
   const transactions = data?.transactions ?? [];
 
   return (
-    <ModalOverlay onClose={onClose} title={`History: ${item.product_variants?.products?.product_name || item.productName} (${item.product_variants?.sku || item.sku})`}>
+    <ModalOverlay onClose={onClose} title={`History: ${item.product_name} (${item.sku})`}>
       {isLoading ? (
         <div className="flex justify-center py-8">
           <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -297,23 +443,23 @@ function TransactionHistoryModal({ item, onClose }: { item: InventoryRow; onClos
         <p className="text-sm text-neutral-600 text-center py-8">No transactions recorded.</p>
       ) : (
         <div className="space-y-2 max-h-[400px] overflow-y-auto scrollbar-thin">
-          {transactions.map((txn) => (
+          {transactions.map((txn: any) => (
             <div key={txn.id} className="flex items-start justify-between rounded-lg border border-neutral-300/40 px-3 py-2.5">
               <div>
                 <p className="text-sm font-medium text-neutral-900">
-                  {txn.transactionType.replace(/_/g, ' ')}
+                  {(txn.transaction_type || '').replace(/_/g, ' ')}
                 </p>
                 <p className="text-xs text-neutral-600">
-                  by {txn.performedByName} · {new Date(txn.createdAt).toLocaleString('en-IN')}
+                  by {txn.performedByName} · {new Date(txn.created_at).toLocaleString('en-IN')}
                 </p>
                 {txn.remarks && <p className="text-xs text-neutral-600 mt-0.5 italic">{txn.remarks}</p>}
               </div>
               <span className={`text-sm font-semibold shrink-0 ml-3 ${
-                ['STOCK_RECEIVED', 'ADJUSTMENT_INCREASE', 'TRANSFER_IN'].includes(txn.transactionType)
+                ['STOCK_RECEIVED', 'ADJUSTMENT_INCREASE', 'TRANSFER_IN'].includes(txn.transaction_type)
                   ? 'text-success'
                   : 'text-error'
               }`}>
-                {['STOCK_RECEIVED', 'ADJUSTMENT_INCREASE', 'TRANSFER_IN'].includes(txn.transactionType) ? '+' : '−'}
+                {['STOCK_RECEIVED', 'ADJUSTMENT_INCREASE', 'TRANSFER_IN'].includes(txn.transaction_type) ? '+' : '−'}
                 {txn.quantity}
               </span>
             </div>

@@ -10,13 +10,18 @@ interface ProtectedRouteProps {
 /**
  * Route guard — wraps routes that require authentication.
  *
- * - Not logged in → redirect to /login
- * - Logged in but role not in `allowedRoles` → redirect to / (dashboard)
- * - Loading → full-screen spinner
+ * Evaluation order is strictly enforced:
+ *   1. isLoading === true  → show full-page spinner, render nothing else.
+ *   2. user === null       → redirect to /login.
+ *   3. role not allowed    → redirect to / (dashboard).
+ *   4. Otherwise           → render child routes.
  */
 export default function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
   const { user, isLoading } = useAuth();
 
+  // STRICT GATE: do NOT evaluate user until isLoading is false.
+  // This prevents the flash-redirect-to-login on page refresh while the
+  // async session check (INITIAL_SESSION → hydrateUser) is still in flight.
   if (isLoading) {
     return (
       <div className="flex h-screen items-center justify-center bg-surface">
@@ -28,6 +33,7 @@ export default function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
     );
   }
 
+  // Only reached when isLoading is strictly false.
   if (!user) {
     return <Navigate to="/login" replace />;
   }

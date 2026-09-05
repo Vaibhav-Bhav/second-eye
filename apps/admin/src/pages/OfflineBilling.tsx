@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { offlineSaleSchema } from '@secondeye/validation';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../lib/api-client';
+import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { formatCurrencyINR, calculateGstSplit } from '@secondeye/utils';
 import { GST_DEFAULT_RATE_PERCENT } from '@secondeye/config';
@@ -61,6 +62,29 @@ export default function OfflineBilling() {
       setError(null);
     },
     onError: (err) => setError(err instanceof Error ? err.message : 'Sale failed.'),
+  });
+
+  const { data: branches } = useQuery({
+    queryKey: ['branches-list'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('branches').select('id, branch_name').eq('is_active', true);
+      if (error) throw error;
+      return data;
+    },
+    staleTime: 300_000,
+  });
+
+  const { data: variants } = useQuery({
+    queryKey: ['variants-list'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('product_variants')
+        .select('id, sku, products(product_name)')
+        .eq('is_active', true);
+      if (error) throw error;
+      return data;
+    },
+    staleTime: 300_000,
   });
 
   const onSubmit = (data: SaleForm) => {
@@ -187,7 +211,7 @@ export default function OfflineBilling() {
 
           <div className="rounded-lg bg-warning-light/50 border border-warning/20 px-4 py-2.5">
             <p className="text-xs text-warning font-medium">
-              💡 Prices are pre-tax. GST will be calculated and shown on the invoice.
+              💡 Prices are GST-inclusive.
             </p>
           </div>
 
@@ -195,12 +219,16 @@ export default function OfflineBilling() {
             {fields.map((field, index) => (
               <div key={field.id} className="flex items-end gap-3 rounded-lg border border-neutral-300/50 p-3">
                 <div className="flex-1">
-                  <label className="block text-xs font-medium text-neutral-600 mb-1">Variant ID *</label>
-                  <input
+                  <label className="block text-xs font-medium text-neutral-600 mb-1">Variant *</label>
+                  <select
                     className={`input text-sm ${errors.items?.[index]?.variantId ? 'border-error' : ''}`}
                     {...register(`items.${index}.variantId`)}
-                    placeholder="Product variant UUID"
-                  />
+                  >
+                    <option value="">Select variant</option>
+                    {variants?.map((v: any) => (
+                      <option key={v.id} value={v.id}>{v.sku} - {v.products?.product_name}</option>
+                    ))}
+                  </select>
                 </div>
                 <div className="w-24">
                   <label className="block text-xs font-medium text-neutral-600 mb-1">Qty *</label>
@@ -239,13 +267,16 @@ export default function OfflineBilling() {
             </div>
             <div>
               <label className="block text-sm font-medium mb-1.5">Branch *</label>
-              <input
+              <select
                 className={`input ${errors.branchId ? 'border-error' : ''}`}
                 {...register('branchId')}
-                placeholder="Branch UUID"
-                defaultValue={user?.branchId ?? ''}
-                readOnly={user?.role === 'Branch Manager'}
-              />
+                disabled={user?.role === 'Branch Manager'}
+              >
+                <option value="">Select branch</option>
+                {branches?.map((b: any) => (
+                  <option key={b.id} value={b.id}>{b.branch_name}</option>
+                ))}
+              </select>
               {errors.branchId && <p className="text-xs text-error mt-1">{errors.branchId.message}</p>}
             </div>
           </div>

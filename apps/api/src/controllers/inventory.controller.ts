@@ -9,32 +9,97 @@ export async function listInventory(req: Request, res: Response, next: NextFunct
     const user = req.user!;
     const branchFilter = user.role === 'Branch Manager' ? user.branchId : (req.query.branchId as string | undefined);
     const search = req.query.search as string | undefined;
+    const category = req.query.category as string | undefined;
+    const brand = req.query.brand as string | undefined;
+    const status = req.query.status as string | undefined;
     const page = Number(req.query.page) || 1;
     const limit = Math.min(Number(req.query.limit) || 50, 100);
     const offset = (page - 1) * limit;
 
     let query = supabaseAdmin
-      .from('branch_inventory')
+      .from('product_variants')
       .select(`
-        *,
-        branches(branch_name),
-        product_variants(sku, color, frame_size, selling_price, mrp, products(product_name, model_number))
+        id, sku, color,
+        products!inner(product_name, model_number, category_id, brand_id),
+        branch_inventory(id, branch_id, available_quantity, reserved_quantity, branches(branch_name))
       `, { count: 'exact' });
 
-    if (branchFilter) query = query.eq('branch_id', branchFilter);
     if (search) {
-      // Search by product name or SKU — supabase text search on joined table
-      query = query.or(`product_variants.sku.ilike.%${search}%,product_variants.products.product_name.ilike.%${search}%`);
+      let matchingProductIds: string[] = [];
+      const { data: matched } = await supabaseAdmin
+        .from('products')
+        .select('id')
+        .ilike('product_name', `%${search}%`);
+        
+      if (matched && matched.length > 0) {
+        matchingProductIds = matched.map((p: any) => p.id);
+      }
+      
+      if (matchingProductIds.length > 0) {
+        query = query.or(`sku.ilike.%${search}%,product_id.in.(${matchingProductIds.join(',')})`);
+      } else {
+        query = query.or(`sku.ilike.%${search}%`);
+      }
     }
 
-    query = query.order('available_quantity', { ascending: true });
-    query = query.range(offset, offset + limit - 1);
+    if (category) query = query.eq('products.category_id', category);
+    if (brand) query = query.eq('products.brand_id', brand);
+    if (status === 'active') query = query.eq('is_active', true);
+    if (status === 'inactive') query = query.eq('is_active', false);
 
-    const { data, count, error } = await query;
-    console.log('[DEBUG] Raw inventory data:', JSON.stringify(data, null, 2));
+    const { data, count, error } = await query.range(offset, offset + limit - 1);
     if (error) throw new ApiError(500, 'QUERY_ERROR', error.message);
 
-    const items = data ?? [];
+    const items: any[] = [];
+    
+    data?.forEach((variant: any) => {
+      const inventory = variant.branch_inventory || [];
+      if (branchFilter) {
+        const bi = inventory.find((i: any) => i.branch_id === branchFilter);
+        items.push({
+          id: bi?.id || null, // null if no inventory record exists yet!
+          variant_id: variant.id,
+          sku: variant.sku,
+          color: variant.color,
+          product_name: variant.products?.product_name,
+          model_number: variant.products?.model_number,
+          branch_id: branchFilter,
+          branch_name: bi?.branches?.branch_name || 'N/A',
+          available_quantity: bi ? bi.available_quantity : 0,
+          reserved_quantity: bi ? bi.reserved_quantity : 0,
+        });
+      } else {
+        if (inventory.length === 0) {
+          items.push({
+            id: null,
+            variant_id: variant.id,
+            sku: variant.sku,
+            color: variant.color,
+            product_name: variant.products?.product_name,
+            model_number: variant.products?.model_number,
+            branch_id: null,
+            branch_name: 'N/A',
+            available_quantity: 0,
+            reserved_quantity: 0,
+          });
+        } else {
+          inventory.forEach((bi: any) => {
+            items.push({
+              id: bi.id,
+              variant_id: variant.id,
+              sku: variant.sku,
+              color: variant.color,
+              product_name: variant.products?.product_name,
+              model_number: variant.products?.model_number,
+              branch_id: bi.branch_id,
+              branch_name: bi.branches?.branch_name || 'N/A',
+              available_quantity: bi.available_quantity,
+              reserved_quantity: bi.reserved_quantity,
+            });
+          });
+        }
+      }
+    });
 
     res.json({
       success: true,
@@ -172,22 +237,36 @@ export async function adjustInventory(req: Request, res: Response, next: NextFun
       throw new ApiError(403, 'FORBIDDEN', 'Not authorized for this branch.');
     }
 
-    // Find branch_inventory row
-    const { data: bi } = await supabaseAdmin
+    // Find branch_inventory row or create it
+    const { data: existingBi } = await supabaseAdmin
       .from('branch_inventory')
       .select('id')
       .eq('branch_id', branchId)
       .eq('variant_id', variantId)
-      .single();
+      .maybeSingle();
 
-    if (!bi) throw new ApiError(404, 'NOT_FOUND', 'No inventory record for this variant at this branch.');
+    let branchInventoryId: string;
+
+    if (existingBi) {
+      branchInventoryId = existingBi.id;
+    } else {
+      const { data: created, error: createErr } = await supabaseAdmin
+        .from('branch_inventory')
+        .insert({ branch_id: branchId, variant_id: variantId, available_quantity: 0 })
+        .select('id')
+        .single();
+      if (createErr || !created) {
+        throw new ApiError(500, 'INSERT_ERROR', createErr?.message ?? 'Could not create inventory row.');
+      }
+      branchInventoryId = created.id;
+    }
 
     const transactionType = direction === 'increase' ? 'ADJUSTMENT_INCREASE' : 'ADJUSTMENT_DECREASE';
 
     const { data: txn, error: txnErr } = await supabaseAdmin
       .from('inventory_transactions')
       .insert({
-        branch_inventory_id: bi.id,
+        branch_inventory_id: branchInventoryId,
         transaction_type: transactionType,
         quantity,
         performed_by: user.id,

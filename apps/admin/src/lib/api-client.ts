@@ -10,12 +10,13 @@ interface ApiSuccess<T> {
 interface ApiErrorBody {
   success: false;
   message: string;
-  error: { code: string };
+  error?: { code: string };
+  details?: string;
 }
 
 export class ApiRequestError extends Error {
-  code: string;
-  constructor(message: string, code: string) {
+  code?: string;
+  constructor(message: string, code?: string) {
     super(message);
     this.code = code;
   }
@@ -36,13 +37,14 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const body = (await res.json()) as ApiSuccess<T> | ApiErrorBody;
 
   if (!body.success) {
-    throw new ApiRequestError(body.message, body.error.code);
+    const errorMsg = body.details ? `${body.message}: ${body.details}` : body.message;
+    throw new ApiRequestError(errorMsg, body.error?.code);
   }
   return body.data;
 }
 
 export const apiClient = {
-  get: <T>(path: string) => request<T>(path, { method: 'GET' }),
+  get: <T>(path: string, options?: RequestInit) => request<T>(path, { method: 'GET', ...options }),
   post: <T>(path: string, data?: unknown) =>
     request<T>(path, { method: 'POST', body: data ? JSON.stringify(data) : undefined }),
   put: <T>(path: string, data?: unknown) =>

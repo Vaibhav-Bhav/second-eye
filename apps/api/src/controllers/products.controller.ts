@@ -77,7 +77,7 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
       gender,
       frameShape,
       featured,
-      q,
+      search,
       price,
       page = '1',
       limit = '20',
@@ -113,7 +113,7 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
       .eq('is_active', true);
 
     if (featured) baseQuery = baseQuery.eq('is_featured', featured === 'true');
-    if (q) baseQuery = baseQuery.or(`product_name.ilike.%${q}%,model_number.ilike.%${q}%,description.ilike.%${q}%`);
+    if (search) baseQuery = baseQuery.or(`product_name.ilike.%${search}%,model_number.ilike.%${search}%`);
 
     const { data, error } = await baseQuery;
     if (error) throw new ApiError(500, 'QUERY_ERROR', error.message);
@@ -349,7 +349,10 @@ export async function createProduct(req: Request, res: Response, next: NextFunct
       .select()
       .single();
 
-    if (error) throw new ApiError(409, 'INSERT_ERROR', error.message); // most likely: model_number already active
+    if (error) {
+      console.error('Product insert error:', error);
+      return res.status(400).json({ success: false, message: 'DB Insert Failed (Product)', details: error.message });
+    }
 
     if (Array.isArray(variants) && variants.length) {
       const rows = variants.map((v: any) => ({
@@ -357,13 +360,39 @@ export async function createProduct(req: Request, res: Response, next: NextFunct
         color: v.color,
         frame_size: v.frameSize || null,
         sku: v.sku,
-        selling_price: v.sellingPrice,
-        mrp: v.mrp,
-        weight: v.weight ?? null,
+        selling_price: Number(v.sellingPrice) || 0,
+        mrp: Number(v.mrp) || 0,
+        weight: v.weight != null ? Number(v.weight) : null,
         barcode: v.barcode || null,
       }));
-      const { error: variantErr } = await supabaseAdmin.from('product_variants').insert(rows);
-      if (variantErr) throw new ApiError(409, 'VARIANT_INSERT_ERROR', variantErr.message);
+      const { data: insertedVariants, error: variantErr } = await supabaseAdmin.from('product_variants').insert(rows).select();
+      if (variantErr) {
+        console.error('Variant insert error:', variantErr);
+        return res.status(400).json({ success: false, message: 'DB Insert Failed (Variants)', details: variantErr.message });
+      }
+
+      const imageRows: any[] = [];
+      insertedVariants.forEach((insertedV: any) => {
+        const origV = variants.find((v: any) => v.sku === insertedV.sku);
+        if (origV && Array.isArray(origV.images) && origV.images.length > 0) {
+          origV.images.forEach((img: any, idx: number) => {
+            imageRows.push({
+              variant_id: insertedV.id,
+              image_url: img.imageUrl,
+              display_order: img.displayOrder ?? (idx + 1),
+              is_primary: idx === 0,
+            });
+          });
+        }
+      });
+      
+      if (imageRows.length > 0) {
+        const { error: imgErr } = await supabaseAdmin.from('product_images').insert(imageRows);
+        if (imgErr) {
+          console.error('Image insert error:', imgErr);
+          return res.status(400).json({ success: false, message: 'DB Insert Failed (Images)', details: imgErr.message });
+        }
+      }
     }
 
     const { data: full } = await supabaseAdmin.from('products').select(PRODUCT_SELECT).eq('id', product.id).single();
@@ -414,17 +443,43 @@ export async function updateProduct(req: Request, res: Response, next: NextFunct
           color: v.color,
           frame_size: v.frameSize || null,
           sku: v.sku,
-          selling_price: v.sellingPrice,
-          mrp: v.mrp,
-          weight: v.weight ?? null,
+          selling_price: Number(v.sellingPrice) || 0,
+          mrp: Number(v.mrp) || 0,
+          weight: v.weight != null ? Number(v.weight) : null,
           barcode: v.barcode || null,
         };
+        let variantId = v.id;
         if (v.id) {
           const { error: upErr } = await supabaseAdmin.from('product_variants').update(payload).eq('id', v.id);
-          if (upErr) throw new ApiError(409, 'VARIANT_UPDATE_ERROR', upErr.message);
+          if (upErr) {
+            console.error('Variant update error:', upErr);
+            return res.status(400).json({ success: false, message: 'DB Update Failed (Variant)', details: upErr.message });
+          }
         } else {
-          const { error: insErr } = await supabaseAdmin.from('product_variants').insert(payload);
-          if (insErr) throw new ApiError(409, 'VARIANT_INSERT_ERROR', insErr.message);
+          const { data: insData, error: insErr } = await supabaseAdmin.from('product_variants').insert(payload).select().single();
+          if (insErr) {
+            console.error('Variant insert error:', insErr);
+            return res.status(400).json({ success: false, message: 'DB Insert Failed (Variant)', details: insErr.message });
+          }
+          variantId = insData.id;
+        }
+
+        // Sync images for this variant
+        if (Array.isArray(v.images)) {
+          await supabaseAdmin.from('product_images').delete().eq('variant_id', variantId);
+          if (v.images.length > 0) {
+            const imageRows = v.images.map((img: any, idx: number) => ({
+              variant_id: variantId,
+              image_url: img.imageUrl,
+              display_order: img.displayOrder ?? (idx + 1),
+              is_primary: idx === 0,
+            }));
+            const { error: imgErr } = await supabaseAdmin.from('product_images').insert(imageRows);
+            if (imgErr) {
+              console.error('Image update error:', imgErr);
+              return res.status(400).json({ success: false, message: 'DB Update Failed (Images)', details: imgErr.message });
+            }
+          }
         }
       }
     }

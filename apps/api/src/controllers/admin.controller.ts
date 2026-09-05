@@ -10,20 +10,33 @@ export async function getDashboard(req: Request, res: Response, next: NextFuncti
     const user = req.user!;
     const branchFilter = user.role === 'Branch Manager' ? user.branchId : null;
 
-    // Total revenue + order count (non-cancelled)
+    // ── Revenue: payment_status = 'Success' AND order_status != 'Cancelled' ──
+    // Only sum orders that were actually paid and not cancelled.
     let revenueQuery = supabaseAdmin
       .from('orders')
       .select('grand_total')
-      .neq('order_status', 'Cancelled')
+      .eq('payment_status', 'Success')   // exact case-sensitive match ('Success')
+      .neq('order_status', 'Cancelled')  // exclude cancelled orders
       .is('deleted_at', null);
     if (branchFilter) revenueQuery = revenueQuery.eq('branch_id', branchFilter);
-    const { data: revenueRows } = await revenueQuery;
+    const { data: revenueRows, error: revenueError } = await revenueQuery;
+    if (revenueError) throw revenueError;
 
+    // Sum grand_total in Node — Supabase JS SDK does not support SUM() natively.
     const totalRevenue = (revenueRows ?? []).reduce(
-      (sum, r) => sum + Number(r.grand_total),
+      (sum, r) => sum + Number(r.grand_total ?? 0),
       0,
     );
-    const totalOrders = revenueRows?.length ?? 0;
+
+    // ── Order count: all non-cancelled orders (any payment status) ──
+    let orderCountQuery = supabaseAdmin
+      .from('orders')
+      .select('id', { count: 'exact', head: true })
+      .neq('order_status', 'Cancelled')
+      .is('deleted_at', null);
+    if (branchFilter) orderCountQuery = orderCountQuery.eq('branch_id', branchFilter);
+    const { count: totalOrders, error: orderCountError } = await orderCountQuery;
+    if (orderCountError) throw orderCountError;
 
     // Low stock count
     let lowStockQuery = supabaseAdmin
@@ -86,7 +99,7 @@ export async function getDashboard(req: Request, res: Response, next: NextFuncti
       message: 'Dashboard data retrieved.',
       data: {
         totalRevenue,
-        totalOrders,
+        totalOrders: totalOrders ?? 0,
         lowStockCount: lowStockCount ?? 0,
         activeProductCount: activeProductCount ?? 0,
         recentOrders: recentOrders ?? [],

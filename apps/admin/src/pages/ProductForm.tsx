@@ -4,6 +4,7 @@ import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { productSchema } from '@secondeye/validation';
 import { apiClient } from '../lib/api-client';
+import { supabase } from '../lib/supabase';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import type { Product, ProductVariant, Category, Brand } from '@secondeye/types';
 import { formatCurrencyINR } from '@secondeye/utils';
@@ -20,6 +21,8 @@ interface VariantRow {
   mrp: number;
   weight: number | undefined;
   barcode: string;
+  images?: { imageUrl: string; displayOrder?: number }[];
+  isUploading?: boolean;
 }
 
 export default function ProductForm() {
@@ -38,13 +41,21 @@ export default function ProductForm() {
   // Fetch categories and brands for dropdowns
   const { data: categories } = useQuery({
     queryKey: ['categories-list'],
-    queryFn: () => apiClient.get<Category[]>('/categories'),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('categories').select('id, category_name');
+      if (error) throw error;
+      return data.map((d: any) => ({ id: d.id, categoryName: d.category_name }));
+    },
     staleTime: 300_000,
   });
 
   const { data: brands } = useQuery({
     queryKey: ['brands-list'],
-    queryFn: () => apiClient.get<Brand[]>('/brands'),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('brands').select('id, brand_name');
+      if (error) throw error;
+      return data.map((d: any) => ({ id: d.id, brandName: d.brand_name }));
+    },
     staleTime: 300_000,
   });
 
@@ -67,59 +78,48 @@ export default function ProductForm() {
       gender: 'Unisex',
       isFeatured: false,
     },
+    values: existingProduct ? {
+      categoryId: existingProduct.categoryId,
+      brandId: existingProduct.brandId,
+      modelNumber: existingProduct.modelNumber,
+      productName: existingProduct.productName,
+      description: existingProduct.description ?? '',
+      frameShape: existingProduct.frameShape,
+      frameMaterial: existingProduct.frameMaterial ?? '',
+      gender: existingProduct.gender ?? 'Unisex',
+      isFeatured: existingProduct.isFeatured,
+    } : undefined,
   });
 
   // Variants managed separately (not part of productSchema)
   const [variants, setVariants] = useState<VariantRow[]>([
-    { color: '', frameSize: '', sku: '', sellingPrice: 0, mrp: 0, weight: undefined, barcode: '' },
+    { color: '', frameSize: '', sku: '', sellingPrice: 0, mrp: 0, weight: undefined, barcode: '', images: [] },
   ]);
 
-  // Populate form when editing
+  // Populate variants when editing
   useEffect(() => {
-    if (existingProduct) {
-      reset({
-        categoryId: existingProduct.categoryId,
-        brandId: existingProduct.brandId,
-        modelNumber: existingProduct.modelNumber,
-        productName: existingProduct.productName,
-        description: existingProduct.description ?? '',
-        frameShape: existingProduct.frameShape,
-        frameMaterial: existingProduct.frameMaterial ?? '',
-        gender: existingProduct.gender ?? 'Unisex',
-        isFeatured: existingProduct.isFeatured,
-      });
-      if (existingProduct.variants?.length) {
-        setVariants(
-          existingProduct.variants.map((v: ProductVariant) => ({
-            id: v.id,
-            color: v.color,
-            frameSize: v.frameSize ?? '',
-            sku: v.sku,
-            sellingPrice: v.sellingPrice,
-            mrp: v.mrp,
-            weight: v.weight,
-            barcode: v.barcode ?? '',
-          })),
-        );
-      }
+    if (existingProduct && existingProduct.variants?.length) {
+      setVariants(
+        existingProduct.variants.map((v: ProductVariant) => ({
+          id: v.id,
+          color: v.color,
+          frameSize: v.frameSize ?? '',
+          sku: v.sku,
+          sellingPrice: v.sellingPrice,
+          mrp: v.mrp,
+          weight: v.weight,
+          barcode: v.barcode ?? '',
+          images: v.images?.map((img: any) => ({
+            imageUrl: img.imageUrl,
+            displayOrder: img.displayOrder
+          })) || [],
+        })),
+      );
     }
-  }, [existingProduct, reset]);
+  }, [existingProduct]);
 
   // Submit
-  const mutation = useMutation({
-    mutationFn: async (data: ProductFormData) => {
-      if (isEdit) {
-        return apiClient.put(`/products/${id}`, { ...data, variants });
-      }
-      return apiClient.post('/products', { ...data, variants });
-    },
-    onSuccess: () => navigate('/products'),
-    onError: (err) => {
-      setSubmitError(err instanceof Error ? err.message : 'Failed to save product.');
-    },
-  });
-
-  const onSubmit = (data: ProductFormData) => {
+  const onSubmit = async (data: ProductFormData) => {
     setSubmitError(null);
     // Validate variants
     const invalid = variants.some(
@@ -129,14 +129,28 @@ export default function ProductForm() {
       setSubmitError('Check variants: color and SKU are required, MRP must be ≥ selling price.');
       return;
     }
-    mutation.mutate(data);
+
+    try {
+      if (isEdit) {
+        await apiClient.put(`/products/${id}`, { ...data, variants });
+      } else {
+        await apiClient.post('/products', { ...data, variants });
+      }
+      navigate('/products');
+    } catch (err: any) {
+      console.error('Backend API error:', err);
+      // Try to parse out the details if provided by backend, or fallback
+      const errDetails = err?.details || err?.message || 'Failed to save product.';
+      setSubmitError(errDetails);
+      alert(errDetails);
+    }
   };
 
   // Variant helpers
   const addVariant = () => {
     setVariants((prev) => [
       ...prev,
-      { color: '', frameSize: '', sku: '', sellingPrice: 0, mrp: 0, weight: undefined, barcode: '' },
+      { color: '', frameSize: '', sku: '', sellingPrice: 0, mrp: 0, weight: undefined, barcode: '', images: [] },
     ]);
   };
 
@@ -145,11 +159,61 @@ export default function ProductForm() {
     setVariants((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const updateVariant = (index: number, field: keyof VariantRow, value: string | number) => {
+  const updateVariant = (index: number, field: keyof VariantRow, value: string | number | boolean) => {
     setVariants((prev) =>
       prev.map((v, i) =>
         i === index ? { ...v, [field]: value } : v,
       ),
+    );
+  };
+
+  const handleImageUpload = async (index: number, files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    
+    updateVariant(index, 'isUploading', true);
+    
+    try {
+      const newImages: { imageUrl: string }[] = [];
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const fileExt = file.name.split('.').pop();
+        const fileName = `${Math.random().toString(36).substring(2, 15)}_${Date.now()}.${fileExt}`;
+        
+        const { error: uploadError } = await supabase.storage
+          .from('product-images')
+          .upload(fileName, file);
+
+        if (uploadError) throw uploadError;
+
+        const { data } = supabase.storage
+          .from('product-images')
+          .getPublicUrl(fileName);
+
+        newImages.push({ imageUrl: data.publicUrl });
+      }
+
+      setVariants((prev) =>
+        prev.map((v, i) =>
+          i === index ? { ...v, images: [...(v.images || []), ...newImages] } : v,
+        ),
+      );
+    } catch (error: any) {
+      console.error('Image upload failed:', error);
+      alert(`Failed to upload image: ${error?.message || 'Unknown error'}`);
+    } finally {
+      updateVariant(index, 'isUploading', false);
+    }
+  };
+
+  const removeImage = (variantIndex: number, imageIndex: number) => {
+    setVariants((prev) =>
+      prev.map((v, i) => {
+        if (i !== variantIndex || !v.images) return v;
+        return {
+          ...v,
+          images: v.images.filter((_, idx) => idx !== imageIndex)
+        };
+      })
     );
   };
 
@@ -265,7 +329,7 @@ export default function ProductForm() {
           {/* Pricing notice */}
           <div className="rounded-lg bg-warning-light/50 border border-warning/20 px-4 py-2.5">
             <p className="text-xs text-warning font-medium">
-              💡 Prices are pre-tax. GST will be added at invoice/checkout time.
+              💡 Prices are GST-inclusive.
             </p>
           </div>
 
@@ -325,6 +389,40 @@ export default function ProductForm() {
                     />
                   </div>
                 </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-medium text-neutral-600 mb-1">Images</label>
+                    <div className="flex flex-col gap-3">
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="file"
+                          multiple
+                          accept="image/*"
+                          className="input text-sm p-1"
+                          onChange={(e) => handleImageUpload(index, e.target.files)}
+                        />
+                        {variant.isUploading && <span className="text-xs text-primary animate-pulse">Uploading...</span>}
+                      </div>
+                      
+                      {variant.images && variant.images.length > 0 && (
+                        <div className="flex flex-wrap gap-2 mt-2">
+                          {variant.images.map((img, imgIdx) => (
+                            <div key={imgIdx} className="relative group h-16 w-16 shrink-0 rounded border border-neutral-200 overflow-hidden bg-neutral-100">
+                              <img src={img.imageUrl} alt={`Variant ${imgIdx}`} className="h-full w-full object-cover" />
+                              <button
+                                type="button"
+                                className="absolute top-1 right-1 bg-black/50 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center h-4 w-4 text-[10px]"
+                                onClick={() => removeImage(index, imgIdx)}
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
                 <div className="grid gap-3 sm:grid-cols-3">
                   <div>
                     <label className="block text-xs font-medium text-neutral-600 mb-1">Selling Price (₹) *</label>
@@ -365,7 +463,7 @@ export default function ProductForm() {
                 </div>
                 {variant.sellingPrice > 0 && (
                   <p className="text-xs text-neutral-600">
-                    Display: {formatCurrencyINR(variant.sellingPrice)} (pre-tax)
+                    Display: {formatCurrencyINR(variant.sellingPrice)} (GST-inclusive)
                     {variant.mrp > variant.sellingPrice && (
                       <span className="ml-2 line-through text-neutral-600/50">
                         {formatCurrencyINR(variant.mrp)}
@@ -390,9 +488,9 @@ export default function ProductForm() {
           <button
             type="submit"
             className="btn-primary"
-            disabled={isSubmitting || mutation.isPending}
+            disabled={isSubmitting}
           >
-            {(isSubmitting || mutation.isPending) ? (
+            {isSubmitting ? (
               <span className="flex items-center gap-2">
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
                 Saving…

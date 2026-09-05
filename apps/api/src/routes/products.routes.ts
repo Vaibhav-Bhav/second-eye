@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.middleware';
 import { validateBody } from '../middleware/validate.middleware';
 import { productSchema } from '@secondeye/validation';
+import { z } from 'zod';
 import { searchLimiter } from '../middleware/rateLimit.middleware';
 import {
   listProducts,
@@ -24,8 +25,13 @@ router.get('/:id', getProductById);                     // 4.2 Get Product Detai
 router.get('/:id/variants', getProductVariants);        // 4.3 Get Product Variants
 router.get('/:id/related', getRelatedProducts);         // 4.4 Get Related Products
 
+// Create a schema that allows the variants array to pass through middleware
+const createProductSchema = productSchema.extend({
+  variants: z.array(z.any()).optional(),
+});
+
 // Owner-only management — Module 7
-router.post('/', requireAuth, requireRole('Owner'), validateBody(productSchema), createProduct);
+router.post('/', requireAuth, requireRole('Owner'), validateBody(createProductSchema), createProduct);
 router.put('/:id', requireAuth, requireRole('Owner'), updateProduct); // partial update — not validateBody'd, see controller
 router.delete('/:id', requireAuth, requireRole('Owner'), archiveProduct);
 router.post('/import', requireAuth, requireRole('Owner'), notImplemented); // Excel import — still pending

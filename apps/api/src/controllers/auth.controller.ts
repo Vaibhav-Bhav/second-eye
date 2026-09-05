@@ -86,3 +86,41 @@ export async function forgotPassword(req: Request, res: Response, next: NextFunc
     next(err);
   }
 }
+
+export async function getProfile(req: Request, res: Response, next: NextFunction) {
+  try {
+    const userId = req.user?.id;
+    if (!userId) {
+      throw new ApiError(401, 'UNAUTHORIZED', 'Not authenticated.');
+    }
+
+    const { data: profile, error } = await supabaseAdmin
+      .from('users')
+      .select('id, full_name, email, is_active, roles(role_name), branch_id, branches(branch_name)')
+      .eq('id', userId)
+      .single();
+
+    if (error || !profile) {
+      throw new ApiError(404, 'USER_NOT_FOUND', 'User profile not found.');
+    }
+
+    if (!profile.is_active) {
+      throw new ApiError(403, 'ACCOUNT_DISABLED', 'This account has been disabled.');
+    }
+
+    // Flatten the branch_name so it matches the expected profile.branch_name shape
+    const responseData = {
+      ...profile,
+      branch_name: (profile as any).branches?.branch_name,
+    };
+    delete (responseData as any).branches;
+
+    res.status(200).json({
+      success: true,
+      message: 'Profile retrieved successfully.',
+      data: responseData,
+    });
+  } catch (err) {
+    next(err);
+  }
+}

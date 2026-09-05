@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
 import {
   BarChart,
   Bar,
@@ -145,9 +146,10 @@ export default function Dashboard() {
           {kpis.lowStockItems.length > 0 ? (
             <div className="space-y-2 max-h-[260px] overflow-y-auto scrollbar-thin">
               {kpis.lowStockItems.map((item, i) => (
-                <div
+                <Link
+                  to={`/inventory?search=${item.sku}`}
                   key={`${item.variantId}-${item.branchId}-${i}`}
-                  className="flex items-center justify-between rounded-lg bg-warning-light/50 px-3 py-2"
+                  className="flex items-center justify-between rounded-lg bg-warning-light/50 px-3 py-2 hover:bg-warning-light transition-colors"
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-neutral-900 truncate">
@@ -166,7 +168,7 @@ export default function Dashboard() {
                   >
                     {item.availableQuantity} left
                   </span>
-                </div>
+                </Link>
               ))}
             </div>
           ) : (

@@ -1,4 +1,4 @@
-import { useState, lazy, Suspense } from 'react';
+import { useState, lazy, Suspense, useEffect } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../lib/api-client';
@@ -9,6 +9,7 @@ const ExcelImport = lazy(() => import('../components/products/ExcelImport'));
 export default function Products() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [brandFilter, setBrandFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'' | 'active' | 'inactive'>('');
@@ -16,12 +17,20 @@ export default function Products() {
   const [showImport, setShowImport] = useState(false);
   const limit = 20;
 
+  // Debounce search input
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 300);
+    return () => clearTimeout(handler);
+  }, [search]);
+
   // Fetch products
   const { data: productsData, isLoading } = useQuery({
-    queryKey: ['products', { search, categoryFilter, brandFilter, statusFilter, page }],
+    queryKey: ['products', { search: debouncedSearch, categoryFilter, brandFilter, statusFilter, page }],
     queryFn: () => {
       const params = new URLSearchParams();
-      if (search) params.set('search', search);
+      if (debouncedSearch) params.set('search', debouncedSearch);
       if (categoryFilter) params.set('categoryId', categoryFilter);
       if (brandFilter) params.set('brandId', brandFilter);
       if (statusFilter) params.set('isActive', statusFilter === 'active' ? 'true' : 'false');
@@ -55,7 +64,7 @@ export default function Products() {
   });
 
   const products: any[] = productsData?.products ?? (Array.isArray(productsData) ? productsData as Product[] : []);
-  const total = productsData?.pagination?.total ?? productsData?.total ?? products.length;
+  const total = productsData?.total ?? products.length;
 
   return (
     <div className="space-y-5">
