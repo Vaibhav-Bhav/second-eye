@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
+import multer from 'multer';
 import { requireAuth, requireRole } from '../middleware/auth.middleware';
 import { validateBody } from '../middleware/validate.middleware';
 import { productSchema } from '@secondeye/validation';
@@ -13,9 +14,13 @@ import {
   updateProduct,
   archiveProduct,
 } from '../controllers/products.controller';
+import { importProducts } from '../controllers/import.controller';
 import { notImplemented } from '../controllers/_stub.controller';
 
 const router = Router();
+
+// Multer: memory storage for Excel + images
+const upload = multer({ storage: multer.memoryStorage() });
 
 // Public browsing — Module 2
 router.get('/', searchLimiter, listProducts);          // 4.1 Get Products
@@ -30,10 +35,29 @@ const createProductSchema = productSchema.extend({
   variants: z.array(z.any()).optional(),
 });
 
+const parseFormData = (req: Request, res: Response, next: NextFunction) => {
+  if (req.body && req.body.data) {
+    try {
+      req.body = JSON.parse(req.body.data);
+    } catch (e) {
+      return res.status(400).json({ success: false, message: 'Invalid JSON payload in data field' });
+    }
+  }
+  next();
+};
+
 // Owner-only management — Module 7
-router.post('/', requireAuth, requireRole('Owner'), validateBody(createProductSchema), createProduct);
-router.put('/:id', requireAuth, requireRole('Owner'), updateProduct); // partial update — not validateBody'd, see controller
+router.post('/', requireAuth, requireRole('Owner'), upload.any(), parseFormData, validateBody(createProductSchema), createProduct);
+router.put('/:id', requireAuth, requireRole('Owner'), upload.any(), parseFormData, updateProduct); // partial update — not validateBody'd, see controller
 router.delete('/:id', requireAuth, requireRole('Owner'), archiveProduct);
-router.post('/import', requireAuth, requireRole('Owner'), notImplemented); // Excel import — still pending
+
+// Excel bulk import — accepts multipart: one 'excel' file + multiple 'images' files
+router.post(
+  '/import',
+  requireAuth,
+  requireRole('Owner'),
+  upload.fields([{ name: 'excel', maxCount: 1 }, { name: 'images', maxCount: 200 }]),
+  importProducts
+);
 
 export default router;

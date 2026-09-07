@@ -25,13 +25,19 @@ export class ApiRequestError extends Error {
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = localStorage.getItem('secondeye_access_token');
 
+  const isFormData = options.body instanceof FormData;
+  const headers: HeadersInit = {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...options.headers,
+  };
+
+  if (!isFormData && !(headers as Record<string, string>)['Content-Type']) {
+    (headers as Record<string, string>)['Content-Type'] = 'application/json';
+  }
+
   const res = await fetch(`${BASE_URL}${path}`, {
     ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
-    },
+    headers,
   });
 
   const body = (await res.json()) as ApiSuccess<T> | ApiErrorBody;
@@ -46,10 +52,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 export const apiClient = {
   get: <T>(path: string, options?: RequestInit) => request<T>(path, { method: 'GET', ...options }),
   post: <T>(path: string, data?: unknown) =>
-    request<T>(path, { method: 'POST', body: data ? JSON.stringify(data) : undefined }),
+    request<T>(path, { method: 'POST', body: data instanceof FormData ? data : (data ? JSON.stringify(data) : undefined) }),
   put: <T>(path: string, data?: unknown) =>
-    request<T>(path, { method: 'PUT', body: data ? JSON.stringify(data) : undefined }),
+    request<T>(path, { method: 'PUT', body: data instanceof FormData ? data : (data ? JSON.stringify(data) : undefined) }),
   patch: <T>(path: string, data?: unknown) =>
-    request<T>(path, { method: 'PATCH', body: data ? JSON.stringify(data) : undefined }),
+    request<T>(path, { method: 'PATCH', body: data instanceof FormData ? data : (data ? JSON.stringify(data) : undefined) }),
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
 };

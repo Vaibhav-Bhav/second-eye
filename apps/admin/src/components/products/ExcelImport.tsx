@@ -1,391 +1,377 @@
-import { useState, useRef, useCallback } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from '../../lib/api-client';
+import { useState, useRef, useCallback, DragEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import * as XLSX from 'xlsx';
 
-// ── Column mapping ──────────────────────────────────────────────────────
-// Expected column headers in the Excel file (case-insensitive match).
-// Maps spreadsheet column → productSchema field.
-const PRODUCT_COLUMNS = {
-  'product name': 'productName',
-  'model number': 'modelNumber',
-  'category': 'categoryName',        // resolved to categoryId at import time
-  'brand': 'brandName',              // resolved to brandId at import time
-  'frame shape': 'frameShape',
-  'frame material': 'frameMaterial',
-  'gender': 'gender',
-  'featured': 'isFeatured',
-  'description': 'description',
-} as const;
-
-const VARIANT_COLUMNS = {
-  'color': 'color',
-  'frame size': 'frameSize',
-  'sku': 'sku',
-  'selling price': 'sellingPrice',
-  'mrp': 'mrp',
-  'weight': 'weight',
-  'barcode': 'barcode',
-} as const;
-
-// ── Validation ──────────────────────────────────────────────────────────
-interface RowError {
+// ── Types ──────────────────────────────────────────────────────────────────
+interface ImportError {
   row: number;
-  field: string;
-  message: string;
+  sku: string;
+  error: string;
 }
 
-interface ParsedProduct {
-  rowNumber: number;
-  product: {
-    productName: string;
-    modelNumber: string;
-    categoryName: string;
-    brandName: string;
-    frameShape: string;
-    frameMaterial?: string;
-    gender?: string;
-    isFeatured?: boolean;
-    description?: string;
-  };
-  variant: {
-    color: string;
-    frameSize?: string;
-    sku: string;
-    sellingPrice: number;
-    mrp: number;
-    weight?: number;
-    barcode?: string;
-  };
-  errors: RowError[];
+interface ImportSummary {
+  successCount: number;
+  errorCount: number;
+  errors: ImportError[];
 }
-
-function validateRow(row: Record<string, unknown>, rowNumber: number): ParsedProduct {
-  const errors: RowError[] = [];
-
-  const getString = (key: string): string => {
-    const val = row[key];
-    return val != null ? String(val).trim() : '';
-  };
-
-  const getNumber = (key: string): number => {
-    const val = row[key];
-    const num = Number(val);
-    return isNaN(num) ? 0 : num;
-  };
-
-  const productName = getString('productName');
-  const modelNumber = getString('modelNumber');
-  const categoryName = getString('categoryName');
-  const brandName = getString('brandName');
-  const frameShape = getString('frameShape');
-  const color = getString('color');
-  const sku = getString('sku');
-  const sellingPrice = getNumber('sellingPrice');
-  const mrp = getNumber('mrp');
-
-  // Required field checks
-  if (!productName) errors.push({ row: rowNumber, field: 'Product Name', message: 'Required' });
-  if (!modelNumber) errors.push({ row: rowNumber, field: 'Model Number', message: 'Required' });
-  if (!categoryName) errors.push({ row: rowNumber, field: 'Category', message: 'Required' });
-  if (!brandName) errors.push({ row: rowNumber, field: 'Brand', message: 'Required' });
-  if (!frameShape) errors.push({ row: rowNumber, field: 'Frame Shape', message: 'Required' });
-  if (!color) errors.push({ row: rowNumber, field: 'Color', message: 'Required' });
-  if (!sku) errors.push({ row: rowNumber, field: 'SKU', message: 'Required' });
-  if (sellingPrice <= 0) errors.push({ row: rowNumber, field: 'Selling Price', message: 'Must be > 0' });
-  if (mrp <= 0) errors.push({ row: rowNumber, field: 'MRP', message: 'Must be > 0' });
-  if (mrp > 0 && sellingPrice > 0 && mrp < sellingPrice) {
-    errors.push({ row: rowNumber, field: 'MRP', message: 'Must be ≥ selling price' });
-  }
-
-  const genderRaw = getString('gender');
-  const validGenders = ['Men', 'Women', 'Unisex', 'Kids'];
-  const gender = validGenders.find(g => g.toLowerCase() === genderRaw.toLowerCase());
-  if (genderRaw && !gender) {
-    errors.push({ row: rowNumber, field: 'Gender', message: `Must be one of: ${validGenders.join(', ')}` });
-  }
-
-  return {
-    rowNumber,
-    product: {
-      productName,
-      modelNumber,
-      categoryName,
-      brandName,
-      frameShape,
-      frameMaterial: getString('frameMaterial') || undefined,
-      gender: gender ?? 'Unisex',
-      isFeatured: getString('isFeatured').toLowerCase() === 'true' || getString('isFeatured') === '1',
-      description: getString('description') || undefined,
-    },
-    variant: {
-      color,
-      frameSize: getString('frameSize') || undefined,
-      sku,
-      sellingPrice,
-      mrp,
-      weight: getNumber('weight') || undefined,
-      barcode: getString('barcode') || undefined,
-    },
-    errors,
-  };
-}
-
-// ── Component ───────────────────────────────────────────────────────────
 
 interface ExcelImportProps {
   onClose: () => void;
 }
 
-// TODO(PM-006.3): Template download deferred to next round — upload+validate+import ships first.
+// ── Template download helper ───────────────────────────────────────────────
+function downloadTemplate() {
+  const headers = [
+    'Model Number', 'SKU', 'Product Name', 'Brand', 'Category',
+    'Gender', 'Frame Shape', 'Frame Material', 'Color', 'Frame Size',
+    'Barcode', 'Weight (g)', 'Selling Price (₹)', 'MRP (₹)', 'Images',
+    'Branch 1 Qty', 'Branch 2 Qty',
+  ];
+  const ws = XLSX.utils.aoa_to_sheet([headers]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Products');
+  XLSX.writeFile(wb, 'secondeye_import_template.xlsx');
+}
 
+// ── Drag-over highlight hook ───────────────────────────────────────────────
+function useDragOver() {
+  const [isDragging, setIsDragging] = useState(false);
+  const onDragOver = (e: DragEvent) => { e.preventDefault(); setIsDragging(true); };
+  const onDragLeave = () => setIsDragging(false);
+  const onDrop = (e: DragEvent, cb: (files: FileList) => void) => {
+    e.preventDefault(); setIsDragging(false);
+    if (e.dataTransfer.files.length) cb(e.dataTransfer.files);
+  };
+  return { isDragging, onDragOver, onDragLeave, onDrop };
+}
+
+// ── Main Component ─────────────────────────────────────────────────────────
 export default function ExcelImport({ onClose }: ExcelImportProps) {
   const queryClient = useQueryClient();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [parsedRows, setParsedRows] = useState<ParsedProduct[]>([]);
-  const [importState, setImportState] = useState<'idle' | 'parsed' | 'importing' | 'done'>('idle');
-  const [importResults, setImportResults] = useState<{ succeeded: number; failed: { row: number; error: string }[] }>({ succeeded: 0, failed: [] });
+  const BASE_URL = (import.meta as any).env?.VITE_API_BASE_URL ?? 'http://localhost:5000/api/v1';
+
+  // Step state: 'excel' | 'images' | 'importing' | 'done'
+  const [step, setStep] = useState<'excel' | 'images' | 'importing' | 'done'>('excel');
+
+  // Step 1
+  const excelInputRef = useRef<HTMLInputElement>(null);
+  const [excelFile, setExcelFile] = useState<File | null>(null);
+  const [imageColumnNames, setImageColumnNames] = useState<string[]>([]); // image filenames referenced in Images column
   const [parseError, setParseError] = useState<string | null>(null);
 
-  const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  // Step 2
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const [imageFiles, setImageFiles] = useState<File[]>([]);
+
+  // Results
+  const [importResult, setImportResult] = useState<ImportSummary | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const excelDrag = useDragOver();
+  const imageDrag = useDragOver();
+
+  // ── Parse Excel locally to extract image filenames ─────────────────────
+  const parseExcel = useCallback((file: File) => {
     setParseError(null);
-
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = (e) => {
       try {
-        const data = event.target?.result;
-        const workbook = XLSX.read(data, { type: 'binary' });
-        const sheetName = workbook.SheetNames[0];
-        if (!sheetName) {
-          setParseError('No sheets found in the Excel file.');
-          return;
-        }
+        const workbook = XLSX.read(e.target?.result, { type: 'binary' });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        if (!sheet) { setParseError('No sheets found.'); return; }
 
-        const sheet = workbook.Sheets[sheetName];
-        const jsonRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
+        const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
 
-        if (jsonRows.length === 0) {
-          setParseError('The sheet is empty — no data rows found.');
-          return;
-        }
-
-        // Map column headers to internal field names
-        const allMappings = { ...PRODUCT_COLUMNS, ...VARIANT_COLUMNS };
-        const mapped = jsonRows.map((row, i) => {
-          const normalised: Record<string, unknown> = {};
-          for (const [rawKey, value] of Object.entries(row)) {
-            const lowerKey = rawKey.toLowerCase().trim();
-            const mappedKey = allMappings[lowerKey as keyof typeof allMappings];
-            if (mappedKey) {
-              normalised[mappedKey] = value;
+        // Collect all image filenames referenced in the "Images" column
+        const allImageNames = new Set<string>();
+        for (const row of rows) {
+          for (const [k, v] of Object.entries(row)) {
+            if (k.toLowerCase().trim() === 'images' && v) {
+              String(v).split(',').map(s => s.trim()).filter(Boolean).forEach(n => allImageNames.add(n));
             }
           }
-          return validateRow(normalised, i + 2); // +2: 1-indexed + header row
-        });
+        }
 
-        setParsedRows(mapped);
-        setImportState('parsed');
+        setExcelFile(file);
+        setImageColumnNames([...allImageNames]);
+        setStep('images');
       } catch {
-        setParseError('Could not parse the file. Make sure it is a valid .xlsx or .xls file.');
+        setParseError('Could not parse the Excel file. Ensure it is a valid .xlsx or .xls file.');
       }
     };
     reader.readAsBinaryString(file);
   }, []);
 
-  const validRows = parsedRows.filter(r => r.errors.length === 0);
-  const errorRows = parsedRows.filter(r => r.errors.length > 0);
+  const handleExcelSelect = useCallback((files: FileList) => {
+    const file = files[0];
+    if (!file) return;
+    parseExcel(file);
+  }, [parseExcel]);
 
-  const handleImport = useCallback(async () => {
-    setImportState('importing');
-    const results: { succeeded: number; failed: { row: number; error: string }[] } = { succeeded: 0, failed: [] };
+  // ── Image file selection ───────────────────────────────────────────────
+  const handleImageSelect = useCallback((files: FileList) => {
+    setImageFiles(prev => {
+      const existing = new Map(prev.map(f => [f.name, f]));
+      Array.from(files).forEach(f => existing.set(f.name, f));
+      return [...existing.values()];
+    });
+  }, []);
 
-    for (const row of validRows) {
-      try {
-        await apiClient.post('/products', {
-          ...row.product,
-          variants: [row.variant],
-        });
-        results.succeeded++;
-      } catch (err) {
-        results.failed.push({
-          row: row.rowNumber,
-          error: err instanceof Error ? err.message : 'Unknown error',
-        });
+  const removeImage = (name: string) => setImageFiles(prev => prev.filter(f => f.name !== name));
+
+  // ── Validation: which referenced images are missing? ──────────────────
+  const uploadedNames = new Set(imageFiles.map(f => f.name.toLowerCase().trim()));
+  const missingImages = imageColumnNames.filter(n => !uploadedNames.has(n.toLowerCase().trim()));
+
+  // ── Submit ─────────────────────────────────────────────────────────────
+  const handleSubmit = useCallback(async () => {
+    if (!excelFile) return;
+    setStep('importing');
+    setSubmitError(null);
+
+    const formData = new FormData();
+    formData.append('excel', excelFile);
+    imageFiles.forEach(f => formData.append('images', f));
+
+    try {
+      const token = localStorage.getItem('secondeye_access_token');
+      const res = await fetch(`${BASE_URL}/products/import`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+      });
+
+      const body = await res.json();
+      if (!body.success) {
+        throw new Error(body.details ? `${body.message}: ${body.details}` : body.message);
       }
-    }
 
-    setImportResults(results);
-    setImportState('done');
-    if (results.succeeded > 0) {
+      setImportResult(body.data as ImportSummary);
+      setStep('done');
+
+      // Invalidate caches
       queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory'] });
+    } catch (err: any) {
+      setSubmitError(err?.message ?? 'Import failed. Please try again.');
+      setStep('images');
     }
-  }, [validRows, queryClient]);
+  }, [excelFile, imageFiles, queryClient, BASE_URL]);
 
+  // ── Render ─────────────────────────────────────────────────────────────
   return (
-    <div className="card p-5 space-y-4">
+    <div className="card p-5 space-y-5">
+      {/* Header */}
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-neutral-900">Import Products from Excel</h3>
-        <button type="button" className="btn-ghost text-xs" onClick={onClose}>
-          ✕ Close
-        </button>
+        <div>
+          <h3 className="text-sm font-semibold text-neutral-900">Bulk Excel Import</h3>
+          <p className="text-xs text-neutral-600 mt-0.5">
+            {step === 'excel' && 'Step 1 of 2 — Upload Excel file'}
+            {step === 'images' && 'Step 2 of 2 — Upload product images'}
+            {step === 'importing' && 'Importing…'}
+            {step === 'done' && 'Import complete'}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button type="button" className="btn-ghost text-xs" onClick={downloadTemplate}>
+            ⬇ Template
+          </button>
+          <button type="button" className="btn-ghost text-xs" onClick={onClose}>✕</button>
+        </div>
       </div>
 
-      {/* File upload */}
-      {importState === 'idle' && (
-        <div className="space-y-3">
-          <div
-            className="border-2 border-dashed border-neutral-300/60 rounded-lg p-8 text-center cursor-pointer hover:border-primary/40 transition-colors"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <div className="text-3xl mb-2">📄</div>
-            <p className="text-sm text-neutral-900 font-medium">
-              Click to upload an Excel file
-            </p>
-            <p className="text-xs text-neutral-600 mt-1">
-              .xlsx or .xls — first sheet will be used
-            </p>
-          </div>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".xlsx,.xls"
-            className="hidden"
-            onChange={handleFileSelect}
-          />
+      {/* Step indicator */}
+      {(step === 'excel' || step === 'images') && (
+        <div className="flex items-center gap-2">
+          <div className={`h-1.5 flex-1 rounded-full transition-colors ${step === 'excel' ? 'bg-primary' : 'bg-success'}`} />
+          <div className={`h-1.5 flex-1 rounded-full transition-colors ${step === 'images' ? 'bg-primary' : 'bg-neutral-300/50'}`} />
+        </div>
+      )}
 
-          <div className="rounded-lg bg-neutral-50 border border-neutral-300/40 px-4 py-3">
-            <p className="text-xs font-medium text-neutral-900 mb-1.5">Expected columns:</p>
-            <p className="text-xs text-neutral-600">
-              Product Name*, Model Number*, Category*, Brand*, Frame Shape*, Color*, SKU*,
-              Selling Price*, MRP*, Gender, Frame Material, Frame Size, Weight, Barcode,
-              Featured, Description
-            </p>
-            <p className="text-xs text-neutral-600 mt-1">* = required</p>
+      {/* ── Step 1: Excel dropzone ─────────────────────────────── */}
+      {step === 'excel' && (
+        <div className="space-y-4">
+          <div
+            className={`border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition-all ${excelDrag.isDragging ? 'border-primary bg-primary/5' : 'border-neutral-300/60 hover:border-primary/40'}`}
+            onClick={() => excelInputRef.current?.click()}
+            onDragOver={excelDrag.onDragOver}
+            onDragLeave={excelDrag.onDragLeave}
+            onDrop={(e) => excelDrag.onDrop(e, handleExcelSelect)}
+          >
+            <div className="text-4xl mb-3">📊</div>
+            <p className="text-sm font-medium text-neutral-900">Drop Excel file here or click to browse</p>
+            <p className="text-xs text-neutral-500 mt-1">.xlsx or .xls format</p>
           </div>
+          <input ref={excelInputRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={(e) => e.target.files && handleExcelSelect(e.target.files)} />
 
           {parseError && (
             <div className="rounded-lg bg-error-light border border-error/20 px-4 py-3">
               <p className="text-sm text-error">{parseError}</p>
             </div>
           )}
+
+          {/* Column reference */}
+          <div className="rounded-lg bg-neutral-50 border border-neutral-300/40 px-4 py-3">
+            <p className="text-xs font-medium text-neutral-900 mb-1.5">Expected columns:</p>
+            <p className="text-xs text-neutral-600 font-mono leading-relaxed">
+              Model Number* · SKU* · Product Name* · Brand* · Category* · Gender · Frame Shape · Frame Material · Color* · Frame Size · Barcode · Weight (g) · Selling Price (₹)* · MRP (₹)* · Images · Branch 1 Qty · Branch 2 Qty
+            </p>
+            <p className="text-xs text-neutral-500 mt-1.5">* = required · Branch columns matched by exact branch name in your system</p>
+          </div>
         </div>
       )}
 
-      {/* Validation results */}
-      {importState === 'parsed' && (
+      {/* ── Step 2: Images dropzone ─────────────────────────────── */}
+      {step === 'images' && (
         <div className="space-y-4">
-          <div className="flex gap-4">
-            <div className="flex-1 rounded-lg bg-success-light/50 border border-success/20 px-4 py-3 text-center">
-              <p className="text-2xl font-bold text-success">{validRows.length}</p>
-              <p className="text-xs text-success">Valid rows</p>
+          {/* Excel file confirmed */}
+          <div className="flex items-center gap-3 rounded-lg bg-success-light/40 border border-success/20 px-4 py-2.5">
+            <span className="text-success text-lg">✓</span>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-neutral-900 truncate">{excelFile?.name}</p>
+              <p className="text-xs text-neutral-600">{imageColumnNames.length} image reference{imageColumnNames.length !== 1 ? 's' : ''} found in file</p>
             </div>
-            <div className="flex-1 rounded-lg bg-error-light/50 border border-error/20 px-4 py-3 text-center">
-              <p className="text-2xl font-bold text-error">{errorRows.length}</p>
-              <p className="text-xs text-error">Rows with errors</p>
-            </div>
-            <div className="flex-1 rounded-lg bg-neutral-50 border border-neutral-300/40 px-4 py-3 text-center">
-              <p className="text-2xl font-bold text-neutral-900">{parsedRows.length}</p>
-              <p className="text-xs text-neutral-600">Total rows</p>
-            </div>
+            <button type="button" className="btn-ghost text-xs shrink-0" onClick={() => { setStep('excel'); setExcelFile(null); setImageFiles([]); }}>
+              Change
+            </button>
           </div>
 
-          {/* Error table */}
-          {errorRows.length > 0 && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-neutral-300/40 bg-neutral-50/50">
-                    <th className="text-left px-3 py-2 font-medium text-neutral-600">Row</th>
-                    <th className="text-left px-3 py-2 font-medium text-neutral-600">Field</th>
-                    <th className="text-left px-3 py-2 font-medium text-neutral-600">Error</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-300/30">
-                  {errorRows.flatMap((r) =>
-                    r.errors.map((err, ei) => (
-                      <tr key={`${r.rowNumber}-${ei}`}>
-                        <td className="px-3 py-2 text-neutral-900 font-mono">{err.row}</td>
-                        <td className="px-3 py-2 text-neutral-600">{err.field}</td>
-                        <td className="px-3 py-2 text-error">{err.message}</td>
-                      </tr>
-                    )),
-                  )}
-                </tbody>
-              </table>
+          {/* Image dropzone */}
+          <div
+            className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-all ${imageDrag.isDragging ? 'border-primary bg-primary/5' : 'border-neutral-300/60 hover:border-primary/40'}`}
+            onClick={() => imageInputRef.current?.click()}
+            onDragOver={imageDrag.onDragOver}
+            onDragLeave={imageDrag.onDragLeave}
+            onDrop={(e) => imageDrag.onDrop(e, handleImageSelect)}
+          >
+            <div className="text-4xl mb-3">🖼️</div>
+            <p className="text-sm font-medium text-neutral-900">Drop product images here or click to browse</p>
+            <p className="text-xs text-neutral-500 mt-1">JPG, PNG, WebP — select all at once or add incrementally</p>
+          </div>
+          <input ref={imageInputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => e.target.files && handleImageSelect(e.target.files)} />
+
+          {/* Missing images warning */}
+          {missingImages.length > 0 && (
+            <div className="rounded-lg bg-warning-light/50 border border-warning/30 px-4 py-3">
+              <p className="text-xs font-medium text-warning mb-1.5">⚠️ {missingImages.length} image{missingImages.length !== 1 ? 's' : ''} referenced in Excel not yet uploaded:</p>
+              <div className="flex flex-wrap gap-1.5">
+                {missingImages.slice(0, 12).map((n) => (
+                  <span key={n} className="font-mono text-xs bg-warning/10 text-warning px-2 py-0.5 rounded">{n}</span>
+                ))}
+                {missingImages.length > 12 && <span className="text-xs text-warning">+{missingImages.length - 12} more</span>}
+              </div>
+              <p className="text-xs text-neutral-600 mt-2">Missing images will be skipped. Variants will still be imported.</p>
             </div>
           )}
 
-          {/* Action buttons */}
-          <div className="flex items-center justify-end gap-3">
-            <button
-              type="button"
-              className="btn-secondary text-xs"
-              onClick={() => {
-                setParsedRows([]);
-                setImportState('idle');
-                if (fileInputRef.current) fileInputRef.current.value = '';
-              }}
-            >
-              Upload Different File
-            </button>
-            <button
-              type="button"
-              className="btn-primary text-xs"
-              disabled={validRows.length === 0}
-              onClick={handleImport}
-            >
-              Import {validRows.length} Valid Row{validRows.length !== 1 ? 's' : ''}
-            </button>
+          {/* Uploaded images list */}
+          {imageFiles.length > 0 && (
+            <div className="rounded-lg border border-neutral-300/40 overflow-hidden">
+              <div className="bg-neutral-50/50 px-4 py-2 border-b border-neutral-300/40">
+                <p className="text-xs font-medium text-neutral-900">{imageFiles.length} image{imageFiles.length !== 1 ? 's' : ''} loaded</p>
+              </div>
+              <div className="max-h-36 overflow-y-auto divide-y divide-neutral-300/30">
+                {imageFiles.map((f) => {
+                  const isReferenced = imageColumnNames.some(n => n.toLowerCase() === f.name.toLowerCase());
+                  return (
+                    <div key={f.name} className="flex items-center justify-between px-4 py-1.5">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className={`text-xs shrink-0 ${isReferenced ? 'text-success' : 'text-neutral-400'}`}>
+                          {isReferenced ? '✓' : '·'}
+                        </span>
+                        <p className="text-xs text-neutral-700 truncate font-mono">{f.name}</p>
+                      </div>
+                      <button type="button" className="btn-ghost text-xs !px-1.5 !py-0.5 shrink-0 ml-2" onClick={() => removeImage(f.name)}>✕</button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {submitError && (
+            <div className="rounded-lg bg-error-light border border-error/20 px-4 py-3">
+              <p className="text-sm text-error">{submitError}</p>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-3 pt-1">
+            <p className="text-xs text-neutral-500">
+              {missingImages.length === 0 && imageFiles.length > 0
+                ? '✓ All referenced images uploaded'
+                : imageColumnNames.length === 0
+                ? 'No image references found — images optional'
+                : ''}
+            </p>
+            <div className="flex gap-2">
+              <button type="button" className="btn-secondary text-xs" onClick={() => { setStep('excel'); setExcelFile(null); setImageFiles([]); }}>
+                Back
+              </button>
+              <button type="button" className="btn-primary text-xs" onClick={handleSubmit}>
+                Start Import →
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Importing */}
-      {importState === 'importing' && (
-        <div className="flex flex-col items-center justify-center py-8">
-          <div className="h-7 w-7 animate-spin rounded-full border-2 border-primary border-t-transparent mb-3" />
-          <p className="text-sm text-neutral-600">Importing products…</p>
+      {/* ── Importing spinner ──────────────────────────────────── */}
+      {step === 'importing' && (
+        <div className="flex flex-col items-center justify-center py-12">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent mb-4" />
+          <p className="text-sm font-medium text-neutral-900">Uploading and processing…</p>
+          <p className="text-xs text-neutral-500 mt-1">This may take a moment for large sheets</p>
         </div>
       )}
 
-      {/* Done */}
-      {importState === 'done' && (
+      {/* ── Done: import report ────────────────────────────────── */}
+      {step === 'done' && importResult && (
         <div className="space-y-4">
           <div className="flex gap-4">
-            <div className="flex-1 rounded-lg bg-success-light/50 border border-success/20 px-4 py-3 text-center">
-              <p className="text-2xl font-bold text-success">{importResults.succeeded}</p>
-              <p className="text-xs text-success">Imported</p>
+            <div className="flex-1 rounded-xl bg-success-light/50 border border-success/20 px-4 py-4 text-center">
+              <p className="text-3xl font-bold text-success">{importResult.successCount}</p>
+              <p className="text-xs text-success mt-1">Variants imported</p>
             </div>
-            <div className="flex-1 rounded-lg bg-error-light/50 border border-error/20 px-4 py-3 text-center">
-              <p className="text-2xl font-bold text-error">{importResults.failed.length}</p>
-              <p className="text-xs text-error">Failed</p>
+            <div className="flex-1 rounded-xl bg-error-light/50 border border-error/20 px-4 py-4 text-center">
+              <p className="text-3xl font-bold text-error">{importResult.errorCount}</p>
+              <p className="text-xs text-error mt-1">Failed</p>
             </div>
           </div>
 
-          {importResults.failed.length > 0 && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-neutral-300/40 bg-neutral-50/50">
-                    <th className="text-left px-3 py-2 font-medium text-neutral-600">Row</th>
-                    <th className="text-left px-3 py-2 font-medium text-neutral-600">Error</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-300/30">
-                  {importResults.failed.map((f) => (
-                    <tr key={f.row}>
-                      <td className="px-3 py-2 text-neutral-900 font-mono">{f.row}</td>
-                      <td className="px-3 py-2 text-error">{f.error}</td>
+          {importResult.errors.length > 0 && (
+            <div className="overflow-hidden rounded-lg border border-neutral-300/40">
+              <div className="bg-neutral-50/50 px-4 py-2 border-b border-neutral-300/40">
+                <p className="text-xs font-medium text-neutral-900">Error details</p>
+              </div>
+              <div className="overflow-x-auto max-h-48 overflow-y-auto">
+                <table className="w-full text-xs">
+                  <thead className="sticky top-0 bg-neutral-50">
+                    <tr className="border-b border-neutral-300/40">
+                      <th className="text-left px-4 py-2 font-medium text-neutral-600">Row</th>
+                      <th className="text-left px-4 py-2 font-medium text-neutral-600">SKU</th>
+                      <th className="text-left px-4 py-2 font-medium text-neutral-600">Error</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-300/30">
+                    {importResult.errors.map((err, i) => (
+                      <tr key={i}>
+                        <td className="px-4 py-2 font-mono text-neutral-900">{err.row}</td>
+                        <td className="px-4 py-2 font-mono text-neutral-600">{err.sku || '—'}</td>
+                        <td className="px-4 py-2 text-error">{err.error}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
 
-          <div className="flex items-center justify-end">
+          <div className="flex justify-end gap-2">
+            {importResult.errorCount > 0 && (
+              <button type="button" className="btn-secondary text-xs" onClick={() => { setStep('excel'); setExcelFile(null); setImageFiles([]); setImportResult(null); }}>
+                Import Another
+              </button>
+            )}
             <button type="button" className="btn-primary text-xs" onClick={onClose}>
               Done
             </button>
@@ -395,3 +381,6 @@ export default function ExcelImport({ onClose }: ExcelImportProps) {
     </div>
   );
 }
+
+
+

@@ -1,16 +1,38 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { useForm, useFieldArray } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { productSchema } from '@secondeye/validation';
 import { apiClient } from '../lib/api-client';
 import { supabase } from '../lib/supabase';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import type { Product, ProductVariant, Category, Brand } from '@secondeye/types';
 import { formatCurrencyINR } from '@secondeye/utils';
 import type { z } from 'zod';
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  useSortable,
+  arrayMove,
+  rectSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 
 type ProductFormData = z.infer<typeof productSchema>;
+
+interface ImageItem {
+  id: string; // stable identity used by dnd-kit (unique per-image, based on URL + index)
+  imageUrl: string;
+  displayOrder?: number;
+  file?: File;
+}
 
 interface VariantRow {
   id?: string;
@@ -21,8 +43,52 @@ interface VariantRow {
   mrp: number;
   weight: number | undefined;
   barcode: string;
-  images?: { imageUrl: string; displayOrder?: number }[];
+  images?: ImageItem[];
   isUploading?: boolean;
+}
+
+// ── Sortable Image Thumbnail ──────────────────────────────────────────────────
+function SortableImageItem({
+  img,
+  imgIdx,
+  onRemove,
+}: {
+  img: ImageItem;
+  imgIdx: number;
+  onRemove: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: img.id });
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+    cursor: 'grab',
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      {...attributes}
+      {...listeners}
+      className="relative group h-16 w-16 shrink-0 rounded border border-neutral-200 overflow-hidden bg-neutral-100 select-none"
+    >
+      <img src={img.imageUrl} alt={`Image ${imgIdx + 1}`} className="h-full w-full object-cover pointer-events-none" />
+      {/* First image badge */}
+      {imgIdx === 0 && (
+        <span className="absolute bottom-0 left-0 right-0 text-[8px] text-center bg-primary/80 text-white py-0.5 leading-tight">
+          Primary
+        </span>
+      )}
+      <button
+        type="button"
+        className="absolute top-1 right-1 bg-black/50 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center h-4 w-4 text-[10px]"
+        onClick={(e) => { e.stopPropagation(); onRemove(); }}
+      >
+        ✕
+      </button>
+    </div>
+  );
 }
 
 export default function ProductForm() {
@@ -30,6 +96,10 @@ export default function ProductForm() {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  // dnd-kit pointer sensor with a small distance threshold to avoid
+  // accidental drags when the user just wants to click the × button.
+  const dndSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   // Fetch product if editing
   const { data: existingProduct } = useQuery({
@@ -109,7 +179,8 @@ export default function ProductForm() {
           mrp: v.mrp,
           weight: v.weight,
           barcode: v.barcode ?? '',
-          images: v.images?.map((img: any) => ({
+          images: v.images?.map((img: any, i: number) => ({
+            id: `existing-${img.imageUrl}-${i}`,
             imageUrl: img.imageUrl,
             displayOrder: img.displayOrder
           })) || [],
@@ -131,10 +202,37 @@ export default function ProductForm() {
     }
 
     try {
+      let hasFiles = false;
+      const cleanVariants = variants.map((v, vIdx) => {
+        const cleanImages = v.images?.map((img, iIdx) => {
+          if (img.file) {
+            hasFiles = true;
+            return { imageUrl: `variant_${vIdx}_image_${iIdx}_${img.file.name}`, displayOrder: img.displayOrder ?? (iIdx + 1) };
+          }
+          return { imageUrl: img.imageUrl, displayOrder: img.displayOrder ?? (iIdx + 1) };
+        });
+        return { ...v, images: cleanImages };
+      });
+
+      const payload = { ...data, variants: cleanVariants };
+      let finalData: any = payload;
+
+      if (hasFiles) {
+        const formData = new FormData();
+        formData.append('data', JSON.stringify(payload));
+        variants.forEach((v, vIdx) => {
+          v.images?.forEach((img, iIdx) => {
+            if (img.file) {
+              formData.append('images', img.file, `variant_${vIdx}_image_${iIdx}_${img.file.name}`);
+            }
+          });
+        });
+        finalData = formData;
+      }
       if (isEdit) {
-        await apiClient.put(`/products/${id}`, { ...data, variants });
+        await apiClient.put(`/products/${id}`, finalData);
       } else {
-        await apiClient.post('/products', { ...data, variants });
+        await apiClient.post('/products', finalData);
       }
       navigate('/products');
     } catch (err: any) {
@@ -170,26 +268,12 @@ export default function ProductForm() {
   const handleImageUpload = async (index: number, files: FileList | null) => {
     if (!files || files.length === 0) return;
     
-    updateVariant(index, 'isUploading', true);
-    
     try {
-      const newImages: { imageUrl: string }[] = [];
+      const newImages: ImageItem[] = [];
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        const fileExt = file.name.split('.').pop();
-        const fileName = `${Math.random().toString(36).substring(2, 15)}_${Date.now()}.${fileExt}`;
-        
-        const { error: uploadError } = await supabase.storage
-          .from('product-images')
-          .upload(fileName, file);
-
-        if (uploadError) throw uploadError;
-
-        const { data } = supabase.storage
-          .from('product-images')
-          .getPublicUrl(fileName);
-
-        newImages.push({ imageUrl: data.publicUrl });
+        const previewUrl = URL.createObjectURL(file);
+        newImages.push({ id: `new-${Date.now()}-${i}-${file.name}`, imageUrl: previewUrl, file });
       }
 
       setVariants((prev) =>
@@ -198,11 +282,25 @@ export default function ProductForm() {
         ),
       );
     } catch (error: any) {
-      console.error('Image upload failed:', error);
-      alert(`Failed to upload image: ${error?.message || 'Unknown error'}`);
-    } finally {
-      updateVariant(index, 'isUploading', false);
+      console.error('Image processing failed:', error);
+      alert(`Failed to process image: ${error?.message || 'Unknown error'}`);
     }
+  };
+
+  // Drag-and-drop reorder handler for a specific variant
+  const handleImageDragEnd = (variantIndex: number, event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+
+    setVariants((prev) =>
+      prev.map((v, i) => {
+        if (i !== variantIndex || !v.images) return v;
+        const oldIdx = v.images.findIndex((img) => img.id === active.id);
+        const newIdx = v.images.findIndex((img) => img.id === over.id);
+        if (oldIdx === -1 || newIdx === -1) return v;
+        return { ...v, images: arrayMove(v.images, oldIdx, newIdx) };
+      })
+    );
   };
 
   const removeImage = (variantIndex: number, imageIndex: number) => {
@@ -211,7 +309,12 @@ export default function ProductForm() {
         if (i !== variantIndex || !v.images) return v;
         return {
           ...v,
-          images: v.images.filter((_, idx) => idx !== imageIndex)
+          images: v.images.filter((img, idx) => {
+            if (idx === imageIndex && img.file) {
+              URL.revokeObjectURL(img.imageUrl);
+            }
+            return idx !== imageIndex;
+          })
         };
       })
     );
@@ -405,20 +508,24 @@ export default function ProductForm() {
                       </div>
                       
                       {variant.images && variant.images.length > 0 && (
-                        <div className="flex flex-wrap gap-2 mt-2">
-                          {variant.images.map((img, imgIdx) => (
-                            <div key={imgIdx} className="relative group h-16 w-16 shrink-0 rounded border border-neutral-200 overflow-hidden bg-neutral-100">
-                              <img src={img.imageUrl} alt={`Variant ${imgIdx}`} className="h-full w-full object-cover" />
-                              <button
-                                type="button"
-                                className="absolute top-1 right-1 bg-black/50 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center h-4 w-4 text-[10px]"
-                                onClick={() => removeImage(index, imgIdx)}
-                              >
-                                ✕
-                              </button>
+                        <DndContext
+                          sensors={dndSensors}
+                          collisionDetection={closestCenter}
+                          onDragEnd={(e: DragEndEvent) => handleImageDragEnd(index, e)}
+                        >
+                          <SortableContext items={variant.images.map((img) => img.id)} strategy={rectSortingStrategy}>
+                            <div className="flex flex-wrap gap-2 mt-2">
+                              {variant.images.map((img, imgIdx) => (
+                                <SortableImageItem
+                                  key={img.id}
+                                  img={img}
+                                  imgIdx={imgIdx}
+                                  onRemove={() => removeImage(index, imgIdx)}
+                                />
+                              ))}
                             </div>
-                          ))}
-                        </div>
+                          </SortableContext>
+                        </DndContext>
                       )}
                     </div>
                   </div>

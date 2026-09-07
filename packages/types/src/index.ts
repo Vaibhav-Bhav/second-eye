@@ -65,6 +65,7 @@ export interface ProductVariant {
   productId: string;
   color: string;
   frameSize?: string | null; // nullable — not every product has meaningful sizing
+  fitSize?: string | null; // e.g. Small, Medium, Large
   sku: string;
   // NOTE: sellingPrice/mrp are pre-tax. Do not display these as "final price" —
   // GST is added at checkout/invoice time (owner confirmed: MRP + GST shown separately).
