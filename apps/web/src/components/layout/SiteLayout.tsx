@@ -86,7 +86,7 @@ export default function SiteLayout() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F5F2E8] font-sans text-[#3A4A52]">
+    <div className="flex min-h-screen flex-col bg-gray-50 font-sans text-gray-800">
       {/* ---- Mobile overlay ---- */}
       {mobileOpen && (
         <div
@@ -96,7 +96,7 @@ export default function SiteLayout() {
       )}
 
       {/* ---- Header ---- */}
-      <header className="sticky top-0 z-30 border-b border-[#3A4A52]/15 bg-[#F5F2E8]">
+      <header className="sticky top-0 z-30 border-b border-gray-200 bg-white">
         <div className="mx-auto flex h-20 max-w-[1440px] items-center gap-6 px-4 lg:px-8">
 
           {/* Mobile hamburger */}
@@ -111,7 +111,7 @@ export default function SiteLayout() {
           {/* Logo / Brand */}
           <Link to="/" className="flex items-center gap-2 shrink-0">
             <img src="/logo.png" alt="SecondEye Logo" className="h-10 w-10 rounded-lg object-contain" />
-            <span className="hidden sm:block font-display text-xl font-bold tracking-tight text-[#3B062C]">
+            <span className="hidden sm:block font-display text-xl font-bold tracking-tight text-[#3D0324]">
               SecondEye
             </span>
           </Link>
@@ -124,8 +124,8 @@ export default function SiteLayout() {
                 to={item.to}
                 className={({ isActive }) =>
                   `text-sm font-bold tracking-wide transition-colors duration-150 ${isActive
-                    ? 'text-[#3B062C]'
-                    : 'text-[#3A4A52] hover:text-[#3B062C]'
+                    ? 'text-[#3D0324]'
+                    : 'text-gray-800 hover:text-[#3D0324]'
                   }`
                 }
               >
@@ -142,11 +142,11 @@ export default function SiteLayout() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="What are you looking for?"
-                className="w-full rounded-md border border-[#3A4A52]/20 bg-[#EDE9DB] py-2.5 pl-4 pr-10 text-sm text-[#3A4A52] placeholder:text-[#3A4A52]/50 focus:border-[#3B062C] focus:outline-none focus:ring-1 focus:ring-[#3B062C]"
+                className="w-full rounded-md border border-gray-200 bg-gray-50 py-2.5 pl-4 pr-10 text-sm text-gray-800 placeholder:text-gray-400 focus:border-[#3D0324] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#3D0324]"
               />
               <button
                 type="submit"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#3A4A52]/50 hover:text-[#3B062C]"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#3D0324]"
               >
                 <Icon d={icons.search} className="h-5 w-5" />
               </button>
@@ -166,7 +166,7 @@ export default function SiteLayout() {
               <Icon d={icons.cart} className="h-[22px] w-[22px]" />
               <span className="text-[11px] font-semibold hidden xl:block">Cart</span>
               {itemCount > 0 && (
-                <span className="absolute -top-2 -right-2 flex h-4 w-4 items-center justify-center rounded-full bg-[#D4AF37] text-[10px] font-bold text-[#3B062C] shadow-sm">
+                <span className="absolute -top-1 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#3D0324] px-1 text-[10px] font-bold text-white shadow-sm">
                   {itemCount > 9 ? '9+' : itemCount}
                 </span>
               )}
@@ -177,7 +177,7 @@ export default function SiteLayout() {
                 <button
                   type="button"
                   onClick={() => setProfileOpen(!profileOpen)}
-                  className="flex flex-col items-center gap-1 text-[#3A4A52] hover:text-[#3B062C] transition-colors focus:outline-none"
+                  className="flex flex-col items-center gap-1 text-gray-800 hover:text-[#3D0324] transition-colors focus:outline-none"
                   title="Profile"
                 >
                   <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[#3B062C]/10 text-[#3B062C] text-xs font-bold">
@@ -187,22 +187,22 @@ export default function SiteLayout() {
                 </button>
 
                 {profileOpen && (
-                  <div className="absolute right-0 top-full mt-2 w-48 rounded-lg border border-[#3A4A52]/20 bg-[#F5F2E8] shadow-lg py-1 z-50 animate-in fade-in zoom-in-95">
-                    <div className="px-4 py-2 border-b border-[#3A4A52]/10">
-                      <p className="text-sm font-bold text-[#3A4A52] truncate">{user.fullName}</p>
-                      <p className="text-xs text-[#3A4A52]/50 truncate">{user.email}</p>
+                  <div className="absolute right-0 top-full mt-2 w-48 rounded-lg border border-gray-200 bg-white shadow-lg py-1 z-50 animate-in fade-in zoom-in-95">
+                    <div className="px-4 py-2 border-b border-gray-100">
+                      <p className="text-sm font-bold text-gray-900 truncate">{user.fullName}</p>
+                      <p className="text-xs text-gray-500 truncate">{user.email}</p>
                     </div>
                     <Link
                       to="/profile"
                       onClick={() => setProfileOpen(false)}
-                      className="block px-4 py-2 text-sm text-[#3A4A52] hover:bg-[#EAE6D6] hover:text-[#3B062C]"
+                      className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-[#3D0324]"
                     >
                       My Account
                     </Link>
                     <Link
                       to="/orders"
                       onClick={() => setProfileOpen(false)}
-                      className="block px-4 py-2 text-sm text-[#3A4A52] hover:bg-[#EAE6D6] hover:text-[#3B062C]"
+                      className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-[#3D0324]"
                     >
                       My Orders
                     </Link>
@@ -212,7 +212,7 @@ export default function SiteLayout() {
                         logout();
                         navigate('/');
                       }}
-                      className="w-full text-left px-4 py-2 text-sm text-[#FF4D4D] hover:bg-[#FF4D4D]/5"
+                      className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50"
                     >
                       Log out
                     </button>
@@ -232,12 +232,12 @@ export default function SiteLayout() {
       {/* ---- Mobile drawer ---- */}
       <aside
         className={`
-          fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col bg-[#F5F2E8] border-r border-[#3A4A52]/15
+          fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col bg-white border-r border-gray-200
           transition-transform duration-200 ease-in-out lg:hidden
           ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}
         `}
       >
-        <div className="flex items-center justify-between border-b border-[#3A4A52]/40 px-4 h-20">
+        <div className="flex items-center justify-between border-b border-gray-100 px-4 h-20">
           <Link to="/" className="flex items-center gap-2" onClick={() => setMobileOpen(false)}>
             <img src="/logo.png" alt="SecondEye Logo" className="h-8 w-8 rounded-lg object-contain" />
             <span className="font-display text-lg font-bold text-[#3B062C]">
@@ -246,7 +246,7 @@ export default function SiteLayout() {
           </Link>
           <button
             type="button"
-            className="rounded-md p-2 text-[#3A4A52] hover:bg-[#EAE6D6] hover:text-[#3B062C]"
+            className="rounded-md p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
             onClick={() => setMobileOpen(false)}
           >
             <Icon d={icons.close} className="h-6 w-6" />
@@ -254,14 +254,14 @@ export default function SiteLayout() {
         </div>
 
         {/* Mobile search */}
-        <div className="px-4 py-4 border-b border-[#3A4A52]/15 bg-[#EDE9DB]">
+        <div className="px-4 py-4 border-b border-gray-100 bg-gray-50">
           <form onSubmit={handleSearch} className="relative">
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search eyewear…"
-              className="w-full rounded-md border border-[#3A4A52]/20 bg-[#F5F2E8] py-2.5 pl-10 pr-4 text-sm focus:border-[#3B062C] focus:outline-none"
+              className="w-full rounded-full border border-gray-300 bg-gray-50 py-2.5 pl-11 pr-4 text-sm outline-none transition-colors focus:border-[#3D0324] focus:bg-white"
             />
             <Icon
               d={icons.search}
@@ -270,7 +270,7 @@ export default function SiteLayout() {
           </form>
         </div>
 
-        <nav className="flex flex-1 flex-col gap-1 px-3 py-4 overflow-y-auto">
+        <nav className="flex flex-1 flex-col gap-1 px-0 py-4 overflow-y-auto">
           {navItems.map((item) => (
             <NavLink
               key={item.to}
@@ -278,9 +278,9 @@ export default function SiteLayout() {
               end={item.to === '/'}
               onClick={() => setMobileOpen(false)}
               className={({ isActive }) =>
-                `rounded-lg px-3 py-3 text-sm font-bold tracking-wide transition-colors duration-150 ${isActive
-                  ? 'bg-[#3B062C]/10 text-[#3B062C]'
-                  : 'text-[#3A4A52] hover:bg-[#EAE6D6] hover:text-[#3B062C]'
+                `block border-l-4 py-3 pl-4 pr-4 text-base font-medium transition-colors ${isActive
+                  ? 'border-[#3D0324] bg-gray-50 text-[#3D0324]'
+                  : 'border-transparent text-gray-800 hover:bg-gray-50 hover:text-[#3D0324]'
                 }`
               }
             >
@@ -288,22 +288,22 @@ export default function SiteLayout() {
             </NavLink>
           ))}
 
-          <hr className="my-4 border-[#3A4A52]/40" />
+          <hr className="my-4 border-gray-100" />
 
           {user ? (
             <>
-              <NavLink to="/profile" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-3 text-sm font-bold text-[#3A4A52] hover:bg-[#EAE6D6]">
+              <NavLink to="/profile" onClick={() => setMobileOpen(false)} className="block border-l-4 border-transparent py-3 pl-4 pr-4 text-base font-medium text-gray-800 hover:bg-gray-50 hover:text-[#3D0324]">
                 My Profile
               </NavLink>
-              <NavLink to="/orders" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-3 text-sm font-bold text-[#3A4A52] hover:bg-[#EAE6D6]">
+              <NavLink to="/orders" onClick={() => setMobileOpen(false)} className="block border-l-4 border-transparent py-3 pl-4 pr-4 text-base font-medium text-gray-800 hover:bg-gray-50 hover:text-[#3D0324]">
                 My Orders
               </NavLink>
-              <NavLink to="/wishlist" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-3 text-sm font-bold text-[#3A4A52] hover:bg-[#EAE6D6]">
+              <NavLink to="/wishlist" onClick={() => setMobileOpen(false)} className="block border-l-4 border-transparent py-3 pl-4 pr-4 text-base font-medium text-gray-800 hover:bg-gray-50 hover:text-[#3D0324]">
                 Wishlist
               </NavLink>
             </>
           ) : (
-            <NavLink to="/login" onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-3 text-sm font-bold text-[#3B062C] hover:bg-[#3B062C]/10">
+            <NavLink to="/login" onClick={() => setMobileOpen(false)} className="block border-l-4 border-transparent py-3 pl-4 pr-4 text-base font-medium text-gray-800 hover:bg-gray-50 hover:text-[#3D0324]">
               Sign In / Register
             </NavLink>
           )}
@@ -316,16 +316,16 @@ export default function SiteLayout() {
       </main>
 
       {/* ---- Footer ---- */}
-      <footer className="border-t border-[#3A4A52]/15 bg-[#EAE6D6] mt-auto">
+      <footer className="border-t border-gray-200 bg-white mt-auto">
         <div className="mx-auto max-w-[1440px] px-4 py-12 lg:px-8">
-          <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <div className="flex items-center gap-2 mb-4">
-                <img src="/logo.png" alt="SecondEye Logo" className="h-8 w-8 rounded-lg object-contain" />
-                <span className="font-display text-xl font-bold text-[#3B062C]">SecondEye</span>
-              </div>
-              <p className="text-sm text-neutral-600 leading-relaxed">
-                Premium eyewear for every eye. Eyeglasses, sunglasses, computer glasses &amp; more.
+          <div className="grid gap-8 md:grid-cols-4">
+            <div className="md:col-span-1">
+              <Link to="/" className="flex items-center gap-2 mb-4">
+                <img src="/logo.png" alt="SecondEye" className="h-8 w-8 rounded-md grayscale" />
+                <span className="font-display text-lg font-bold text-gray-800">SecondEye</span>
+              </Link>
+              <p className="text-sm text-gray-500">
+                Premium Eyewear for every Eye. Providing quality optics since 2010.
               </p>
             </div>
             <div>
@@ -338,23 +338,25 @@ export default function SiteLayout() {
               </ul>
             </div>
             <div>
-              <h3 className="text-sm font-bold text-[#3B062C] mb-4 uppercase tracking-wider">Customer</h3>
-              <ul className="space-y-3 text-sm">
-                <li><Link to="/eye-test-request" className="text-[#3A4A52]/70 hover:text-[#3B062C] hover:font-medium transition-all">Book Eye Test</Link></li>
-                <li><Link to="/orders" className="text-[#3A4A52]/70 hover:text-[#3B062C] hover:font-medium transition-all">Track Order</Link></li>
-                <li><Link to="/profile" className="text-[#3A4A52]/70 hover:text-[#3B062C] hover:font-medium transition-all">My Account</Link></li>
+              <h3 className="mb-4 text-sm font-bold tracking-wider text-gray-900 uppercase">Shop</h3>
+              <ul className="space-y-2 text-sm text-gray-500">
+                <li><Link to="/products?category=eyeglasses" className="hover:text-[#3D0324]">Eyeglasses</Link></li>
+                <li><Link to="/products?category=sunglasses" className="hover:text-[#3D0324]">Sunglasses</Link></li>
+                <li><Link to="/products?category=computer+glasses" className="hover:text-[#3D0324]">Computer Glasses</Link></li>
+                <li><Link to="/orders" className="hover:text-[#3D0324]">Track Order</Link></li>
+                <li><Link to="/profile" className="hover:text-[#3D0324]">My Account</Link></li>
               </ul>
             </div>
             <div>
-              <h3 className="text-sm font-bold text-[#3B062C] mb-4 uppercase tracking-wider">Contact Us</h3>
-              <ul className="space-y-3 text-sm text-[#3A4A52]/70">
-                <li>Email: info@secondeye.in</li>
-                <li>Phone: +91 98765 43210</li>
-                <li>Mon – Sat: 10 AM – 8 PM</li>
+              <h3 className="mb-4 text-sm font-bold tracking-wider text-gray-900 uppercase">Support</h3>
+              <ul className="space-y-2 text-sm text-gray-500">
+                <li><Link to="#" className="hover:text-[#3D0324]">Contact Us</Link></li>
+                <li><Link to="#" className="hover:text-[#3D0324]">FAQs</Link></li>
+                <li><Link to="#" className="hover:text-[#3D0324]">Returns & Exchanges</Link></li>
               </ul>
             </div>
           </div>
-          <div className="mt-12 border-t border-neutral-300/40 pt-8 text-center text-xs text-neutral-600">
+          <div className="mt-12 border-t border-gray-200 pt-8 text-center text-sm text-gray-500">
             © {new Date().getFullYear()} SecondEye Opticals. All rights reserved.
           </div>
         </div>

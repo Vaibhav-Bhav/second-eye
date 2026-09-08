@@ -147,6 +147,7 @@ export default function ProductForm() {
       frameMaterial: '',
       gender: 'Unisex',
       isFeatured: false,
+      isActive: true,
     },
     values: existingProduct ? {
       categoryId: existingProduct.categoryId,
@@ -158,6 +159,7 @@ export default function ProductForm() {
       frameMaterial: existingProduct.frameMaterial ?? '',
       gender: existingProduct.gender ?? 'Unisex',
       isFeatured: existingProduct.isFeatured,
+      isActive: existingProduct.isActive ?? true,
     } : undefined,
   });
 
@@ -411,10 +413,16 @@ export default function ProductForm() {
             <textarea className="input min-h-[80px]" rows={3} {...register('description')} />
           </div>
 
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" className="rounded border-neutral-300 text-primary focus:ring-primary" {...register('isFeatured')} />
-            <span className="text-sm text-neutral-900">Featured product</span>
-          </label>
+          <div className="flex items-center gap-6">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" className="rounded border-neutral-300 text-primary focus:ring-primary" {...register('isFeatured')} />
+              <span className="text-sm text-neutral-900">Featured product</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" className="rounded border-neutral-300 text-primary focus:ring-primary" {...register('isActive')} />
+              <span className="text-sm text-neutral-900">Active (Draft if unchecked)</span>
+            </label>
+          </div>
         </div>
 
         {/* Variants */}

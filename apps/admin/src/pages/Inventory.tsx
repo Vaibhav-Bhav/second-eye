@@ -35,7 +35,7 @@ export default function Inventory() {
   const [branchFilter, setBranchFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [brandFilter, setBrandFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'' | 'active' | 'inactive'>('active');
+  const [statusFilter, setStatusFilter] = useState<'' | 'active' | 'inactive' | 'archived'>('active');
   const [page, setPage] = useState(1);
   const [modal, setModal] = useState<{ type: 'receive' | 'adjust' | 'history'; item?: InventoryRow } | null>(null);
 
@@ -148,6 +148,7 @@ export default function Inventory() {
             <option value="">All Statuses</option>
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
+            <option value="archived">Archived</option>
           </select>
           {user?.role === 'Owner' && (
             <select

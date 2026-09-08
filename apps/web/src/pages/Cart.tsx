@@ -26,16 +26,16 @@ export default function Cart() {
   if (itemCount === 0) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-20 text-center">
-        <div className="mx-auto mb-6 flex h-24 w-24 items-center justify-center rounded-full bg-[#3B062C]/5">
-          <ShoppingBag className="h-12 w-12 text-[#3B062C]" />
+        <div className="mx-auto mb-6 flex h-24 w-24 items-center justify-center rounded-full bg-[#3D0324]/5">
+          <ShoppingBag className="h-12 w-12 text-[#3D0324]" />
         </div>
-        <h1 className="font-display text-3xl font-bold text-[#3B062C] mb-4">Your cart is empty</h1>
-        <p className="text-[#3A4A52]/70 mb-8">
+        <h1 className="font-display text-3xl font-bold text-[#3D0324] mb-4">Your cart is empty</h1>
+        <p className="text-gray-500 mb-8">
           Looks like you haven't added anything to your cart yet.
         </p>
         <Link
           to="/products"
-          className="inline-block rounded-md bg-[#D4AF37] px-8 py-3.5 text-sm font-bold text-[#3B062C] transition-colors hover:bg-[#B8962A]"
+          className="inline-block rounded-md bg-[#3D0324] px-8 py-3.5 text-sm font-bold text-white transition-colors hover:bg-[#2A0219]"
         >
           CONTINUE SHOPPING
         </Link>
@@ -44,15 +44,15 @@ export default function Cart() {
   }
 
   return (
-    <div className="bg-[#F5F2E8] min-h-screen">
+    <div className="bg-gray-50 min-h-screen">
       <div className="mx-auto max-w-[1440px] px-4 py-8 lg:px-8">
-        <h1 className="font-display text-3xl font-bold text-[#3B062C] mb-8">Shopping Cart</h1>
+        <h1 className="font-display text-3xl font-bold text-[#3D0324] mb-8">Shopping Cart</h1>
 
         <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
           {/* Left Column: Cart Items */}
           <div className="flex-1 space-y-4">
-            <div className="rounded-2xl border border-[#3A4A52]/20 bg-[#F5F2E8] p-4 sm:p-6">
-              <h2 className="text-lg font-bold text-[#3A4A52] mb-6 border-b border-[#3A4A52]/15 pb-4">
+            <div className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-6">
+              <h2 className="text-lg font-bold text-gray-900 mb-6 border-b border-gray-100 pb-4">
                 Items ({itemCount})
               </h2>
 
@@ -71,13 +71,13 @@ export default function Cart() {
                   const itemTotal = price + totalUpgradeCost;
 
                   return (
-                    <div key={item.id} className="flex flex-col sm:flex-row gap-6 border-b border-[#3A4A52]/15 pb-6 last:border-0 last:pb-0">
+                    <div key={item.id} className="flex flex-col sm:flex-row gap-6 border-b border-gray-100 pb-6 last:border-0 last:pb-0">
                       {/* Item Image */}
-                      <Link to={`/products/${item.variant?.productId || ''}`} className="h-32 w-40 shrink-0 rounded-xl bg-[#F5F2E8] border border-[#3A4A52]/20 p-2">
+                      <Link to={`/products/${item.variant?.productId || ''}`} className="h-32 w-40 shrink-0 rounded-xl bg-gray-50 border border-gray-200 p-2">
                         {primaryImage ? (
                           <img src={primaryImage} alt="Product" className="h-full w-full object-contain" />
                         ) : (
-                          <div className="flex h-full items-center justify-center text-xs text-[#3A4A52]/50">No Image</div>
+                          <div className="flex h-full items-center justify-center text-xs text-gray-400">No Image</div>
                         )}
                       </Link>
 
@@ -85,7 +85,7 @@ export default function Cart() {
                       <div className="flex flex-1 flex-col justify-between">
                         <div className="flex justify-between items-start gap-4">
                           <div>
-                            <Link to={`/products/${item.variant?.productId || ''}`} className="font-display text-lg font-bold text-[#3B062C] hover:underline">
+                            <Link to={`/products/${item.variant?.productId || ''}`} className="font-display text-lg font-bold text-[#3D0324] hover:underline">
                               {productName}
                             </Link>
                             <p className="mt-1 text-sm text-neutral-600">Color: {color}</p>
@@ -102,7 +102,7 @@ export default function Cart() {
                             )}
                           </div>
                           <div className="text-right">
-                            <p className="text-lg font-bold text-[#3A4A52]">
+                            <p className="text-lg font-bold text-gray-900">
                               {formatCurrencyINR(itemTotal)}
                             </p>
                             {mrp > price && (
@@ -115,17 +115,17 @@ export default function Cart() {
 
                         {/* Actions */}
                         <div className="mt-4 flex items-center justify-between">
-                          <div className="flex items-center gap-3 rounded-lg border border-[#3A4A52]/20 bg-[#EDE9DB] p-1">
+                          <div className="flex items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 p-1">
                             <button
                               onClick={() => updateQuantity(item.id, Math.max(1, qty - 1))}
-                              className="rounded p-1 text-[#3A4A52] hover:bg-[#EAE6D6] hover:text-[#3B062C] transition-colors"
+                              className="rounded p-1 text-gray-600 hover:bg-gray-100 hover:text-[#3D0324] transition-colors"
                             >
                               <Minus className="h-4 w-4" />
                             </button>
-                            <span className="w-6 text-center text-sm font-semibold text-[#3A4A52]">{qty}</span>
+                            <span className="w-6 text-center text-sm font-semibold text-gray-800">{qty}</span>
                             <button
                               onClick={() => updateQuantity(item.id, qty + 1)}
-                              className="rounded p-1 text-[#3A4A52] hover:bg-[#EAE6D6] hover:text-[#3B062C] transition-colors"
+                              className="rounded p-1 text-gray-600 hover:bg-gray-100 hover:text-[#3D0324] transition-colors"
                             >
                               <Plus className="h-4 w-4" />
                             </button>
@@ -158,35 +158,35 @@ export default function Cart() {
 
           {/* Right Column: Order Summary */}
           <div className="w-full lg:w-[400px] shrink-0">
-            <div className="rounded-2xl border border-[#3A4A52]/20 bg-[#F5F2E8] p-6 sticky top-28">
-              <h2 className="text-lg font-bold text-[#3A4A52] mb-6">Bill Details</h2>
+            <div className="rounded-2xl border border-gray-200 bg-white p-6 sticky top-28">
+              <h2 className="text-lg font-bold text-gray-900 mb-6">Bill Details</h2>
 
               <div className="space-y-4 text-sm">
-                <div className="flex justify-between text-[#3A4A52]/70">
+                <div className="flex justify-between text-gray-500">
                   <span>Subtotal (Excl. GST)</span>
-                  <span className="font-medium text-[#3A4A52]">{formatCurrencyINR(baseTotal)}</span>
+                  <span className="font-medium text-gray-800">{formatCurrencyINR(baseTotal)}</span>
                 </div>
-                <div className="flex justify-between text-[#3A4A52]/70">
+                <div className="flex justify-between text-gray-500">
                   <span>GST (18%)</span>
-                  <span className="font-medium text-[#3A4A52]">{formatCurrencyINR(gstAmount)}</span>
+                  <span className="font-medium text-gray-800">{formatCurrencyINR(gstAmount)}</span>
                 </div>
-                <div className="flex justify-between text-[#3A4A52]/70">
+                <div className="flex justify-between text-gray-500">
                   <span>Delivery Charges</span>
                   <span className="font-medium text-success">Free</span>
                 </div>
 
-                <div className="my-4 border-t border-[#3A4A52]/15" />
+                <div className="my-4 border-t border-gray-100" />
 
                 <div className="flex justify-between items-center">
-                  <span className="font-bold text-[#3A4A52]">Total Amount</span>
+                  <span className="font-bold text-gray-900">Total Amount</span>
                   {/* Now using inclusiveTotal instead of grandTotal */}
-                  <span className="text-xl font-bold text-[#3B062C]">{formatCurrencyINR(inclusiveTotal)}</span>
+                  <span className="text-xl font-bold text-[#3D0324]">{formatCurrencyINR(inclusiveTotal)}</span>
                 </div>
               </div>
 
               <button
                 onClick={handleCheckout}
-                className="mt-8 flex w-full items-center justify-center gap-2 rounded-md bg-[#3B062C] py-4 text-sm font-bold text-[#F5F2E8] transition-colors hover:bg-[#2D0421]"
+                className="mt-8 flex w-full items-center justify-center gap-2 rounded-md bg-[#3D0324] py-4 text-sm font-bold text-white transition-colors hover:bg-[#2A0219]"
               >
                 PROCEED TO CHECKOUT
                 <ArrowRight className="h-4 w-4" />

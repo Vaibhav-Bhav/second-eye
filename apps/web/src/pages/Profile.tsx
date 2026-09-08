@@ -39,27 +39,27 @@ export default function Profile() {
   };
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-10 lg:px-8 bg-[#F5F2E8] min-h-screen">
-      <h1 className="font-display text-3xl font-bold text-[#3B062C] mb-8">My Account</h1>
+    <div className="mx-auto max-w-[1440px] px-4 py-10 lg:px-8 bg-gray-50 min-h-screen">
+      <h1 className="font-display text-3xl font-bold text-[#3D0324] mb-8">My Account</h1>
 
       <div className="flex flex-col md:flex-row gap-8">
         {/* Sidebar */}
         <div className="w-full md:w-64 shrink-0 space-y-2">
           <button 
             onClick={() => setActiveTab('info')}
-            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-bold transition-colors ${activeTab === 'info' ? 'bg-[#3B062C]/10 text-[#3B062C]' : 'text-[#3A4A52]/70 hover:bg-[#EAE6D6] hover:text-[#3B062C]'}`}
+            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-bold transition-colors ${activeTab === 'info' ? 'bg-[#3D0324]/10 text-[#3D0324]' : 'text-gray-500 hover:bg-gray-100 hover:text-[#3D0324]'}`}
           >
             <User className="h-5 w-5" /> Personal Info
           </button>
           <button 
             onClick={() => setActiveTab('addresses')}
-            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-bold transition-colors ${activeTab === 'addresses' ? 'bg-[#3B062C]/10 text-[#3B062C]' : 'text-[#3A4A52]/70 hover:bg-[#EAE6D6] hover:text-[#3B062C]'}`}
+            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-bold transition-colors ${activeTab === 'addresses' ? 'bg-[#3D0324]/10 text-[#3D0324]' : 'text-gray-500 hover:bg-gray-100 hover:text-[#3D0324]'}`}
           >
             <MapPin className="h-5 w-5" /> Saved Addresses
           </button>
           <button 
             onClick={() => setActiveTab('settings')}
-            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-bold transition-colors ${activeTab === 'settings' ? 'bg-[#3B062C]/10 text-[#3B062C]' : 'text-[#3A4A52]/70 hover:bg-[#EAE6D6] hover:text-[#3B062C]'}`}
+            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-bold transition-colors ${activeTab === 'settings' ? 'bg-[#3D0324]/10 text-[#3D0324]' : 'text-gray-500 hover:bg-gray-100 hover:text-[#3D0324]'}`}
           >
             <Settings className="h-5 w-5" /> Account Settings
           </button>
@@ -67,21 +67,21 @@ export default function Profile() {
 
         {/* Main Content */}
         <div className="flex-1 space-y-6">
-          <div className="rounded-2xl border border-[#3A4A52]/20 bg-[#F5F2E8] p-6 md:p-8 shadow-sm min-h-[400px]">
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 md:p-8 shadow-sm min-h-[400px]">
             {activeTab === 'info' && (
               <>
-                <h2 className="text-xl font-bold text-[#3A4A52] mb-6 border-b border-[#3A4A52]/15 pb-4">Personal Information</h2>
+                <h2 className="text-xl font-bold text-gray-900 mb-6 border-b border-gray-100 pb-4">Personal Information</h2>
                 <form className="space-y-5 max-w-lg" onSubmit={handleUpdateProfile}>
                   <div>
-                    <label className="block text-sm font-medium text-[#3A4A52] mb-1.5">Full Name</label>
-                    <input name="fullName" type="text" defaultValue={user.fullName} className="w-full rounded-md border border-[#3A4A52]/20 bg-[#EDE9DB] p-2.5 text-sm focus:border-[#3B062C] focus:ring-1 focus:ring-[#3B062C]" />
+                    <label className="block text-sm font-medium text-gray-700 mb-1.5">Full Name</label>
+                    <input name="fullName" type="text" defaultValue={user.fullName} className="w-full rounded-md border border-gray-200 bg-gray-50 p-2.5 text-sm focus:border-[#3D0324] focus:ring-1 focus:ring-[#3D0324]" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-[#3A4A52] mb-1.5">Email Address</label>
-                    <input type="email" defaultValue={user.email} disabled className="w-full rounded-md border border-[#3A4A52]/15 p-2.5 text-sm bg-[#EAE6D6] text-[#3A4A52]/50 cursor-not-allowed" />
-                    <p className="text-xs text-[#3A4A52]/50 mt-1">Email cannot be changed.</p>
+                    <label className="block text-sm font-medium text-gray-700 mb-1.5">Email Address</label>
+                    <input type="email" defaultValue={user.email} disabled className="w-full rounded-md border border-gray-100 p-2.5 text-sm bg-gray-100 text-gray-400 cursor-not-allowed" />
+                    <p className="text-xs text-gray-400 mt-1">Email cannot be changed.</p>
                   </div>
-                  <button type="submit" disabled={isUpdatingProfile} className="mt-4 rounded-md bg-[#3B062C] px-8 py-3 text-sm font-bold text-[#F5F2E8] transition-colors hover:bg-[#2D0421] disabled:opacity-50">
+                  <button type="submit" disabled={isUpdatingProfile} className="mt-4 rounded-md bg-[#3D0324] px-8 py-3 text-sm font-bold text-white transition-colors hover:bg-[#2A0219] disabled:opacity-50">
                     {isUpdatingProfile ? 'SAVING...' : 'SAVE CHANGES'}
                   </button>
                 </form>
@@ -94,15 +94,15 @@ export default function Profile() {
 
             {activeTab === 'settings' && (
               <>
-                <h2 className="text-xl font-bold text-[#3A4A52] mb-6 border-b border-[#3A4A52]/15 pb-4">Account Settings</h2>
+                <h2 className="text-xl font-bold text-gray-900 mb-6 border-b border-gray-100 pb-4">Account Settings</h2>
                 <div className="space-y-6 max-w-lg">
                   <div>
-                    <h3 className="font-bold text-[#3A4A52] mb-2">Change Password</h3>
-                    <button className="rounded-md border border-[#3A4A52]/20 bg-[#F5F2E8] px-4 py-2 text-sm font-medium text-[#3A4A52] hover:bg-[#EAE6D6]">
+                    <h3 className="font-bold text-gray-900 mb-2">Change Password</h3>
+                    <button className="rounded-md border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
                       Send Reset Link
                     </button>
                   </div>
-                  <div className="pt-4 border-t border-cream-border">
+                  <div className="pt-4 border-t border-gray-200">
                     <h3 className="font-bold text-error mb-2">Danger Zone</h3>
                     <p className="text-sm text-neutral-500 mb-4">Once you delete your account, there is no going back. Please be certain.</p>
                     <button className="rounded-md border border-error text-error px-4 py-2 text-sm font-medium hover:bg-error hover:text-white transition-colors">

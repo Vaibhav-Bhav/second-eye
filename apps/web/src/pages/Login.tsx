@@ -35,11 +35,11 @@ export default function Login() {
   };
 
   return (
-    <div className="flex min-h-[80vh] items-center justify-center px-4 py-12 bg-cream-light">
-      <div className="w-full max-w-md rounded-2xl border border-cream-border bg-cream-surface p-8 shadow-sm">
+    <div className="flex min-h-[80vh] items-center justify-center px-4 py-12 bg-gray-50">
+      <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-8 shadow-sm">
         
         <div className="mb-8 text-center">
-          <h1 className="font-display text-3xl font-bold text-primary">Sign In</h1>
+          <h1 className="font-display text-3xl font-bold text-[#3D0324]">Sign In</h1>
           <p className="mt-2 text-sm text-neutral-600">
             Welcome back to SecondEye Opticals
           </p>
@@ -61,7 +61,7 @@ export default function Login() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-md border border-cream-border bg-cream-input p-3 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+              className="w-full rounded-md border border-gray-200 bg-gray-50 p-3 text-sm focus:border-[#3D0324] focus:outline-none focus:ring-1 focus:ring-[#3D0324]"
               placeholder="you@example.com"
             />
           </div>
@@ -71,7 +71,7 @@ export default function Login() {
               <label className="block text-sm font-medium text-neutral-900">
                 Password
               </label>
-              <Link to="/forgot-password" className="text-xs font-bold text-secondary-dark hover:text-primary hover:underline">
+              <Link to="/forgot-password" className="text-xs font-bold text-gray-500 hover:text-[#3D0324] hover:underline">
                 Forgot password?
               </Link>
             </div>
@@ -81,13 +81,13 @@ export default function Login() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-md border border-cream-border bg-cream-input p-3 pr-10 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                className="w-full rounded-md border border-gray-200 bg-gray-50 p-3 pr-10 text-sm focus:border-[#3D0324] focus:outline-none focus:ring-1 focus:ring-[#3D0324]"
                 placeholder="••••••••"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-primary"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#3D0324]"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -97,15 +97,15 @@ export default function Login() {
           <button
             type="submit"
             disabled={isLoading}
-            className="mt-6 flex w-full items-center justify-center rounded-md bg-primary py-3.5 text-sm font-bold text-white transition-colors hover:bg-primary-hover disabled:opacity-70"
+            className="mt-6 flex w-full items-center justify-center rounded-md bg-[#3D0324] py-3.5 text-sm font-bold text-white transition-colors hover:bg-[#2A0219] disabled:opacity-70"
           >
             {isLoading ? 'SIGNING IN...' : 'SIGN IN'}
           </button>
         </form>
 
-        <div className="mt-8 border-t border-cream-border pt-6 text-center text-sm text-neutral-600">
+        <div className="mt-8 border-t border-gray-200 pt-6 text-center text-sm text-neutral-600">
           New to SecondEye?{' '}
-          <Link to={`/register?redirect=${encodeURIComponent(redirectTo)}`} className="font-bold text-primary hover:underline">
+          <Link to={`/register?redirect=${encodeURIComponent(redirectTo)}`} className="font-bold text-[#3D0324] hover:underline">
             Create an account
           </Link>
         </div>

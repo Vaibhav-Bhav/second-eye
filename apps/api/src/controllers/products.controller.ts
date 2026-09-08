@@ -85,6 +85,7 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
       limit = '20',
       sort = 'newest',
       color,
+      status,
     } = req.query as Record<string, string>;
 
     let categoryIdsToFilter = category ? category.split(',').map(s => s.trim()).filter(Boolean) : [];
@@ -121,9 +122,18 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
 
     let baseQuery = supabaseAdmin
       .from('products')
-      .select(PRODUCT_SELECT)
-      .is('deleted_at', null)
-      .eq('is_active', true);
+      .select(PRODUCT_SELECT);
+
+    if (status === 'archived') {
+      baseQuery = baseQuery.not('deleted_at', 'is', null);
+    } else {
+      baseQuery = baseQuery.is('deleted_at', null);
+      if (status === 'inactive') {
+        baseQuery = baseQuery.eq('is_active', false);
+      } else if (status === 'active') {
+        baseQuery = baseQuery.eq('is_active', true);
+      }
+    }
 
     if (featured) baseQuery = baseQuery.eq('is_featured', featured === 'true');
     if (search) {
@@ -350,7 +360,7 @@ export async function getRelatedProducts(req: Request, res: Response, next: Next
 /* ------------------------------------------------------------------ */
 export async function createProduct(req: Request, res: Response, next: NextFunction) {
   try {
-    const { categoryId, brandId, modelNumber, productName, description, frameShape, frameMaterial, gender, isFeatured, variants } = req.body;
+    const { categoryId, brandId, modelNumber, productName, description, frameShape, frameMaterial, gender, isFeatured, isActive, variants } = req.body;
 
     const files = (req.files as Express.Multer.File[]) || [];
     const fileMap = new Map<string, Express.Multer.File>();
@@ -368,6 +378,7 @@ export async function createProduct(req: Request, res: Response, next: NextFunct
         frame_material: frameMaterial,
         gender: gender ?? 'Unisex',
         is_featured: Boolean(isFeatured),
+        is_active: isActive !== undefined ? Boolean(isActive) : true,
       })
       .select()
       .single();
@@ -467,7 +478,7 @@ export async function createProduct(req: Request, res: Response, next: NextFunct
 export async function updateProduct(req: Request, res: Response, next: NextFunction) {
   try {
     const { id } = req.params;
-    const { categoryId, brandId, modelNumber, productName, description, frameShape, frameMaterial, gender, isFeatured, variants } = req.body;
+    const { categoryId, brandId, modelNumber, productName, description, frameShape, frameMaterial, gender, isFeatured, isActive, variants } = req.body;
 
     const files = (req.files as Express.Multer.File[]) || [];
     const fileMap = new Map<string, Express.Multer.File>();
@@ -483,6 +494,7 @@ export async function updateProduct(req: Request, res: Response, next: NextFunct
     if (frameMaterial !== undefined) updates.frame_material = frameMaterial;
     if (gender) updates.gender = gender;
     if (isFeatured !== undefined) updates.is_featured = Boolean(isFeatured);
+    if (isActive !== undefined) updates.is_active = Boolean(isActive);
 
     const { data: updated, error } = await supabaseAdmin
       .from('products')
@@ -627,6 +639,24 @@ export async function archiveProduct(req: Request, res: Response, next: NextFunc
 
     if (error) throw new ApiError(500, 'DELETE_ERROR', error.message);
     res.json({ success: true, message: 'Product archived.', data: {} });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* PUT /products/:id/restore (Owner) — restore an archived product.     */
+/* ------------------------------------------------------------------ */
+export async function restoreProduct(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { id } = req.params;
+    const { error } = await supabaseAdmin
+      .from('products')
+      .update({ deleted_at: null, is_active: false })
+      .eq('id', id);
+
+    if (error) throw new ApiError(500, 'RESTORE_ERROR', error.message);
+    res.json({ success: true, message: 'Product restored to Draft.', data: {} });
   } catch (err) {
     next(err);
   }

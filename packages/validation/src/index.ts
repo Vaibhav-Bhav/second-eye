@@ -37,6 +37,7 @@ export const productSchema = z.object({
   frameMaterial: z.string().optional(),
   gender: z.enum(['Men', 'Women', 'Unisex', 'Kids']).optional(),
   isFeatured: z.boolean().optional(),
+  isActive: z.boolean().optional(),
 });
 
 export const productVariantSchema = z.object({

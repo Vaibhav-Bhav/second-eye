@@ -218,7 +218,7 @@ export default function ProductListing() {
     .reduce((acc, curr) => acc + (curr ? curr.split(',').length : 0), 0);
 
   return (
-    <div className="bg-[#F5F2E8] min-h-screen pb-40">
+    <div className="bg-gray-50 min-h-screen pb-40">
       {/* Top Navigation Tabs */}
       <div className="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-neutral-100 shadow-sm">
         <div className="flex overflow-x-auto no-scrollbar px-4 py-3 gap-2 max-w-[1440px] mx-auto">
@@ -265,7 +265,7 @@ export default function ProductListing() {
         ) : isLoading ? (
           <div className={`grid gap-6 ${view === 'grid' ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'grid-cols-1'}`}>
             {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-              <div key={i} className="animate-pulse flex flex-col bg-white rounded-3xl p-4 h-96 border border-[#3A4A52]/10" />
+              <div key={i} className="animate-pulse flex flex-col bg-white rounded-3xl p-4 h-96 border border-gray-100" />
             ))}
           </div>
         ) : products && products.length > 0 ? (
@@ -274,7 +274,7 @@ export default function ProductListing() {
               <Link to={`/products/${product.id}`} key={product.id} className={`group flex bg-white rounded-2xl overflow-hidden border border-neutral-100 shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.08)] transition-all duration-300 relative ${view === 'grid' ? 'flex-col' : 'flex-row h-56'}`}>
                 
                 {/* Image Area - Edge-to-Edge */}
-                <div className={`relative bg-[#F5F2E8] flex items-center justify-center overflow-hidden ${view === 'grid' ? 'aspect-square' : 'w-1/3 min-w-[200px]'}`}>
+                <div className={`relative bg-gray-50 flex items-center justify-center overflow-hidden ${view === 'grid' ? 'aspect-square' : 'w-1/3 min-w-[200px]'}`}>
                   {/* Compare Overlay (Top Left) */}
                   <button 
                     onClick={(e) => { 
@@ -284,8 +284,8 @@ export default function ProductListing() {
                     }} 
                     className={`absolute top-3 left-3 z-10 rounded-full p-2 transition-colors shadow-sm ${
                       selectedProducts.some(p => p.id === product.id)
-                        ? 'bg-[#3B062C] text-white hover:bg-[#5B3A48]'
-                        : 'bg-white/80 text-[#3B062C] hover:bg-[#3B062C] hover:text-white'
+                        ? 'bg-[#3D0324] text-white hover:bg-[#2A0219]'
+                        : 'bg-white/80 text-[#3D0324] hover:bg-[#3D0324] hover:text-white'
                     }`}
                     title="Compare"
                   >
@@ -317,7 +317,7 @@ export default function ProductListing() {
                         toast.error('Product is out of stock.');
                       }
                     }} 
-                    className="absolute bottom-3 right-3 z-10 bg-white text-[#3B062C] rounded-full p-2.5 hover:bg-neutral-100 transition-colors shadow-md"
+                    className="absolute bottom-3 right-3 z-10 bg-white text-[#3D0324] rounded-full p-2.5 hover:bg-gray-100 transition-colors shadow-md"
                     title="Add to Cart"
                   >
                     <ShoppingBag className="w-5 h-5" />
@@ -327,7 +327,7 @@ export default function ProductListing() {
                 </div>
 
                 {/* Details Area - Soft Beige */}
-                <div className="p-4 flex flex-col flex-1 bg-[#F5F2E8]">
+                <div className="p-4 flex flex-col flex-1 bg-white border-t border-gray-100">
                   <p className="text-xs font-bold text-yellow-600 uppercase tracking-wider mb-1">{product.shape}</p>
                   <h3 className="font-display text-base text-neutral-800 truncate">{product.name}</h3>
                   
@@ -349,10 +349,10 @@ export default function ProductListing() {
 
                     <div className="flex -space-x-1.5">
                       {product.colors.slice(0, 3).map((color: string, i: number) => (
-                        <div key={i} className="w-4 h-4 rounded-full border-2 border-[#F5F2E8] shadow-sm" style={{ backgroundColor: color.toLowerCase() }} title={color} />
+                        <div key={i} className="w-4 h-4 rounded-full border-2 border-white shadow-sm" style={{ backgroundColor: color.toLowerCase() }} title={color} />
                       ))}
                       {product.colors.length > 3 && (
-                        <div className="w-4 h-4 rounded-full border-2 border-[#F5F2E8] bg-neutral-200 flex items-center justify-center text-[7px] font-bold text-neutral-600 shadow-sm">
+                        <div className="w-4 h-4 rounded-full border-2 border-white bg-gray-200 flex items-center justify-center text-[7px] font-bold text-gray-600 shadow-sm">
                           +{product.colors.length - 3}
                         </div>
                       )}
@@ -365,14 +365,14 @@ export default function ProductListing() {
           </div>
         ) : (
            <div className="flex flex-col items-center justify-center py-20 text-center">
-             <div className="w-16 h-16 bg-[#3A4A52]/5 rounded-full flex items-center justify-center mb-4">
+             <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mb-4">
                <span className="text-2xl">👓</span>
              </div>
-             <h3 className="font-display font-bold text-xl text-[#3A4A52] mb-2">No frames found</h3>
-             <p className="text-[#3A4A52]/60 text-sm max-w-xs mb-6">We couldn't find any products matching your current filters. Try removing some filters to see more results.</p>
+             <h3 className="font-display font-bold text-xl text-gray-900 mb-2">No frames found</h3>
+             <p className="text-gray-500 text-sm max-w-xs mb-6">We couldn't find any products matching your current filters. Try removing some filters to see more results.</p>
              <button 
                onClick={handleClearFilters}
-               className="rounded-full bg-[#3B062C] px-8 py-3 text-sm font-bold tracking-wide text-[#F5F2E8] shadow-sm hover:bg-[#3B062C]/90 transition-colors"
+               className="rounded-full bg-[#3D0324] px-8 py-3 text-sm font-bold tracking-wide text-white shadow-sm hover:bg-[#2A0219] transition-colors"
              >
                CLEAR ALL FILTERS
              </button>
@@ -432,7 +432,7 @@ export default function ProductListing() {
                 setSearchParams(newParams);
                 setIsSortOpen(false);
               }}
-              className={`w-full text-left py-3 px-4 rounded-xl font-bold transition-colors ${sort === option || (!sort && option === 'Recommended') ? 'bg-[#3B062C] text-white' : 'text-[#3A4A52]/70 hover:bg-[#3A4A52]/5 hover:text-[#3A4A52]'}`}
+              className={`w-full text-left py-3 px-4 rounded-xl font-bold transition-colors ${sort === option || (!sort && option === 'Recommended') ? 'bg-[#3D0324] text-white' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'}`}
             >
               {option}
             </button>
@@ -448,13 +448,13 @@ export default function ProductListing() {
         <div className="space-y-4">
           <button 
             onClick={() => { setView('grid'); setIsViewOpen(false); }}
-            className={`w-full text-left py-3 px-4 rounded-xl font-bold transition-colors flex items-center gap-3 ${view === 'grid' ? 'bg-[#3B062C] text-white' : 'text-[#3A4A52]/70 hover:bg-[#3A4A52]/5 hover:text-[#3A4A52]'}`}
+            className={`w-full text-left py-3 px-4 rounded-xl font-bold transition-colors flex items-center gap-3 ${view === 'grid' ? 'bg-[#3D0324] text-white' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'}`}
           >
             <LayoutGrid className="w-5 h-5" /> Grid View
           </button>
           <button 
             onClick={() => { setView('list'); setIsViewOpen(false); }}
-            className={`w-full text-left py-3 px-4 rounded-xl font-bold transition-colors flex items-center gap-3 ${view === 'list' ? 'bg-[#3B062C] text-white' : 'text-[#3A4A52]/70 hover:bg-[#3A4A52]/5 hover:text-[#3A4A52]'}`}
+            className={`w-full text-left py-3 px-4 rounded-xl font-bold transition-colors flex items-center gap-3 ${view === 'list' ? 'bg-[#3D0324] text-white' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'}`}
           >
             <span className="text-xl leading-none">☰</span> List View
           </button>

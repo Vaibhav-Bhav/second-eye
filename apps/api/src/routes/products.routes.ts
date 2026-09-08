@@ -13,6 +13,7 @@ import {
   createProduct,
   updateProduct,
   archiveProduct,
+  restoreProduct,
 } from '../controllers/products.controller';
 import { importProducts } from '../controllers/import.controller';
 import { notImplemented } from '../controllers/_stub.controller';
@@ -50,6 +51,7 @@ const parseFormData = (req: Request, res: Response, next: NextFunction) => {
 router.post('/', requireAuth, requireRole('Owner'), upload.any(), parseFormData, validateBody(createProductSchema), createProduct);
 router.put('/:id', requireAuth, requireRole('Owner'), upload.any(), parseFormData, updateProduct); // partial update — not validateBody'd, see controller
 router.delete('/:id', requireAuth, requireRole('Owner'), archiveProduct);
+router.put('/:id/restore', requireAuth, requireRole('Owner'), restoreProduct);
 
 // Excel bulk import — accepts multipart: one 'excel' file + multiple 'images' files
 router.post(

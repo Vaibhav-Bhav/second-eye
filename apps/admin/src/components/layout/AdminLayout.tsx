@@ -67,6 +67,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { label: 'Dashboard', to: '/', icon: 'dashboard' },
   { label: 'Products', to: '/products', icon: 'products' },
+  { label: 'Archived Products', to: '/products/archived', icon: 'products' },
   { label: 'Inventory', to: '/inventory', icon: 'inventory' },
   { label: 'Stock Transfers', to: '/inventory/transfers', icon: 'transfers' },
   { label: 'Offline Billing', to: '/billing/offline-sale', icon: 'billing' },
@@ -102,7 +103,7 @@ export default function AdminLayout() {
           key={item.to}
           to={item.to}
           onClick={() => setMobileOpen(false)}
-          end={item.to === '/' || item.to === '/inventory'}
+          end={item.to === '/' || item.to === '/inventory' || item.to === '/products'}
           className={({ isActive }) => `group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150
             ${isActive
               ? 'bg-primary text-white'
@@ -258,6 +259,7 @@ function getPageTitle(pathname: string): string {
   const map: Record<string, string> = {
     '/': 'Dashboard',
     '/products': 'Products',
+    '/products/archived': 'Archived Products',
     '/products/new': 'New Product',
     '/inventory': 'Inventory',
     '/inventory/transfers': 'Stock Transfers',

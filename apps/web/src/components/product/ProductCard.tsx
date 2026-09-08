@@ -82,15 +82,15 @@ export default function ProductCard({ product }: ProductCardProps) {
   return (
     <Link
       to={`/products/${product.id}`}
-      className="group flex flex-col bg-white rounded-2xl overflow-hidden border border-neutral-100 shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.08)] transition-all duration-300 relative"
+      className="group flex flex-col bg-white rounded-2xl overflow-hidden border border-gray-100 shadow-sm hover:shadow-md transition-all duration-300 relative"
     >
-      <div className="aspect-square w-full overflow-hidden bg-[#F5F2E8] relative">
+      <div className="aspect-square w-full overflow-hidden bg-gray-50 relative">
 
         <button
           onClick={handleCompare}
           className={`absolute top-3 left-3 z-10 rounded-full p-2 transition-colors shadow-sm ${isCompared
-              ? 'bg-[#3B062C] text-white hover:bg-[#5B3A48]'
-              : 'bg-white/80 text-[#3B062C] hover:bg-[#3B062C] hover:text-white'
+              ? 'bg-[#3D0324] text-white hover:bg-rose-900'
+              : 'bg-white/80 text-[#3D0324] hover:bg-[#3D0324] hover:text-white'
             }`}
           title={isCompared ? 'Remove from Compare' : 'Add to Compare'}
         >
@@ -114,8 +114,8 @@ export default function ProductCard({ product }: ProductCardProps) {
           <button
             onClick={handleAddToCart}
             className={`absolute bottom-3 right-3 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-colors duration-200 ${isInCart
-                ? 'bg-[#5B3A48] text-white hover:bg-[#3B062C]'
-                : 'bg-white text-[#3B062C] hover:bg-neutral-100'
+                ? 'bg-[#3D0324] text-white hover:bg-rose-900'
+                : 'bg-white text-[#3D0324] hover:bg-gray-100'
               }`}
             title={isInCart ? 'In cart' : 'Add to cart'}
           >
@@ -124,7 +124,7 @@ export default function ProductCard({ product }: ProductCardProps) {
         )}
       </div>
 
-      <div className="p-4 flex flex-col flex-1 bg-[#F5F2E8]">
+      <div className="p-4 flex flex-col flex-1 bg-white border-t border-gray-100">
         <p className="text-xs font-bold text-yellow-600 uppercase tracking-wider mb-1">
           {frameShape}
         </p>
