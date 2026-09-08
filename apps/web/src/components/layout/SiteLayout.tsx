@@ -315,6 +315,11 @@ export default function SiteLayout() {
         <Outlet />
       </main>
 
+      {/* ---- Pre-Footer Banner ---- */}
+      <div className="w-full mt-12">
+        <img src="/pre-footer-banner.png" alt="Promotional Banner" className="w-full h-[250px] sm:h-[350px] md:h-[450px] object-cover object-center block" />
+      </div>
+
       {/* ---- Footer ---- */}
       <footer className="border-t border-gray-200 bg-white mt-auto">
         <div className="mx-auto max-w-[1440px] px-4 py-12 lg:px-8">

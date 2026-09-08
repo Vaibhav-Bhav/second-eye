@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight } from 'lucide-react';
@@ -37,6 +38,8 @@ const CATEGORY_SECTIONS = [
   }
 ];
 
+const HERO_IMAGES = ['/glasses-1.png', '/glasses-2.png', '/glasses-3.png'];
+
 export default function Home() {
   const { data: featured, isLoading: featuredLoading } = useQuery({
     queryKey: ['products', 'featured'],
@@ -44,36 +47,60 @@ export default function Home() {
     staleTime: 60_000,
   });
 
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setActiveIndex((current) => (current + 1) % HERO_IMAGES.length);
+    }, 3000);
+    return () => clearInterval(interval);
+  }, []);
+
   return (
     <div className="min-h-screen">
       {/* ---- Hero Banner ---- */}
-      <section className="bg-[#3D0324]">
-        <div className="mx-auto flex max-w-[1440px] flex-col items-center text-center gap-6 px-4 py-20 lg:px-8 lg:py-28">
-          <p className="text-sm font-bold uppercase tracking-[0.2em] text-[#D4AF37]">
-            SecondEye Opticals
-          </p>
-          <h1 className="max-w-3xl font-display text-4xl leading-tight text-white lg:text-6xl">
-            Premium Eyewear for every Eye
-          </h1>
-          <p className="max-w-xl text-lg text-white/80 font-light">
-            Browse eyeglasses, sunglasses, and computer glasses across all three branches, or let
-            our Face Shape AI find your perfect match in seconds.
-          </p>
-          <div className="mt-4 flex flex-wrap justify-center gap-4">
-            {/* Primary CTA */}
-            <Link
-              to="/products"
-              className="rounded-lg bg-[#3D0324] px-8 py-3.5 text-sm font-bold tracking-wide text-white shadow-sm hover:bg-[#2A0219] transition-colors"
-            >
-              SHOP ALL FRAMES
-            </Link>
-            <Link
-              to="/face-shape-ai"
-              className="rounded-lg border border-gray-200 bg-white px-8 py-3.5 text-sm font-bold tracking-wide text-gray-900 hover:bg-gray-100 transition-colors"
-            >
-              TRY FACE SHAPE AI
-            </Link>
+      <section className="w-full min-h-[60vh] lg:min-h-[80vh] bg-[#5A0A2B] grid grid-cols-1 lg:grid-cols-12 items-stretch overflow-hidden">
+        
+        {/* Left Column (Compact Text Section) */}
+        <div className="lg:col-span-4 h-full flex flex-col items-start justify-center space-y-5 z-10 relative bg-black/20 backdrop-blur-md px-6 lg:px-16 py-12 border-r border-white/10">
+          <p className="text-[#D4AF37] font-bold text-xs tracking-widest uppercase">SECONDEYE OPTICALS</p>
+          <h1 className="text-white font-serif text-3xl sm:text-4xl lg:text-5xl font-medium leading-tight">Premium Eyewear for every Eye</h1>
+          <p className="text-gray-200 text-sm sm:text-base leading-relaxed">Browse eyeglasses, sunglasses, and computer glasses across all three branches, or let our Face Shape AI find your perfect match in seconds.</p>
+          <div className="flex flex-col sm:flex-row gap-3 w-full">
+            <Link to="/products" className="bg-black/30 hover:bg-black/50 text-white text-xs font-bold uppercase tracking-wider py-3 px-5 rounded transition-colors text-center">SHOP ALL FRAMES</Link>
+            <Link to="/face-shape-ai" className="bg-white hover:bg-gray-100 text-[#5A0A2B] text-xs font-bold uppercase tracking-wider py-3 px-5 rounded transition-colors text-center">TRY FACE SHAPE AI</Link>
           </div>
+        </div>
+
+        {/* Right Column (Expanded 3D Carousel) */}
+        <div 
+          className="lg:col-span-8 h-[45vh] sm:h-[55vh] lg:h-full relative flex items-center justify-center w-full"
+          style={{ perspective: '1200px', transformStyle: 'preserve-3d' }}
+        >
+          {HERO_IMAGES.map((src, i) => {
+            const diff = (i - activeIndex + HERO_IMAGES.length) % HERO_IMAGES.length;
+
+            let inlineStyle = { transform: 'translateX(0%) scale(0.5) rotateY(0deg)', zIndex: 0, opacity: 0, filter: 'blur(10px)' };
+            
+            if (diff === 0) {
+              inlineStyle = { transform: 'translateX(0%) scale(1) rotateY(0deg)', zIndex: 30, opacity: 1, filter: 'blur(0px)' };
+            } else if (diff === HERO_IMAGES.length - 1) {
+              inlineStyle = { transform: 'translateX(-50%) scale(0.8) rotateY(35deg)', zIndex: 20, opacity: 0.4, filter: 'blur(4px)' };
+            } else if (diff === 1) {
+              inlineStyle = { transform: 'translateX(50%) scale(0.8) rotateY(-35deg)', zIndex: 20, opacity: 0.4, filter: 'blur(4px)' };
+            }
+
+            return (
+              <div
+                key={src}
+                className="absolute w-[70%] max-w-[800px] aspect-[16/9] transition-all duration-700 ease-in-out shadow-2xl rounded-2xl overflow-hidden cursor-pointer"
+                style={inlineStyle}
+                onClick={() => setActiveIndex(i)}
+              >
+                <img src={src} alt={`Slide ${i + 1}`} className="w-full h-full object-cover" />
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -111,6 +138,11 @@ export default function Home() {
           ))}
         </div>
       </section>
+
+      {/* ---- Promo Banner ---- */}
+      <div className="w-full my-16 block">
+        <img src="/promo-banner.png" alt="Promotional Banner" className="w-full h-auto object-cover block" />
+      </div>
 
       {/* ---- Featured Frames ---- */}
       <section className="bg-white border-y border-gray-100 py-16">
