@@ -8,6 +8,11 @@ import { toast } from 'sonner';
 import type { Product } from '@secondeye/types';
 import { formatCurrencyINR } from '@secondeye/utils';
 import LensConfigurator from '../components/product/LensConfigurator';
+import { 
+  MapPin, Box, RefreshCw, ShieldCheck, Share2, Heart, 
+  Star, Navigation, Maximize, Eye, Plus, Minus, 
+  ChevronDown, ChevronUp 
+} from 'lucide-react';
 
 export default function ProductDetail() {
   const { id } = useParams<{ id: string }>();
@@ -16,6 +21,8 @@ export default function ProductDetail() {
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [showConfigurator, setShowConfigurator] = useState(false);
+  const [openAccordion, setOpenAccordion] = useState<string | null>('details');
+  const [pincode, setPincode] = useState('');
 
   const { data: product, isLoading } = useQuery({
     queryKey: ['product', id],
@@ -128,117 +135,251 @@ export default function ProductDetail() {
   }
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-8 lg:px-8">
+    <div className="mx-auto max-w-[1440px] px-4 py-8 lg:px-8 bg-white min-h-screen">
       {/* Breadcrumbs */}
-      <nav className="mb-6 flex text-xs text-neutral-600">
-        <Link to="/" className="hover:text-primary transition-colors">Home</Link>
+      <nav className="mb-6 flex text-xs text-neutral-500 font-medium">
+        <Link to="/" className="hover:text-[#5A0A2B] transition-colors">Home</Link>
         <span className="mx-2">/</span>
-        <Link to="/products" className="hover:text-primary transition-colors">Products</Link>
+        <Link to="/products" className="hover:text-[#5A0A2B] transition-colors">Products</Link>
         <span className="mx-2">/</span>
-        <span className="font-semibold text-primary">{product.productName}</span>
+        <span className="text-[#3D0324] font-bold">{product.productName}</span>
       </nav>
 
-      <div className="flex flex-col gap-12 md:flex-row">
-        {/* Left Column: Image Gallery */}
-        <div className="w-full md:w-3/5">
-          <div className="aspect-[4/3] w-full overflow-hidden rounded-2xl bg-neutral-50 border border-neutral-300/40">
-            {primaryImage ? (
-              <img
-                src={primaryImage}
-                alt={product.productName}
-                className="h-full w-full object-contain"
-              />
-            ) : (
-              <div className="flex h-full items-center justify-center text-sm text-neutral-600">
-                No image available
-              </div>
-            )}
-          </div>
-          
-          {/* Thumbnail Strip (If multiple images exist) */}
+      {/* Global Layout: 12-Column Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 relative items-start">
+        
+        {/* Left Side: Image Gallery (7 Columns) */}
+        <div className="lg:col-span-7 flex gap-4 h-full">
+          {/* Vertical Thumbnails */}
           {currentVariant?.images && currentVariant.images.length > 1 && (
-            <div className="mt-4 flex gap-4 overflow-x-auto pb-2">
+            <div className="flex flex-col gap-3 w-20 shrink-0">
               {currentVariant.images.map((img) => (
-                <div key={img.id} className="h-20 w-24 shrink-0 rounded-lg border border-neutral-300/50 bg-neutral-50 p-1 cursor-pointer hover:border-primary transition-colors">
-                  <img src={img.imageUrl} alt="Thumbnail" className="h-full w-full object-cover rounded-md" />
+                <div 
+                  key={img.id} 
+                  className="h-20 w-20 rounded-xl border border-neutral-200 bg-neutral-50 p-1 cursor-pointer hover:border-[#5A0A2B] transition-colors"
+                >
+                  <img src={img.imageUrl} alt="Thumbnail" className="h-full w-full object-cover rounded-lg" />
                 </div>
               ))}
             </div>
           )}
+
+          {/* Main Image */}
+          <div className="flex-1 flex flex-col gap-6">
+            <div className="aspect-[4/3] w-full overflow-hidden rounded-2xl bg-neutral-50 border border-neutral-100 relative shadow-sm">
+              {/* Rating Pill */}
+              <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-sm border border-neutral-200 shadow-sm rounded-full px-3 py-1 flex items-center gap-1 z-10">
+                <span className="text-sm font-bold text-neutral-900">{product.averageRating || '4.9'}</span>
+                <Star className="w-3.5 h-3.5 fill-[#D4AF37] text-[#D4AF37]" />
+                <span className="text-xs text-neutral-500 ml-1 border-l pl-2">{product.reviewCount || '1495'}</span>
+              </div>
+
+              {primaryImage ? (
+                <img
+                  src={primaryImage}
+                  alt={product.productName}
+                  className="h-full w-full object-contain mix-blend-multiply"
+                />
+              ) : (
+                <div className="flex h-full items-center justify-center text-sm text-neutral-400">
+                  No image available
+                </div>
+              )}
+            </div>
+
+            {/* Action Chips */}
+            <div className="flex flex-wrap gap-3">
+              <button className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all">
+                <MapPin className="w-4 h-4" /> Nearby Stores
+              </button>
+              <button className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all">
+                <Maximize className="w-4 h-4" /> 360° View
+              </button>
+              <button className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all">
+                <Eye className="w-4 h-4" /> Virtual Try-On
+              </button>
+              <button className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all">
+                <Navigation className="w-4 h-4" /> Similar
+              </button>
+            </div>
+          </div>
         </div>
 
-        {/* Right Column: Product Info & Actions */}
-        <div className="w-full md:w-2/5 flex flex-col">
-          <p className="text-xs font-bold uppercase tracking-widest text-secondary-dark mb-2">
-            {product.frameShape} • {product.gender}
-          </p>
-          <h1 className="font-display text-3xl font-bold text-primary mb-2">
-            {product.productName}
-          </h1>
-          <p className="text-sm text-neutral-600 mb-6">Model: {product.modelNumber}</p>
+        {/* Right Side: Product Information (5 Columns, Sticky) */}
+        <div className="lg:col-span-5 sticky top-24 flex flex-col gap-8 pb-12">
+          
+          {/* Header */}
+          <div className="flex flex-col">
+            <div className="flex justify-between items-start mb-2">
+              <p className="text-[#D4AF37] uppercase text-xs font-bold tracking-widest">
+                {product.brand?.name || 'SECONDEYE EXCLUSIVE'}
+              </p>
+              <div className="flex gap-3">
+                <button className="w-10 h-10 rounded-full border border-neutral-200 flex items-center justify-center text-neutral-600 hover:text-[#5A0A2B] hover:border-[#5A0A2B] transition-colors">
+                  <Share2 className="w-4 h-4" />
+                </button>
+                <button 
+                  onClick={handleWishlist}
+                  className={`w-10 h-10 rounded-full border flex items-center justify-center transition-colors ${
+                    isWishlisted 
+                      ? 'border-[#5A0A2B] bg-[#5A0A2B]/5 text-[#5A0A2B]' 
+                      : 'border-neutral-200 text-neutral-600 hover:text-[#5A0A2B] hover:border-[#5A0A2B]'
+                  }`}
+                >
+                  <Heart className={`w-4 h-4 ${isWishlisted ? 'fill-[#5A0A2B]' : ''}`} />
+                </button>
+              </div>
+            </div>
+            <h1 className="font-display text-3xl font-bold text-neutral-900 leading-tight">
+              {product.productName}
+            </h1>
+          </div>
 
-          {/* Pricing */}
+          {/* Pricing & Offer Banner */}
           {currentVariant && (
-            <div className="mb-8 border-b border-neutral-300/40 pb-6">
+            <div className="flex flex-col gap-4">
               <div className="flex items-baseline gap-3">
-                <span className="text-2xl font-bold text-neutral-900">
+                <span className="text-3xl font-bold text-neutral-900">
                   {formatCurrencyINR(currentVariant.sellingPrice)}
                 </span>
                 {currentVariant.mrp > currentVariant.sellingPrice && (
-                  <span className="text-sm text-neutral-600 line-through">
-                    {formatCurrencyINR(currentVariant.mrp)}
-                  </span>
+                  <>
+                    <span className="text-base text-neutral-400 line-through font-medium">
+                      {formatCurrencyINR(currentVariant.mrp)}
+                    </span>
+                    <span className="text-sm font-bold text-[#D4AF37]">
+                      {Math.round(((currentVariant.mrp - currentVariant.sellingPrice) / currentVariant.mrp) * 100)}% OFF
+                    </span>
+                  </>
                 )}
+              </div>
+              <p className="text-xs text-neutral-500 font-medium tracking-wide uppercase">
+                With 100% UV Protection
+              </p>
+
+              <div className="bg-orange-50 border border-orange-100 rounded-lg p-3 flex items-center gap-2">
+                <span className="text-lg">🎉</span>
+                <p className="text-sm text-orange-800 font-medium">
+                  Limited Period Offer: Use code <span className="font-bold">SINGLE</span> for this price
+                </p>
               </div>
             </div>
           )}
 
-          {/* Color Selection */}
-          {activeVariants.length > 0 && (
-            <div className="mb-8">
-              <h3 className="text-sm font-bold text-neutral-900 mb-3">
-                Color: <span className="font-normal text-neutral-600">{currentVariant?.color}</span>
-              </h3>
-              <div className="flex flex-wrap gap-3">
-                {activeVariants.map((variant) => (
+          {/* Selectors */}
+          <div className="flex flex-col gap-6 pt-6 border-t border-neutral-100">
+            {/* Frame Color */}
+            {activeVariants.length > 0 && (
+              <div className="flex flex-col gap-3">
+                <div className="flex justify-between items-end">
+                  <h3 className="text-sm font-bold text-neutral-900">Frame Color</h3>
+                  <span className="text-sm text-neutral-500">{currentVariant?.color}</span>
+                </div>
+                <div className="flex flex-wrap gap-4">
+                  {activeVariants.map((variant) => (
+                    <button
+                      key={variant.id}
+                      onClick={() => setSelectedVariantId(variant.id)}
+                      className={`w-8 h-8 rounded-full border-2 transition-all ${
+                        currentVariant?.id === variant.id
+                          ? 'border-[#5A0A2B] ring-2 ring-offset-2 ring-[#5A0A2B] scale-110'
+                          : 'border-neutral-200 hover:border-neutral-400'
+                      }`}
+                      style={{ backgroundColor: variant.color.toLowerCase() }}
+                      title={variant.color}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Frame Size */}
+            <div className="flex flex-col gap-3">
+              <div className="flex justify-between items-end">
+                <h3 className="text-sm font-bold text-neutral-900">Frame Size</h3>
+                <Link to="#" className="text-xs font-bold text-[#D4AF37] hover:underline">Size Guide</Link>
+              </div>
+              <div className="flex gap-3">
+                {['S', 'M', 'L'].map((size) => (
                   <button
-                    key={variant.id}
-                    onClick={() => setSelectedVariantId(variant.id)}
-                    className={`rounded-md border px-4 py-2 text-sm transition-all ${
-                      currentVariant?.id === variant.id
-                        ? 'border-primary bg-primary/5 font-bold text-primary'
-                        : 'border-neutral-300 text-neutral-600 hover:border-secondary-dark'
+                    key={size}
+                    className={`w-12 h-12 rounded-full font-bold text-sm transition-colors ${
+                      size === 'M' // Dummy active state for illustration
+                        ? 'bg-[#3D0324] text-white border-2 border-[#3D0324]'
+                        : 'border border-neutral-300 text-neutral-700 hover:border-[#3D0324] hover:text-[#3D0324]'
                     }`}
                   >
-                    {variant.color}
+                    {size}
                   </button>
                 ))}
               </div>
             </div>
-          )}
 
-          {/* Add to Cart / Actions */}
-          <div className="mt-auto space-y-4 pt-6">
+            {/* Delivery Details */}
+            <div className="flex flex-col gap-3 mt-2">
+              <h3 className="text-sm font-bold text-neutral-900">Delivery Details</h3>
+              <div className="flex gap-2">
+                <input 
+                  type="text" 
+                  placeholder="Enter pincode" 
+                  value={pincode}
+                  onChange={(e) => setPincode(e.target.value)}
+                  className="flex-1 border border-neutral-300 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-[#5A0A2B] focus:ring-1 focus:ring-[#5A0A2B]"
+                />
+                <button className="bg-neutral-100 text-neutral-900 px-6 py-3 rounded-lg text-sm font-bold hover:bg-neutral-200 transition-colors">
+                  CHECK
+                </button>
+              </div>
+              <p className="text-xs text-neutral-500 bg-neutral-50 p-3 rounded-lg border border-neutral-100">
+                Express delivery might be applicable for your location.
+              </p>
+            </div>
+          </div>
+
+          {/* Trust Badges */}
+          <div className="grid grid-cols-3 gap-4 pt-6 border-t border-neutral-100">
+            <div className="flex flex-col items-center text-center gap-2">
+              <div className="w-10 h-10 rounded-full bg-[#5A0A2B]/5 flex items-center justify-center">
+                <Box className="w-5 h-5 text-[#5A0A2B]" />
+              </div>
+              <p className="text-xs font-bold text-neutral-800 leading-tight">No Questions<br/>Asked Returns</p>
+            </div>
+            <div className="flex flex-col items-center text-center gap-2">
+              <div className="w-10 h-10 rounded-full bg-[#5A0A2B]/5 flex items-center justify-center">
+                <RefreshCw className="w-5 h-5 text-[#5A0A2B]" />
+              </div>
+              <p className="text-xs font-bold text-neutral-800 leading-tight">Easy 14 day<br/>Exchange</p>
+            </div>
+            <div className="flex flex-col items-center text-center gap-2">
+              <div className="w-10 h-10 rounded-full bg-[#5A0A2B]/5 flex items-center justify-center">
+                <ShieldCheck className="w-5 h-5 text-[#5A0A2B]" />
+              </div>
+              <p className="text-xs font-bold text-neutral-800 leading-tight">365 days<br/>Warranty</p>
+            </div>
+          </div>
+
+          {/* Action CTAs */}
+          <div className="flex flex-col gap-3 pt-4">
             <button
               onClick={handleSelectLenses}
               disabled={!currentVariant}
-              className="w-full rounded-md py-4 text-sm font-bold transition-colors disabled:opacity-50 bg-primary text-white hover:bg-primary-hover"
+              className="w-full rounded-xl py-4 text-sm font-bold tracking-widest transition-all shadow-md disabled:opacity-50 bg-[#5A0A2B] text-white hover:bg-[#3D0324] hover:shadow-lg hover:-translate-y-0.5"
             >
               SELECT LENSES & ADD TO CART
             </button>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-3">
               <Link
                 to="/face-shape-ai"
-                className="flex items-center justify-center rounded-md border border-primary py-3 text-sm font-bold text-primary transition-colors hover:bg-primary/5"
+                className="flex items-center justify-center rounded-xl border-2 border-[#5A0A2B] bg-white py-3.5 text-sm font-bold text-[#5A0A2B] transition-colors hover:bg-[#5A0A2B]/5"
               >
                 TRY IN 3D
               </Link>
               <button 
                 onClick={handleWishlist}
-                className={`flex items-center justify-center rounded-md border py-3 text-sm font-bold transition-colors ${
+                className={`flex items-center justify-center rounded-xl border-2 py-3.5 text-sm font-bold transition-colors ${
                   isWishlisted 
                     ? 'border-error text-error bg-error/5' 
-                    : 'border-neutral-300 text-neutral-900 hover:bg-surface'
+                    : 'border-[#5A0A2B] bg-white text-[#5A0A2B] hover:bg-[#5A0A2B]/5'
                 }`}
               >
                 {isWishlisted ? '♥ WISHLISTED' : '♡ WISHLIST'}
@@ -246,15 +387,150 @@ export default function ProductDetail() {
             </div>
           </div>
 
-          {/* Description */}
-          {product.description && (
-            <div className="mt-10 border-t border-neutral-300/40 pt-6">
-              <h3 className="text-sm font-bold text-neutral-900 mb-3">Product Description</h3>
-              <p className="text-sm text-neutral-600 leading-relaxed">
-                {product.description}
-              </p>
+        </div>
+      </div>
+
+      {/* Lower Page Content: Accordions & Cross-Sell */}
+      <div className="mt-20 max-w-4xl border-t border-neutral-200">
+        
+        {/* Accordion: Product Details */}
+        <div className="border-b border-neutral-200">
+          <button 
+            onClick={() => setOpenAccordion(openAccordion === 'details' ? null : 'details')}
+            className="w-full flex justify-between items-center py-6 hover:text-[#5A0A2B] transition-colors"
+          >
+            <h2 className="font-display text-xl font-bold text-neutral-900">Product Details</h2>
+            {openAccordion === 'details' ? <Minus className="w-5 h-5 text-neutral-400" /> : <Plus className="w-5 h-5 text-neutral-400" />}
+          </button>
+          
+          <div className={`overflow-hidden transition-all duration-300 ease-in-out ${openAccordion === 'details' ? 'max-h-[1000px] pb-8 opacity-100' : 'max-h-0 opacity-0'}`}>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+              <div>
+                <h3 className="text-sm font-bold text-neutral-900 mb-4 uppercase tracking-widest text-[#D4AF37]">Specifications</h3>
+                <dl className="space-y-3 text-sm">
+                  <div className="flex justify-between border-b border-neutral-100 pb-2">
+                    <dt className="text-neutral-500">Frame Material</dt>
+                    <dd className="font-medium text-neutral-900">{product.material || 'Acetate'}</dd>
+                  </div>
+                  <div className="flex justify-between border-b border-neutral-100 pb-2">
+                    <dt className="text-neutral-500">Frame Shape</dt>
+                    <dd className="font-medium text-neutral-900">{product.frameShape}</dd>
+                  </div>
+                  <div className="flex justify-between border-b border-neutral-100 pb-2">
+                    <dt className="text-neutral-500">Frame Size</dt>
+                    <dd className="font-medium text-neutral-900">{product.frameWidth || 'Medium'}</dd>
+                  </div>
+                  <div className="flex justify-between border-b border-neutral-100 pb-2">
+                    <dt className="text-neutral-500">Weight</dt>
+                    <dd className="font-medium text-neutral-900">18g (Lightweight)</dd>
+                  </div>
+                </dl>
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-neutral-900 mb-4 uppercase tracking-widest text-[#D4AF37]">Description</h3>
+                <p className="text-sm text-neutral-600 leading-relaxed">
+                  {product.description || 'These premium frames are meticulously crafted to deliver unparalleled comfort and style. The lightweight construction ensures all-day wearability without leaving marks, while the scratch-resistant lenses provide crystal-clear vision.'}
+                </p>
+              </div>
             </div>
-          )}
+          </div>
+        </div>
+
+        {/* Accordion: Ratings & Reviews */}
+        <div className="border-b border-neutral-200">
+          <button 
+            onClick={() => setOpenAccordion(openAccordion === 'reviews' ? null : 'reviews')}
+            className="w-full flex justify-between items-center py-6 hover:text-[#5A0A2B] transition-colors"
+          >
+            <h2 className="font-display text-xl font-bold text-neutral-900">Ratings & Reviews</h2>
+            {openAccordion === 'reviews' ? <Minus className="w-5 h-5 text-neutral-400" /> : <Plus className="w-5 h-5 text-neutral-400" />}
+          </button>
+          
+          <div className={`overflow-hidden transition-all duration-300 ease-in-out ${openAccordion === 'reviews' ? 'max-h-[2000px] pb-8 opacity-100' : 'max-h-0 opacity-0'}`}>
+            
+            {/* Visual Summary */}
+            <div className="flex flex-col md:flex-row gap-8 mb-10 bg-neutral-50 p-6 rounded-2xl">
+              <div className="flex flex-col items-center justify-center min-w-[150px]">
+                <span className="text-5xl font-display font-bold text-neutral-900">{product.averageRating || '4.9'}</span>
+                <div className="flex gap-1 mt-2 mb-1">
+                  {[1,2,3,4,5].map(i => <Star key={i} className="w-4 h-4 fill-[#D4AF37] text-[#D4AF37]" />)}
+                </div>
+                <span className="text-xs text-neutral-500 font-medium">{product.reviewCount || '1495'} Reviews</span>
+              </div>
+              
+              <div className="flex-1 flex flex-col gap-2">
+                {[
+                  { stars: 5, pct: '85%' },
+                  { stars: 4, pct: '10%' },
+                  { stars: 3, pct: '3%' },
+                  { stars: 2, pct: '1%' },
+                  { stars: 1, pct: '1%' },
+                ].map(row => (
+                  <div key={row.stars} className="flex items-center gap-3 text-sm">
+                    <span className="w-3 text-neutral-600 font-medium">{row.stars}</span>
+                    <Star className="w-3 h-3 text-neutral-400" />
+                    <div className="flex-1 h-2 rounded-full bg-neutral-200 overflow-hidden">
+                      <div className="h-full bg-[#D4AF37] rounded-full" style={{ width: row.pct }}></div>
+                    </div>
+                    <span className="w-8 text-right text-neutral-500 text-xs">{row.pct}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Dummy Reviews */}
+            <div className="flex flex-col gap-6">
+              <div className="border-b border-neutral-100 pb-6">
+                <div className="flex justify-between items-start mb-2">
+                  <div>
+                    <h4 className="font-bold text-neutral-900 text-sm">Rohan Sharma</h4>
+                    <span className="text-xs text-neutral-400">Verified Buyer • 2 days ago</span>
+                  </div>
+                  <div className="flex">
+                    {[1,2,3,4,5].map(i => <Star key={i} className="w-3.5 h-3.5 fill-[#D4AF37] text-[#D4AF37]" />)}
+                  </div>
+                </div>
+                <p className="text-sm text-neutral-600">Absolutely love these frames! The color is stunning and they fit perfectly. Delivery was super fast too. Highly recommend!</p>
+              </div>
+              <div className="border-b border-neutral-100 pb-6">
+                <div className="flex justify-between items-start mb-2">
+                  <div>
+                    <h4 className="font-bold text-neutral-900 text-sm">Priya Desai</h4>
+                    <span className="text-xs text-neutral-400">Verified Buyer • 1 week ago</span>
+                  </div>
+                  <div className="flex">
+                    {[1,2,3,4].map(i => <Star key={i} className="w-3.5 h-3.5 fill-[#D4AF37] text-[#D4AF37]" />)}
+                    <Star className="w-3.5 h-3.5 text-neutral-300" />
+                  </div>
+                </div>
+                <p className="text-sm text-neutral-600">Great build quality and very lightweight. They took a day or two to get used to, but now I don't even feel I'm wearing them.</p>
+              </div>
+            </div>
+            
+            <button className="mt-6 text-sm font-bold text-[#5A0A2B] hover:underline">Read All Reviews &rarr;</button>
+          </div>
+        </div>
+      </div>
+
+      {/* Cross-Selling (Similar Products Dummy Grid) */}
+      <div className="mt-20 pt-10 border-t border-neutral-200">
+        <h2 className="font-display text-2xl font-bold text-neutral-900 mb-8 text-center">You May Also Like</h2>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
+          {[1,2,3,4].map(i => (
+            <div key={i} className="flex flex-col gap-3 group cursor-pointer">
+              <div className="aspect-[4/3] bg-neutral-50 rounded-xl overflow-hidden relative">
+                <div className="absolute inset-0 bg-[#3D0324]/5 group-hover:bg-transparent transition-colors z-10" />
+                {primaryImage && (
+                  <img src={primaryImage} alt="Similar" className="w-full h-full object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-500" />
+                )}
+              </div>
+              <div>
+                <p className="text-xs font-bold text-[#D4AF37] uppercase mb-1">Vincent Chase</p>
+                <h4 className="text-sm font-bold text-neutral-900 truncate">Premium Eyeglasses</h4>
+                <p className="text-sm font-bold mt-1">₹1,999</p>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 

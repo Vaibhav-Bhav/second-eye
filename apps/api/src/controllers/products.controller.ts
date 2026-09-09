@@ -90,6 +90,8 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
       status,
     } = req.query as Record<string, string>;
 
+    const actualPriceQuery = req.query.price || req.query.priceRange;
+
     let categoryIdsToFilter = category ? category.split(',').map(s => s.trim()).filter(Boolean) : [];
 
     const slugs = categoryIdsToFilter.filter(id => !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id));
@@ -157,10 +159,16 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
       genders: gender ? gender.split(',').map(s => s.trim()).filter(Boolean) : [],
       shapes: frameShape ? frameShape.split(',').map(s => s.trim()).filter(Boolean) : [],
       colors: color ? color.split(',').map(c => c.trim().toLowerCase()).filter(Boolean) : [],
-      priceRanges: price ? price.split(',').map(s => s.trim()).filter(Boolean).map(r => {
+      priceRanges: actualPriceQuery ? (actualPriceQuery as string).split(',').map(s => s.trim()).filter(Boolean).map(r => {
+         if (r === 'Under ₹1000') return { min: 0, max: 999 };
+         if (r === '₹1000 - ₹1999') return { min: 1000, max: 1999 };
+         if (r === '₹2000 - ₹2999') return { min: 2000, max: 2999 };
+         if (r === '₹3000 & Above') return { min: 3000, max: Infinity };
+         
+         // Fallback if legacy hyphen format is used
          const [minStr, maxStr] = r.split('-');
-         const min = minStr && minStr !== 'null' ? Number(minStr) : 0;
-         const max = maxStr && maxStr !== 'null' ? Number(maxStr) : Infinity;
+         const min = minStr && minStr !== 'null' && !isNaN(Number(minStr)) ? Number(minStr) : 0;
+         const max = maxStr && maxStr !== 'null' && !isNaN(Number(maxStr)) ? Number(maxStr) : Infinity;
          return { min, max };
       }) : []
     };
@@ -197,8 +205,9 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
       colors: {} as Record<string, number>,
       priceRanges: {
         'Under ₹1000': 0,
-        '₹1000 - ₹2000': 0,
-        'Over ₹2000': 0
+        '₹1000 - ₹1999': 0,
+        '₹2000 - ₹2999': 0,
+        '₹3000 & Above': 0
       }
     };
 
@@ -230,8 +239,9 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
              let minPriceForProduct = Infinity;
              for (const v of activeVariants) if (v.sellingPrice < minPriceForProduct) minPriceForProduct = v.sellingPrice;
              if (minPriceForProduct < 1000) facets.priceRanges['Under ₹1000']++;
-             else if (minPriceForProduct <= 2000) facets.priceRanges['₹1000 - ₹2000']++;
-             else if (minPriceForProduct !== Infinity) facets.priceRanges['Over ₹2000']++;
+             else if (minPriceForProduct <= 1999) facets.priceRanges['₹1000 - ₹1999']++;
+             else if (minPriceForProduct <= 2999) facets.priceRanges['₹2000 - ₹2999']++;
+             else if (minPriceForProduct !== Infinity) facets.priceRanges['₹3000 & Above']++;
           }
        }
     }

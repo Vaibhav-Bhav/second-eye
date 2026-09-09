@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { Heart, SlidersHorizontal, ArrowUpDown, LayoutGrid, Scale, ShoppingBag } from 'lucide-react';
+import { Heart, SlidersHorizontal, ArrowUpDown, LayoutGrid, Scale, ShoppingBag, Check } from 'lucide-react';
 import { apiClient } from '../lib/api-client';
 import type { UIProduct } from '../types/ui-product';
 import { Drawer } from '../components/ui/Drawer';
@@ -34,7 +34,8 @@ export default function ProductListing() {
     setSearchParams(new URLSearchParams());
   };
 
-  const { addItem } = useCart();
+  const { items, addItem, removeItem } = useCart();
+  const [addingItems, setAddingItems] = useState<Record<string, boolean>>({});
   const { toggleProduct, selectedProducts } = useCompare();
 
   const { data, isLoading, isError, error } = useQuery({
@@ -143,16 +144,31 @@ export default function ProductListing() {
                     </button>
 
                     {/* Add to Cart Overlay (Bottom Right on Image) */}
-                    <button
-                      onClick={(e) => {
+                    {(() => {
+                      const currentVariantId = product.defaultVariantId;
+                      // Match the specific cartItem UUID to enable successful removal
+                      const cartItem = items.find((item) => item.variantId === currentVariantId);
+                      const isInCart = !!cartItem;
+                      const isAdding = !!addingItems[product.id];
+
+                      const handleCartToggle = (e: React.MouseEvent) => {
                         e.preventDefault();
                         e.stopPropagation();
-                        if (product.defaultVariantId) {
+
+                        if (!currentVariantId) {
+                          toast.error('Product is out of stock.');
+                          return;
+                        }
+
+                        if (isInCart) {
+                          // Remove using the Cart Context's required UUID
+                          removeItem(cartItem.id);
+                        } else {
                           addItem({
-                            variantId: product.defaultVariantId,
+                            variantId: currentVariantId,
                             quantity: 1,
                             variant: {
-                              id: product.defaultVariantId,
+                              id: currentVariantId,
                               productId: product.id,
                               color: product.colors[0],
                               frameSize: product.frameWidth,
@@ -163,15 +179,35 @@ export default function ProductListing() {
                               imageUrl: product.imageUrl,
                             }
                           });
-                        } else {
-                          toast.error('Product is out of stock.');
+                          
+                          // Trigger the 1-second Tick animation for THIS specific product
+                          setAddingItems(prev => ({ ...prev, [product.id]: true }));
+                          setTimeout(() => {
+                            setAddingItems(prev => ({ ...prev, [product.id]: false }));
+                          }, 1000);
                         }
-                      }}
-                      className="absolute bottom-3 right-3 z-10 bg-white text-[#3D0324] rounded-full p-2.5 hover:bg-gray-100 transition-colors shadow-md"
-                      title="Add to Cart"
-                    >
-                      <ShoppingBag className="w-5 h-5" />
-                    </button>
+                      };
+
+                      return (
+                        <button
+                          onClick={handleCartToggle}
+                          className={`absolute bottom-3 right-3 z-10 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-all duration-300 ${
+                            isAdding
+                              ? 'bg-white text-[#3D0324] ring-2 ring-[#3D0324] scale-110' // STATE 2: Animating Pop
+                              : isInCart
+                              ? 'bg-[#3D0324] text-white hover:bg-white hover:text-[#3D0324] hover:ring-2 hover:ring-[#3D0324]' // STATE 3: In Cart
+                              : 'bg-white text-[#3D0324] hover:bg-[#3D0324] hover:text-white' // STATE 1: Default
+                          }`}
+                          title={isInCart ? 'Remove from cart' : 'Add to Cart'}
+                        >
+                          {isAdding ? (
+                            <Check strokeWidth={3} className="w-5 h-5 transition-transform duration-300 scale-100" />
+                          ) : (
+                            <ShoppingBag className={`w-5 h-5 transition-transform duration-300 ${isInCart ? 'scale-100' : 'hover:scale-110'}`} />
+                          )}
+                        </button>
+                      );
+                    })()}
 
                     <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover mix-blend-multiply group-hover:scale-105 transition-transform duration-500" />
                   </div>

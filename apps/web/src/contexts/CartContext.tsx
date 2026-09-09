@@ -216,7 +216,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
         .eq('id', id);
       if (error) throw error;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['cart-items'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['cart-items'] });
+      toast('Removed from cart', {
+        style: {
+          background: '#FFFFFF',
+          color: '#D4AF37', // Premium Gold text
+          borderColor: '#D4AF37', // Premium Gold border
+          fontWeight: '600',
+        },
+      });
+    },
     onError: () => toast.error('Failed to remove item.')
   });
 

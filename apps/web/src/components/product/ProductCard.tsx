@@ -46,13 +46,10 @@ export default function ProductCard({ product }: ProductCardProps) {
   }
 
   // --- ACTIONS ---
-  // Safely find the item in the cart regardless of how the context shapes it
-  const cartItem = items.find((item) => 
-    item.variantId === targetVariant.id || 
-    item.variant?.id === targetVariant.id || 
-    item.id === targetVariant.id
-  );
-  const isInCart = !!cartItem;
+  // --- ACTIONS ---
+  // BUG FIX 1: Wrap in String() to prevent strict type mismatches between Context and DB
+  const currentVariantId = String(targetVariant.id);
+  const isInCart = items.some((item) => String(item.variantId) === currentVariantId);
   const isCompared = selectedProducts.some((prod) => prod.id === product.id);
 
   const handleCartToggle = (e: React.MouseEvent) => {
@@ -60,9 +57,9 @@ export default function ProductCard({ product }: ProductCardProps) {
     e.stopPropagation();
     if (!targetVariant.id) return;
 
-    if (isInCart && cartItem) {
-      // removeItem expects the cart row's own `id`, NOT the variant id
-      removeItem(cartItem.id);
+    if (isInCart) {
+      // BUG FIX 2: Explicitly pass the variant ID to the context's remover
+      removeItem(targetVariant.id);
     } else {
       addItem({
         variantId: targetVariant.id,
@@ -100,8 +97,8 @@ export default function ProductCard({ product }: ProductCardProps) {
         <button
           onClick={handleCompare}
           className={`absolute top-3 left-3 z-10 rounded-full p-2 transition-colors shadow-sm ${isCompared
-              ? 'bg-[#3D0324] text-white hover:bg-rose-900'
-              : 'bg-white/80 text-[#3D0324] hover:bg-[#3D0324] hover:text-white'
+            ? 'bg-[#3D0324] text-white hover:bg-rose-900'
+            : 'bg-white/80 text-[#3D0324] hover:bg-[#3D0324] hover:text-white'
             }`}
           title={isCompared ? 'Remove from Compare' : 'Add to Compare'}
         >
@@ -124,19 +121,18 @@ export default function ProductCard({ product }: ProductCardProps) {
         {targetVariant.id && (
           <button
             onClick={handleCartToggle}
-            className={`absolute bottom-3 right-3 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-all duration-300 ${
-              isAdding
-                ? 'bg-white text-[#3D0324] scale-110' // State 2: Animating Tick pops slightly
+            className={`absolute bottom-3 right-3 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-all duration-300 ${isAdding
+                ? 'bg-white text-[#3D0324] ring-2 ring-[#3D0324] scale-110' // STATE 2: Added a ring and scale-110 so the tick visibly "POPS"
                 : isInCart
-                ? 'bg-[#3D0324] text-white hover:bg-white hover:text-[#3D0324]' // State 3: In Cart
-                : 'bg-white text-[#3D0324] hover:bg-[#3D0324] hover:text-white' // State 1: Default
-            }`}
+                  ? 'bg-[#3D0324] text-white hover:bg-white hover:text-[#3D0324] hover:ring-2 hover:ring-[#3D0324]' // STATE 3: In Cart
+                  : 'bg-white text-[#3D0324] hover:bg-[#3D0324] hover:text-white' // STATE 1: Default
+              }`}
             title={isInCart ? 'Remove from cart' : 'Add to cart'}
           >
             {isAdding ? (
-              <Check className="h-5 w-5 transition-transform duration-300 scale-100" />
+              <Check strokeWidth={3} className="h-5 w-5" />
             ) : (
-              <ShoppingBag className={`h-5 w-5 transition-transform duration-300 ${isInCart ? 'scale-100' : 'hover:scale-110'}`} />
+              <ShoppingBag className="h-5 w-5" />
             )}
           </button>
         )}
