@@ -231,6 +231,10 @@ export default function Home() {
           </Link>
         </div>
       </section>
+      {/* ---- Pre-Footer Banner ---- */}
+      <div className="w-full mt-12">
+        <img src="/pre-footer-banner.png" alt="Promotional Banner" className="w-full h-[250px] sm:h-[350px] md:h-[450px] object-cover object-center block" />
+      </div>
 
     </div>
   );

@@ -11,11 +11,11 @@ const FRAME_TYPES = ['Full Rim', 'Half Rim', 'Rimless'];
 const MATERIALS = ['Acetate', 'Metal', 'TR90', 'Titanium'];
 const PRICES = ['Under ₹1000', '₹1000 - ₹1999', '₹2000 - ₹2999', '₹3000 & Above'];
 
-export default function FilterPanel({ onClose }: { onClose?: () => void }) {
+export default function FilterPanel({ onClose, facets }: { onClose?: () => void; facets?: Record<string, any> }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [localParams, setLocalParams] = useState<URLSearchParams>(new URLSearchParams(searchParams));
 
-  // Reset local state if drawer is re-opened or searchParams change externally
+  // Sync local state when searchParams change externally (e.g. navbar link click)
   useEffect(() => {
     setLocalParams(new URLSearchParams(searchParams));
   }, [searchParams]);
@@ -27,13 +27,13 @@ export default function FilterPanel({ onClose }: { onClose?: () => void }) {
     
     let nextArray = [];
     if (checked) {
-      if (!currentArray.includes(value)) {
+      if (!currentArray.find(v => v.toLowerCase() === value.toLowerCase())) {
         nextArray = [...currentArray, value];
       } else {
         nextArray = currentArray;
       }
     } else {
-      nextArray = currentArray.filter(v => v !== value);
+      nextArray = currentArray.filter(v => v.toLowerCase() !== value.toLowerCase());
     }
     
     if (nextArray.length > 0) {
@@ -48,8 +48,8 @@ export default function FilterPanel({ onClose }: { onClose?: () => void }) {
   const isChecked = (param: string, value: string) => {
     const current = localParams.get(param);
     if (!current) return false;
-    const currentArray = current.split(',').map(s => s.trim());
-    return currentArray.includes(value);
+    const currentArray = current.split(',').map(s => s.trim().toLowerCase());
+    return currentArray.includes(value.toLowerCase());
   };
 
   const handleApply = () => {
@@ -81,7 +81,19 @@ export default function FilterPanel({ onClose }: { onClose?: () => void }) {
                 <path d="M1 5L4.5 8.5L13 1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
               </svg>
             </div>
-            <span className="text-sm font-medium text-[#3A4A52]/70 group-hover:text-[#3A4A52] transition-colors">{option}</span>
+            <div className="flex-1 flex justify-between items-center">
+              <span className="text-sm font-medium text-[#3A4A52]/70 group-hover:text-[#3A4A52] transition-colors">{option}</span>
+              {facets && (
+                <span className="text-xs font-semibold text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
+                  {param === 'category' ? (facets.categories?.[option] || 0) :
+                   param === 'brand' ? (facets.brands?.[option] || 0) :
+                   param === 'priceRange' ? (facets.priceRanges?.[option] || 0) :
+                   param === 'gender' ? (facets.genders?.[option] || 0) :
+                   param === 'frameShape' ? (facets.frameShapes?.[option] || 0) :
+                   param === 'frameColor' ? (facets.colors?.[option] || 0) : 0}
+                </span>
+              )}
+            </div>
           </label>
         ))}
       </div>

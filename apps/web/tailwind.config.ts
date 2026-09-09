@@ -11,6 +11,9 @@ export default {
   theme: {
     extend: {
       colors: {
+        'deep-burgundy': '#5A0A2B',
+        'dark-burgundy': '#3D0324',
+        'premium-gold': '#D4AF37',
         primary: {
           DEFAULT: '#3B062C', // Burgundy — buttons, active nav, headers, links
           hover: '#2D0421',   // derived darker shade for hover/pressed states

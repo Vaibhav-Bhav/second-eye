@@ -43,6 +43,8 @@ function transformProduct(row: any) {
     id: row.id,
     categoryId: row.category_id,
     brandId: row.brand_id,
+    categoryName: row.categories?.category_name,
+    brandName: row.brands?.brand_name,
     modelNumber: row.model_number,
     productName: row.product_name,
     description: row.description ?? undefined,
@@ -60,7 +62,7 @@ function transformProduct(row: any) {
 
 // Full nested select shared by list/detail/related — one place to change
 // if the response shape needs to grow (e.g. lens options later).
-const PRODUCT_SELECT = '*, product_variants(*, product_images(*))';
+const PRODUCT_SELECT = '*, categories(category_name), product_variants(*, product_images(*))';
 
 /* ------------------------------------------------------------------ */
 /* GET /products  — also handles GET /products/search (same handler,   */
@@ -82,7 +84,7 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
       search,
       price,
       page = '1',
-      limit = '20',
+      limit = '100',
       sort = 'newest',
       color,
       status,
@@ -202,10 +204,10 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
 
     for (const p of baseProducts) {
        if (productMatchesFilters(p, { ...parsedFilters, categoryIds: [] })) {
-          if (p.categoryId) facets.categories[p.categoryId] = (facets.categories[p.categoryId] || 0) + 1;
+          if (p.categoryName) facets.categories[p.categoryName] = (facets.categories[p.categoryName] || 0) + 1;
        }
        if (productMatchesFilters(p, { ...parsedFilters, brandIds: [] })) {
-          if (p.brandId) facets.brands[p.brandId] = (facets.brands[p.brandId] || 0) + 1;
+          if (p.brandName) facets.brands[p.brandName] = (facets.brands[p.brandName] || 0) + 1;
        }
        if (productMatchesFilters(p, { ...parsedFilters, genders: [] })) {
           if (p.gender) facets.genders[p.gender] = (facets.genders[p.gender] || 0) + 1;

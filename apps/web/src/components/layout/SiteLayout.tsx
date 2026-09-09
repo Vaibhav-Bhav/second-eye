@@ -315,53 +315,50 @@ export default function SiteLayout() {
         <Outlet />
       </main>
 
-      {/* ---- Pre-Footer Banner ---- */}
-      <div className="w-full mt-12">
-        <img src="/pre-footer-banner.png" alt="Promotional Banner" className="w-full h-[250px] sm:h-[350px] md:h-[450px] object-cover object-center block" />
-      </div>
+
 
       {/* ---- Footer ---- */}
-      <footer className="border-t border-gray-200 bg-white mt-auto">
+      <footer className="border-t border-white/10 bg-[#3D0324] mt-auto">
         <div className="mx-auto max-w-[1440px] px-4 py-12 lg:px-8">
           <div className="grid gap-8 md:grid-cols-4">
             <div className="md:col-span-1">
               <Link to="/" className="flex items-center gap-2 mb-4">
-                <img src="/logo.png" alt="SecondEye" className="h-8 w-8 rounded-md grayscale" />
-                <span className="font-display text-lg font-bold text-gray-800">SecondEye</span>
+                <img src="/logo.png" alt="SecondEye" className="h-8 w-8 rounded-md grayscale opacity-90" />
+                <span className="font-display text-lg font-bold text-white">SecondEye</span>
               </Link>
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-gray-200">
                 Premium Eyewear for every Eye. Providing quality optics since 2010.
               </p>
             </div>
             <div>
-              <h3 className="text-sm font-bold text-[#3B062C] mb-4 uppercase tracking-wider">Quick Links</h3>
+              <h3 className="text-sm font-bold text-white mb-4 uppercase tracking-wider">Quick Links</h3>
               <ul className="space-y-3 text-sm">
-                <li><Link to="/products" className="text-[#3A4A52]/70 hover:text-[#3B062C] hover:font-medium transition-all">All Products</Link></li>
-                <li><Link to="/face-shape-ai" className="text-[#3A4A52]/70 hover:text-[#3B062C] hover:font-medium transition-all">Face Shape AI</Link></li>
-                <li><Link to="/compare" className="text-[#3A4A52]/70 hover:text-[#3B062C] hover:font-medium transition-all">Compare Frames</Link></li>
-                <li><Link to="/stores" className="text-[#3A4A52]/70 hover:text-[#3B062C] hover:font-medium transition-all">Store Locator</Link></li>
+                <li><Link to="/products" className="text-gray-300 hover:text-white hover:font-medium transition-all">All Products</Link></li>
+                <li><Link to="/face-shape-ai" className="text-gray-300 hover:text-white hover:font-medium transition-all">Face Shape AI</Link></li>
+                <li><Link to="/compare" className="text-gray-300 hover:text-white hover:font-medium transition-all">Compare Frames</Link></li>
+                <li><Link to="/stores" className="text-gray-300 hover:text-white hover:font-medium transition-all">Store Locator</Link></li>
               </ul>
             </div>
             <div>
-              <h3 className="mb-4 text-sm font-bold tracking-wider text-gray-900 uppercase">Shop</h3>
-              <ul className="space-y-2 text-sm text-gray-500">
-                <li><Link to="/products?category=eyeglasses" className="hover:text-[#3D0324]">Eyeglasses</Link></li>
-                <li><Link to="/products?category=sunglasses" className="hover:text-[#3D0324]">Sunglasses</Link></li>
-                <li><Link to="/products?category=computer+glasses" className="hover:text-[#3D0324]">Computer Glasses</Link></li>
-                <li><Link to="/orders" className="hover:text-[#3D0324]">Track Order</Link></li>
-                <li><Link to="/profile" className="hover:text-[#3D0324]">My Account</Link></li>
+              <h3 className="mb-4 text-sm font-bold tracking-wider text-white uppercase">Shop</h3>
+              <ul className="space-y-2 text-sm text-gray-300">
+                <li><Link to="/products?category=eyeglasses" className="hover:text-white transition-colors">Eyeglasses</Link></li>
+                <li><Link to="/products?category=sunglasses" className="hover:text-white transition-colors">Sunglasses</Link></li>
+                <li><Link to="/products?category=computer+glasses" className="hover:text-white transition-colors">Computer Glasses</Link></li>
+                <li><Link to="/orders" className="hover:text-white transition-colors">Track Order</Link></li>
+                <li><Link to="/profile" className="hover:text-white transition-colors">My Account</Link></li>
               </ul>
             </div>
             <div>
-              <h3 className="mb-4 text-sm font-bold tracking-wider text-gray-900 uppercase">Support</h3>
-              <ul className="space-y-2 text-sm text-gray-500">
-                <li><Link to="#" className="hover:text-[#3D0324]">Contact Us</Link></li>
-                <li><Link to="#" className="hover:text-[#3D0324]">FAQs</Link></li>
-                <li><Link to="#" className="hover:text-[#3D0324]">Returns & Exchanges</Link></li>
+              <h3 className="mb-4 text-sm font-bold tracking-wider text-white uppercase">Support</h3>
+              <ul className="space-y-2 text-sm text-gray-300">
+                <li><Link to="#" className="hover:text-white transition-colors">Contact Us</Link></li>
+                <li><Link to="#" className="hover:text-white transition-colors">FAQs</Link></li>
+                <li><Link to="#" className="hover:text-white transition-colors">Returns & Exchanges</Link></li>
               </ul>
             </div>
           </div>
-          <div className="mt-12 border-t border-gray-200 pt-8 text-center text-sm text-gray-500">
+          <div className="mt-12 border-t border-white/10 pt-8 text-center text-sm text-gray-400">
             © {new Date().getFullYear()} SecondEye Opticals. All rights reserved.
           </div>
         </div>

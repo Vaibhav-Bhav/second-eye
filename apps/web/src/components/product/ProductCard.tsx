@@ -11,7 +11,7 @@ interface ProductCardProps {
 }
 
 export default function ProductCard({ product }: ProductCardProps) {
-  const { items, addItem } = useCart();
+  const { items, addItem, removeItem } = useCart();
   const { selectedProducts, toggleProduct } = useCompare();
   const [isAdding, setIsAdding] = useState(false);
 
@@ -46,13 +46,24 @@ export default function ProductCard({ product }: ProductCardProps) {
   }
 
   // --- ACTIONS ---
-  const isInCart = items.some((item) => item.variantId === targetVariant.id);
+  // Safely find the item in the cart regardless of how the context shapes it
+  const cartItem = items.find((item) => 
+    item.variantId === targetVariant.id || 
+    item.variant?.id === targetVariant.id || 
+    item.id === targetVariant.id
+  );
+  const isInCart = !!cartItem;
   const isCompared = selectedProducts.some((prod) => prod.id === product.id);
 
-  const handleAddToCart = (e: React.MouseEvent) => {
+  const handleCartToggle = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (targetVariant.id) {
+    if (!targetVariant.id) return;
+
+    if (isInCart && cartItem) {
+      // removeItem expects the cart row's own `id`, NOT the variant id
+      removeItem(cartItem.id);
+    } else {
       addItem({
         variantId: targetVariant.id,
         quantity: 1,
@@ -69,7 +80,7 @@ export default function ProductCard({ product }: ProductCardProps) {
         },
       });
       setIsAdding(true);
-      setTimeout(() => setIsAdding(false), 1500);
+      setTimeout(() => setIsAdding(false), 1000);
     }
   };
 
@@ -112,14 +123,21 @@ export default function ProductCard({ product }: ProductCardProps) {
 
         {targetVariant.id && (
           <button
-            onClick={handleAddToCart}
-            className={`absolute bottom-3 right-3 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-colors duration-200 ${isInCart
-                ? 'bg-[#3D0324] text-white hover:bg-rose-900'
-                : 'bg-white text-[#3D0324] hover:bg-gray-100'
-              }`}
-            title={isInCart ? 'In cart' : 'Add to cart'}
+            onClick={handleCartToggle}
+            className={`absolute bottom-3 right-3 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-all duration-300 ${
+              isAdding
+                ? 'bg-white text-[#3D0324] scale-110' // State 2: Animating Tick pops slightly
+                : isInCart
+                ? 'bg-[#3D0324] text-white hover:bg-white hover:text-[#3D0324]' // State 3: In Cart
+                : 'bg-white text-[#3D0324] hover:bg-[#3D0324] hover:text-white' // State 1: Default
+            }`}
+            title={isInCart ? 'Remove from cart' : 'Add to cart'}
           >
-            {isAdding ? <Check className="h-5 w-5" /> : <ShoppingBag className="h-5 w-5" />}
+            {isAdding ? (
+              <Check className="h-5 w-5 transition-transform duration-300 scale-100" />
+            ) : (
+              <ShoppingBag className={`h-5 w-5 transition-transform duration-300 ${isInCart ? 'scale-100' : 'hover:scale-110'}`} />
+            )}
           </button>
         )}
       </div>
