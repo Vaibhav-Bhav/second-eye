@@ -18,11 +18,13 @@ import Compare from '../pages/Compare';
 import EyeTestRequest from '../pages/EyeTestRequest';
 import StoreLocator from '../pages/StoreLocator';
 import NotFound from '../pages/NotFound';
+import VirtualTryOn from '../pages/VirtualTryOn';
 
 export const router = createBrowserRouter([
   // Auth pages — no SiteLayout (full-screen)
   { path: '/login', element: <Login /> },
   { path: '/register', element: <Register /> },
+  { path: '/virtual-try-on', element: <VirtualTryOn /> },
 
   // Public routes — wrapped in SiteLayout
   {

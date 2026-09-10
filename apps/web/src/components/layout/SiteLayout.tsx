@@ -48,6 +48,7 @@ const navItems: NavItem[] = [
   { label: 'SUNGLASSES', to: '/products?category=sunglasses' },
   { label: 'COMPUTER GLASSES', to: '/products?category=computer+glasses' },
   { label: 'FACE SHAPE AI', to: '/face-shape-ai' },
+  { label: 'VIRTUAL TRY-ON', to: '/virtual-try-on' },
   { label: 'STORES', to: '/stores' },
 ];
 
