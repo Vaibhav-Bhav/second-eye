@@ -119,9 +119,12 @@ export default function ExcelImport({ onClose }: ExcelImportProps) {
 
   const removeImage = (name: string) => setImageFiles(prev => prev.filter(f => f.name !== name));
 
+  // Remove extension helper
+  const stripExt = (name: string) => name.replace(/\.[^/.]+$/, "");
+
   // ── Validation: which referenced images are missing? ──────────────────
-  const uploadedNames = new Set(imageFiles.map(f => f.name.toLowerCase().trim()));
-  const missingImages = imageColumnNames.filter(n => !uploadedNames.has(n.toLowerCase().trim()));
+  const uploadedNames = new Set(imageFiles.map(f => stripExt(f.name.toLowerCase().trim())));
+  const missingImages = imageColumnNames.filter(n => !uploadedNames.has(stripExt(n.toLowerCase().trim())));
 
   // ── Submit ─────────────────────────────────────────────────────────────
   const handleSubmit = useCallback(async () => {
@@ -248,7 +251,7 @@ export default function ExcelImport({ onClose }: ExcelImportProps) {
             <p className="text-sm font-medium text-neutral-900">Drop product images here or click to browse</p>
             <p className="text-xs text-neutral-500 mt-1">JPG, PNG, WebP — select all at once or add incrementally</p>
           </div>
-          <input ref={imageInputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => e.target.files && handleImageSelect(e.target.files)} />
+          <input ref={imageInputRef} type="file" accept="image/jpeg, image/png, image/webp, image/heic, image/heif, .jpg, .jpeg, .png, .webp, .heic, .heif" multiple className="hidden" onChange={(e) => e.target.files && handleImageSelect(e.target.files)} />
 
           {/* Missing images warning */}
           {missingImages.length > 0 && (

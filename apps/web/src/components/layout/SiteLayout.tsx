@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCart } from '../../contexts/CartContext';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '../../lib/supabase';
 import { CompareModal } from '../compare/CompareModal';
 
 /* ------------------------------------------------------------------ */
@@ -57,6 +59,16 @@ export default function SiteLayout() {
   const { user, logout } = useAuth();
   const { itemCount } = useCart();
   const navigate = useNavigate();
+
+  const { data: wishlistItems = [] } = useQuery({
+    queryKey: ['wishlist', user?.id],
+    queryFn: async () => {
+      if (!user) return [];
+      const { data } = await supabase.from('wishlists').select('id').eq('user_id', user.id);
+      return data || [];
+    },
+    enabled: !!user,
+  });
 
   const [profileOpen, setProfileOpen] = useState(false);
   const profileDropdownRef = useRef<HTMLDivElement>(null);
@@ -156,9 +168,14 @@ export default function SiteLayout() {
           {/* Action icons */}
           <div className="flex items-center gap-6 shrink-0">
             {user && (
-              <Link to="/wishlist" className="flex flex-col items-center gap-1 text-[#3A4A52] hover:text-[#3B062C] transition-colors" title="Wishlist">
+              <Link to="/wishlist" className="relative flex flex-col items-center gap-1 text-[#3A4A52] hover:text-[#3B062C] transition-colors" title="Wishlist">
                 <Icon d={icons.heart} className="h-[22px] w-[22px]" />
                 <span className="text-[11px] font-semibold hidden xl:block">Wishlist</span>
+                {wishlistItems.length > 0 && (
+                  <span className="absolute -top-1 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#3D0324] px-1 text-[10px] font-bold text-white shadow-sm">
+                    {wishlistItems.length > 9 ? '9+' : wishlistItems.length}
+                  </span>
+                )}
               </Link>
             )}
 
@@ -323,11 +340,11 @@ export default function SiteLayout() {
           <div className="grid gap-8 md:grid-cols-4">
             <div className="md:col-span-1">
               <Link to="/" className="flex items-center gap-2 mb-4">
-                <img src="/logo.png" alt="SecondEye" className="h-8 w-8 rounded-md grayscale opacity-90" />
+                <img src="/logo-reverse.png" alt="SecondEye" className="h-8 w-auto rounded-md grayscale opacity-90" />
                 <span className="font-display text-lg font-bold text-white">SecondEye</span>
               </Link>
               <p className="text-sm text-gray-200">
-                Premium Eyewear for every Eye. Providing quality optics since 2010.
+                Premium Eyewear for every Eye. Redefining how you see the world.
               </p>
             </div>
             <div>

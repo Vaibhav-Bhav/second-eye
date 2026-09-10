@@ -47,7 +47,7 @@ export default function OrderDetail() {
 
   if (error) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-10 lg:px-8 bg-cream-light min-h-screen text-center">
+      <div className="mx-auto max-w-4xl px-4 py-10 lg:px-8 bg-gray-50 min-h-screen text-center">
         <AlertCircle className="h-12 w-12 text-error mx-auto mb-4" />
         <h1 className="text-2xl font-bold text-neutral-900 mb-2">Order Not Found</h1>
         <p className="text-neutral-600 mb-6">We couldn't find the order you're looking for.</p>
@@ -58,7 +58,7 @@ export default function OrderDetail() {
 
   if (isLoading || isPending || isFetching || !order) {
     return (
-      <div className="flex h-[50vh] flex-col items-center justify-center bg-cream-light gap-4">
+      <div className="flex h-[50vh] flex-col items-center justify-center bg-gray-50 gap-4">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
         <p className="text-neutral-600 font-medium animate-pulse">Verifying your order details...</p>
       </div>
@@ -87,7 +87,7 @@ export default function OrderDetail() {
   const gstAmount = totalAmount - baseTotal;
 
   return (
-    <div className="mx-auto max-w-[1200px] px-4 py-8 lg:px-8 bg-cream-light min-h-screen">
+    <div className="mx-auto max-w-[1200px] px-4 py-8 lg:px-8 bg-gray-50 min-h-screen">
       <div className="mb-6">
         <Link to="/orders" className="inline-flex items-center gap-2 text-sm font-bold text-secondary-dark hover:text-primary transition-colors mb-6">
           <ArrowLeft className="h-4 w-4" /> Back to Orders
@@ -117,7 +117,7 @@ export default function OrderDetail() {
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Left Column: Items & Summary */}
         <div className="lg:col-span-2 space-y-6">
-          <div className="rounded-2xl border border-cream-border bg-cream-surface p-6 shadow-sm">
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
             <h2 className="text-lg font-bold text-neutral-900 mb-6 flex items-center gap-2">
               <Package className="h-5 w-5 text-primary" /> Items Ordered
             </h2>
@@ -132,8 +132,8 @@ export default function OrderDetail() {
                 const lensPkg = item.lens_packages ? (Array.isArray(item.lens_packages) ? item.lens_packages[0] : item.lens_packages) : null;
 
                 return (
-                  <div key={item.id} className="flex gap-4 border-b border-cream-border pb-6 last:border-0 last:pb-0">
-                    <div className="h-24 w-24 shrink-0 rounded-xl bg-cream-light border border-cream-border p-2">
+                  <div key={item.id} className="flex gap-4 border-b border-gray-200 pb-6 last:border-0 last:pb-0">
+                    <div className="h-24 w-24 shrink-0 rounded-xl bg-gray-50 border border-gray-200 p-2">
                       {primaryImg ? (
                         <img src={primaryImg} alt="" className="h-full w-full object-contain" />
                       ) : (
@@ -168,7 +168,7 @@ export default function OrderDetail() {
 
         {/* Right Column: Address & Payment */}
         <div className="space-y-6">
-          <div className="rounded-2xl border border-cream-border bg-cream-surface p-6 shadow-sm">
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
             <h2 className="text-base font-bold text-neutral-900 mb-4 flex items-center gap-2">
               <MapPin className="h-4 w-4 text-primary" /> Delivery Address
             </h2>
@@ -185,7 +185,7 @@ export default function OrderDetail() {
             )}
           </div>
 
-          <div className="rounded-2xl border border-cream-border bg-cream-surface p-6 shadow-sm">
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
             <h2 className="text-base font-bold text-neutral-900 mb-4 flex items-center gap-2">
               <CreditCard className="h-4 w-4 text-primary" /> Payment Info
             </h2>
@@ -209,7 +209,7 @@ export default function OrderDetail() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-cream-border bg-cream-surface p-6 shadow-sm">
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
             <h2 className="text-base font-bold text-neutral-900 mb-4">Order Summary</h2>
             <div className="space-y-3 text-sm text-neutral-700">
               <div className="flex justify-between">
@@ -230,7 +230,7 @@ export default function OrderDetail() {
                 <span>Delivery</span>
                 <span className="font-medium text-success">{Number(order.delivery_charge) === 0 ? 'Free' : formatCurrencyINR(Number(order.delivery_charge) || 0)}</span>
               </div>
-              <div className="my-3 border-t border-cream-border pt-3 flex justify-between items-center">
+              <div className="my-3 border-t border-gray-200 pt-3 flex justify-between items-center">
                 <span className="font-bold text-neutral-900">Grand Total</span>
                 <span className="text-lg font-bold text-primary">{formatCurrencyINR(Number(order.grand_total) || 0)}</span>
               </div>

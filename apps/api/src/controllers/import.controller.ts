@@ -77,9 +77,10 @@ export async function importProducts(req: Request, res: Response, next: NextFunc
       (brands ?? []).map((b) => [b.brand_name.toLowerCase().trim(), b.id])
     );
 
-    // Map uploaded images by lowercase filename
+    // Map uploaded images by lowercase filename without extension
+    const stripExt = (name: string) => name.replace(/\.[^/.]+$/, "");
     const imageFileMap = new Map<string, Express.Multer.File>(
-      imageFiles.map((f) => [f.originalname.toLowerCase().trim(), f])
+      imageFiles.map((f) => [stripExt(f.originalname.toLowerCase().trim()), f])
     );
 
     // Detect branch quantity columns dynamically (e.g. "Branch 1 Qty", "Main Store Qty")
@@ -213,14 +214,17 @@ export async function importProducts(req: Request, res: Response, next: NextFunc
               console.log(`[DEBUG] Available files in map:`, Array.from(imageFileMap.keys()));
 
               for (const imgName of imageNames) {
-                const file = imageFileMap.get(imgName.toLowerCase());
+                const searchName = stripExt(imgName.toLowerCase().trim());
+                const file = imageFileMap.get(searchName);
                 if (!file) {
                   console.log(`[DEBUG] ❌ SKIP: File not found in map: ${imgName}`);
                   continue;
                 }
 
                 console.log(`[DEBUG] ✅ MATCH: Uploading ${imgName}...`);
-                const storagePath = `products/${productId}/${variantId}/${imgName}`;
+                const ext = file.originalname.toLowerCase().match(/\.[^/.]+$/)?.[0] || '';
+                const baseName = stripExt(imgName);
+                const storagePath = `products/${productId}/${variantId}/${baseName}${ext}`;
                 const { error: uploadError } = await supabaseAdmin.storage
                   .from('product-images')
                   .upload(storagePath, file.buffer, { contentType: file.mimetype, upsert: true });

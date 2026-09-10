@@ -20,8 +20,24 @@ import { notImplemented } from '../controllers/_stub.controller';
 
 const router = Router();
 
-// Multer: memory storage for Excel + images
-const upload = multer({ storage: multer.memoryStorage() });
+// Multer: memory storage for Excel + images with file validation
+const upload = multer({
+  storage: multer.memoryStorage(),
+  fileFilter: (req, file, cb) => {
+    if (file.fieldname === 'excel') return cb(null, true);
+    
+    // Explicitly allow iPhone formats and standard images
+    const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
+    const allowedExts = ['.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif'];
+    const ext = file.originalname.toLowerCase().match(/\.[^/.]+$/)?.[0] || '';
+
+    if (allowedMimeTypes.includes(file.mimetype) || allowedExts.includes(ext)) {
+      return cb(null, true);
+    }
+    
+    cb(new Error(`Unsupported file type: ${file.originalname}`));
+  }
+});
 
 // Public browsing — Module 2
 router.get('/', searchLimiter, listProducts);          // 4.1 Get Products

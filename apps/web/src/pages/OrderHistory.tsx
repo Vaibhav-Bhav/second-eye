@@ -37,7 +37,7 @@ export default function OrderHistory() {
   };
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-10 lg:px-8 bg-cream-light min-h-[70vh]">
+    <div className="mx-auto max-w-[1440px] px-4 py-10 lg:px-8 bg-gray-50 min-h-[70vh]">
       <h1 className="font-display text-3xl font-bold text-primary mb-8">My Orders</h1>
 
       {isLoading ? (
@@ -45,7 +45,7 @@ export default function OrderHistory() {
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
       ) : orders.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-cream-border bg-cream-surface py-20 px-4 text-center shadow-sm">
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-gray-200 bg-white py-20 px-4 text-center shadow-sm">
           <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-primary/5">
             <Package className="h-10 w-10 text-primary" />
           </div>
@@ -59,7 +59,7 @@ export default function OrderHistory() {
             <Link 
               key={order.id} 
               to={`/orders/${order.id}`}
-              className="flex items-center justify-between rounded-xl border border-cream-border bg-cream-surface p-4 sm:p-6 hover:border-primary/30 hover:shadow-sm transition-all group"
+              className="flex items-center justify-between rounded-xl border border-gray-200 bg-white p-4 sm:p-6 hover:border-primary/30 hover:shadow-sm transition-all group"
             >
               <div>
                 <div className="flex items-center gap-3 mb-2">

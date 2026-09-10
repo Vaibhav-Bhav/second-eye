@@ -170,7 +170,8 @@ export default function Checkout() {
           email: user?.email,
           contact: user?.phone || '',
         },
-        theme: { color: '#5B3A48' },
+        image: '/logo.png',
+        theme: { color: '#5A0A2B' },
         handler: async (response: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
           try {
             // 3. Verify on backend
@@ -222,7 +223,7 @@ export default function Checkout() {
   }
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-8 lg:px-8 bg-cream-light min-h-[70vh]">
+    <div className="mx-auto max-w-[1440px] px-4 py-8 lg:px-8 bg-gray-50 min-h-[70vh]">
       <div className="mb-8 flex items-center justify-between">
         <h1 className="font-display text-3xl font-bold text-primary">Secure Checkout</h1>
         <div className="flex items-center gap-2 text-sm text-success font-medium">
@@ -236,8 +237,8 @@ export default function Checkout() {
         <div className="flex-1 space-y-6">
 
           {/* STEP 1: Cart Review */}
-          <div className={`rounded-2xl border bg-cream-surface overflow-hidden transition-colors ${step >= 1 ? 'border-primary/30 shadow-sm' : 'border-cream-border'}`}>
-            <div className="flex items-center gap-3 bg-cream-surface px-6 py-4 border-b border-cream-border">
+          <div className={`rounded-2xl border bg-white overflow-hidden transition-colors ${step >= 1 ? 'border-primary/30 shadow-sm' : 'border-gray-200'}`}>
+            <div className="flex items-center gap-3 bg-white px-6 py-4 border-b border-gray-200">
               <div className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${step > 1 ? 'bg-success text-white' : step === 1 ? 'bg-primary text-white' : 'bg-neutral-200 text-neutral-500'}`}>
                 {step > 1 ? <Check className="h-4 w-4" /> : '1'}
               </div>
@@ -265,8 +266,8 @@ export default function Checkout() {
                       const itemTotal = (item.variant?.sellingPrice ?? 0) + (lensOpt?.additionalPrice ?? 0) + (lensPkg?.price ?? 0);
 
                       return (
-                        <div key={item.id} className="flex gap-4 rounded-xl border border-cream-border p-4">
-                          <div className="h-20 w-24 shrink-0 rounded-lg bg-cream-light border border-cream-border p-1">
+                        <div key={item.id} className="flex gap-4 rounded-xl border border-gray-200 p-4">
+                          <div className="h-20 w-24 shrink-0 rounded-lg bg-gray-50 border border-gray-200 p-1">
                             {primaryImg ? <img src={primaryImg} alt="" className="h-full w-full object-contain" /> : <div className="flex h-full items-center justify-center text-xs text-neutral-400">No img</div>}
                           </div>
                           <div className="flex-1 min-w-0">
@@ -294,8 +295,8 @@ export default function Checkout() {
           </div>
 
           {/* STEP 2: Address Selection */}
-          <div className={`rounded-2xl border bg-cream-surface overflow-hidden transition-colors ${step === 2 ? 'border-primary/30 shadow-sm' : step > 2 ? 'border-success/30' : 'border-cream-border opacity-60'}`}>
-            <div className="flex items-center gap-3 bg-cream-surface px-6 py-4 border-b border-cream-border">
+          <div className={`rounded-2xl border bg-white overflow-hidden transition-colors ${step === 2 ? 'border-primary/30 shadow-sm' : step > 2 ? 'border-success/30' : 'border-gray-200 opacity-60'}`}>
+            <div className="flex items-center gap-3 bg-white px-6 py-4 border-b border-gray-200">
               <div className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${step > 2 ? 'bg-success text-white' : step === 2 ? 'bg-primary text-white' : 'bg-neutral-200 text-neutral-500'}`}>
                 {step > 2 ? <Check className="h-4 w-4" /> : '2'}
               </div>
@@ -314,7 +315,7 @@ export default function Checkout() {
                         <button
                           key={addr.id}
                           onClick={() => setSelectedAddressId(addr.id)}
-                          className={`w-full text-left rounded-xl border-2 p-4 transition-all ${selectedAddressId === addr.id ? 'border-primary bg-primary/5' : 'border-cream-border hover:border-neutral-300'
+                          className={`w-full text-left rounded-xl border-2 p-4 transition-all ${selectedAddressId === addr.id ? 'border-primary bg-primary/5' : 'border-gray-200 hover:border-neutral-300'
                             }`}
                         >
                           <div className="flex items-center gap-2 mb-1">
@@ -334,7 +335,7 @@ export default function Checkout() {
                         <Plus className="h-4 w-4" /> Add New Address
                       </button>
                     ) : (
-                      <form onSubmit={handleSubmit(handleAddAddress)} className="space-y-4 rounded-xl border border-cream-border p-4 mb-4">
+                      <form onSubmit={handleSubmit(handleAddAddress)} className="space-y-4 rounded-xl border border-gray-200 p-4 mb-4">
                         <div className="grid gap-4 sm:grid-cols-2">
                           <div>
                             <label className="block text-xs font-medium text-neutral-700 mb-1">Full Name *</label>
@@ -390,7 +391,7 @@ export default function Checkout() {
             )}
 
             {step > 2 && selectedAddressId && (
-              <div className="px-6 py-4 text-sm text-neutral-600 bg-cream-surface">
+              <div className="px-6 py-4 text-sm text-neutral-600 bg-white">
                 {(() => {
                   const addr = addresses.find(a => a.id === selectedAddressId);
                   if (!addr) return null;
@@ -406,15 +407,15 @@ export default function Checkout() {
           </div>
 
           {/* STEP 3: Payment */}
-          <div className={`rounded-2xl border bg-cream-surface overflow-hidden transition-colors ${step === 3 ? 'border-primary/30 shadow-sm' : 'border-cream-border opacity-60'}`}>
-            <div className="flex items-center gap-3 bg-cream-surface px-6 py-4 border-b border-cream-border">
+          <div className={`rounded-2xl border bg-white overflow-hidden transition-colors ${step === 3 ? 'border-primary/30 shadow-sm' : 'border-gray-200 opacity-60'}`}>
+            <div className="flex items-center gap-3 bg-white px-6 py-4 border-b border-gray-200">
               <div className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${step === 3 ? 'bg-primary text-white' : 'bg-neutral-200 text-neutral-500'}`}>3</div>
               <h2 className="text-lg font-bold text-neutral-900 flex items-center gap-2"><CreditCard className="h-5 w-5 text-primary" /> Payment</h2>
             </div>
 
             {step === 3 && (
               <div className="p-6 space-y-6">
-                <div className="rounded-xl border border-cream-border p-4 bg-cream-light">
+                <div className="rounded-xl border border-gray-200 p-4 bg-gray-50">
                   <label className="flex items-center gap-3 cursor-pointer">
                     <input type="radio" name="payment" defaultChecked className="h-4 w-4 text-primary focus:ring-primary border-neutral-300" />
                     <span className="font-medium text-neutral-900">Pay Online via Razorpay</span>
@@ -436,7 +437,7 @@ export default function Checkout() {
 
         {/* Right Column: Order Summary */}
         <div className="w-full lg:w-[400px] shrink-0">
-          <div className="rounded-2xl border border-cream-border bg-cream-surface p-6 sticky top-28 shadow-sm">
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 sticky top-28 shadow-sm">
             <h2 className="text-lg font-bold text-neutral-900 mb-6">Order Summary</h2>
 
             <div className="space-y-3 mb-6 max-h-48 overflow-y-auto pr-2">
@@ -445,7 +446,7 @@ export default function Checkout() {
 
                 return (
                   <div key={item.id} className="flex gap-3 items-center">
-                    <div className="h-12 w-12 shrink-0 rounded-lg bg-cream-light border border-cream-border p-0.5">
+                    <div className="h-12 w-12 shrink-0 rounded-lg bg-gray-50 border border-gray-200 p-0.5">
                       {primaryImg && <img src={primaryImg} alt="" className="h-full w-full object-contain" />}
                     </div>
                     <div className="flex-1 min-w-0">
@@ -458,7 +459,7 @@ export default function Checkout() {
               })}
             </div>
 
-            <div className="space-y-3 text-sm border-t border-cream-border pt-5">
+            <div className="space-y-3 text-sm border-t border-gray-200 pt-5">
               <div className="flex justify-between text-neutral-600">
                 <span>Subtotal (Excl. GST)</span>
                 <span className="font-medium text-neutral-900">{formatCurrencyINR(baseTotal)}</span>
@@ -471,8 +472,8 @@ export default function Checkout() {
                 <span>Delivery</span>
                 <span className="font-medium text-success">Free</span>
               </div>
-              <div className="my-3 border-t border-cream-border" />
-              <div className="flex justify-between items-center bg-cream-light p-4 rounded-xl">
+              <div className="my-3 border-t border-gray-200" />
+              <div className="flex justify-between items-center bg-gray-50 p-4 rounded-xl">
                 <span className="font-bold text-neutral-900">Total</span>
                 {/* Now using inclusiveTotal */}
                 <span className="text-xl font-bold text-primary">{formatCurrencyINR(inclusiveTotal)}</span>

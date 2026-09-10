@@ -211,10 +211,10 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
       <div className="relative w-full max-w-2xl rounded-2xl bg-white shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-cream-border px-6 py-4 bg-cream-surface">
+        <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4 bg-white">
           <div className="flex items-center gap-3">
             {primaryImage && (
-              <img src={primaryImage} alt="" className="h-10 w-14 rounded-lg object-cover border border-cream-border" />
+              <img src={primaryImage} alt="" className="h-10 w-14 rounded-lg object-cover border border-gray-200" />
             )}
             <div>
               <h2 className="font-display text-lg font-bold text-primary">{product.productName}</h2>
@@ -227,7 +227,7 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
         </div>
 
         {/* Step Progress */}
-        <div className="flex items-center gap-2 px-6 py-3 bg-cream-light border-b border-cream-border">
+        <div className="flex items-center gap-2 px-6 py-3 bg-gray-50 border-b border-gray-200">
           {STEPS.slice(0, totalSteps).map((s, i) => (
             <div key={s.label} className="flex items-center gap-2 flex-1">
               <div className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-colors ${
@@ -246,7 +246,7 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
         </div>
 
         {/* Content */}
-        <div className="px-6 py-6 max-h-[60vh] overflow-y-auto bg-cream-surface">
+        <div className="px-6 py-6 max-h-[60vh] overflow-y-auto bg-white">
           {/* STEP 0: Power Type Selection */}
           {step === 0 && (
             <div className="space-y-3">
@@ -258,7 +258,7 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                   className={`w-full flex items-center justify-between rounded-xl border-2 p-4 text-left transition-all ${
                     selectedLensOption?.id === opt.id
                       ? 'border-primary bg-primary/5 shadow-sm'
-                      : 'border-cream-border hover:border-neutral-300 bg-cream-light'
+                      : 'border-gray-200 hover:border-neutral-300 bg-gray-50'
                   }`}
                 >
                   <div>
@@ -286,7 +286,7 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                   className={`w-full flex items-center justify-between rounded-xl border-2 p-4 text-left transition-all ${
                     selectedPackage?.id === pkg.id
                       ? 'border-primary bg-primary/5 shadow-sm'
-                      : 'border-cream-border hover:border-neutral-300 bg-cream-light'
+                      : 'border-gray-200 hover:border-neutral-300 bg-gray-50'
                   }`}
                 >
                   <div>
@@ -315,9 +315,9 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                   <div className="space-y-3">
                     <button
                       onClick={() => setPowerSubmissionMethod('later')}
-                      className="w-full flex items-center gap-4 rounded-xl border-2 border-cream-border bg-cream-light p-4 text-left hover:border-primary hover:bg-primary/5 transition-all"
+                      className="w-full flex items-center gap-4 rounded-xl border-2 border-gray-200 bg-gray-50 p-4 text-left hover:border-primary hover:bg-primary/5 transition-all"
                     >
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cream-surface border border-cream-border text-primary">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white border border-gray-200 text-primary">
                         <Clock className="h-5 w-5" />
                       </div>
                       <div>
@@ -328,9 +328,9 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                     
                     <button
                       onClick={() => setPowerSubmissionMethod('upload')}
-                      className="w-full flex items-center gap-4 rounded-xl border-2 border-cream-border bg-cream-light p-4 text-left hover:border-primary hover:bg-primary/5 transition-all"
+                      className="w-full flex items-center gap-4 rounded-xl border-2 border-gray-200 bg-gray-50 p-4 text-left hover:border-primary hover:bg-primary/5 transition-all"
                     >
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cream-surface border border-cream-border text-primary">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white border border-gray-200 text-primary">
                         <UploadCloud className="h-5 w-5" />
                       </div>
                       <div>
@@ -341,9 +341,9 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
 
                     <button
                       onClick={() => setPowerSubmissionMethod('manual')}
-                      className="w-full flex items-center gap-4 rounded-xl border-2 border-cream-border bg-cream-light p-4 text-left hover:border-primary hover:bg-primary/5 transition-all"
+                      className="w-full flex items-center gap-4 rounded-xl border-2 border-gray-200 bg-gray-50 p-4 text-left hover:border-primary hover:bg-primary/5 transition-all"
                     >
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cream-surface border border-cream-border text-primary">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white border border-gray-200 text-primary">
                         <Edit3 className="h-5 w-5" />
                       </div>
                       <div>
@@ -362,7 +362,7 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                     </div>
                     <button onClick={() => setPowerSubmissionMethod(null)} className="text-xs font-bold text-primary hover:underline">Change</button>
                   </div>
-                  <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-cream-border border-dashed rounded-xl cursor-pointer bg-cream-light hover:bg-cream-hover transition-colors">
+                  <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-gray-200 border-dashed rounded-xl cursor-pointer bg-gray-50 hover:bg-gray-50 transition-colors">
                     <div className="flex flex-col items-center justify-center pt-5 pb-6">
                       <UploadCloud className="w-8 h-8 mb-3 text-neutral-400" />
                       {uploadedFile ? (
@@ -394,7 +394,7 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                         <label className="block text-[10px] font-medium text-neutral-500 mb-1">SPH</label>
                         <button 
                           onClick={() => setActivePicker({ field: 'rightSph', type: 'sph_cyl', title: 'Right Eye SPH' })}
-                          className="w-full text-left rounded-lg border border-cream-border px-3 py-2 text-sm bg-cream-input hover:border-primary transition-colors min-h-[38px]"
+                          className="w-full text-left rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white hover:border-primary transition-colors min-h-[38px]"
                         >
                           {prescription.rightSph || <span className="text-neutral-400">Select</span>}
                         </button>
@@ -403,7 +403,7 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                         <label className="block text-[10px] font-medium text-neutral-500 mb-1">CYL</label>
                         <button 
                           onClick={() => setActivePicker({ field: 'rightCyl', type: 'sph_cyl', title: 'Right Eye CYL' })}
-                          className="w-full text-left rounded-lg border border-cream-border px-3 py-2 text-sm bg-cream-input hover:border-primary transition-colors min-h-[38px]"
+                          className="w-full text-left rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white hover:border-primary transition-colors min-h-[38px]"
                         >
                           {prescription.rightCyl || <span className="text-neutral-400">Select</span>}
                         </button>
@@ -412,7 +412,7 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                         <label className="block text-[10px] font-medium text-neutral-500 mb-1">AXIS</label>
                         <button 
                           onClick={() => setActivePicker({ field: 'rightAxis', type: 'axis', title: 'Right Eye AXIS' })}
-                          className="w-full text-left rounded-lg border border-cream-border px-3 py-2 text-sm bg-cream-input hover:border-primary transition-colors min-h-[38px]"
+                          className="w-full text-left rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white hover:border-primary transition-colors min-h-[38px]"
                         >
                           {prescription.rightAxis || <span className="text-neutral-400">Select</span>}
                         </button>
@@ -428,7 +428,7 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                     <label className="block text-[10px] font-medium text-neutral-500 mb-1">SPH</label>
                     <button 
                       onClick={() => setActivePicker({ field: 'leftSph', type: 'sph_cyl', title: 'Left Eye SPH' })}
-                      className="w-full text-left rounded-lg border border-cream-border px-3 py-2 text-sm bg-cream-input hover:border-primary transition-colors min-h-[38px]"
+                      className="w-full text-left rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white hover:border-primary transition-colors min-h-[38px]"
                     >
                       {prescription.leftSph || <span className="text-neutral-400">Select</span>}
                     </button>
@@ -437,7 +437,7 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                     <label className="block text-[10px] font-medium text-neutral-500 mb-1">CYL</label>
                     <button 
                       onClick={() => setActivePicker({ field: 'leftCyl', type: 'sph_cyl', title: 'Left Eye CYL' })}
-                      className="w-full text-left rounded-lg border border-cream-border px-3 py-2 text-sm bg-cream-input hover:border-primary transition-colors min-h-[38px]"
+                      className="w-full text-left rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white hover:border-primary transition-colors min-h-[38px]"
                     >
                       {prescription.leftCyl || <span className="text-neutral-400">Select</span>}
                     </button>
@@ -446,7 +446,7 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                     <label className="block text-[10px] font-medium text-neutral-500 mb-1">AXIS</label>
                     <button 
                       onClick={() => setActivePicker({ field: 'leftAxis', type: 'axis', title: 'Left Eye AXIS' })}
-                      className="w-full text-left rounded-lg border border-cream-border px-3 py-2 text-sm bg-cream-input hover:border-primary transition-colors min-h-[38px]"
+                      className="w-full text-left rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white hover:border-primary transition-colors min-h-[38px]"
                     >
                       {prescription.leftAxis || <span className="text-neutral-400">Select</span>}
                     </button>
@@ -454,17 +454,17 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                 </div>
               </div>
 
-              <div className="border-t border-cream-border pt-4 mt-6">
+              <div className="border-t border-gray-200 pt-4 mt-6">
                 <p className="text-xs font-bold text-neutral-700 mb-2">Patient Details</p>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[10px] font-medium text-neutral-500 mb-1">Name *</label>
-                    <input type="text" required className="w-full rounded-lg border border-cream-border bg-cream-input px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
+                    <input type="text" required className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
                       value={prescription.patientName} onChange={(e) => setPrescription(p => ({ ...p, patientName: e.target.value }))} />
                   </div>
                   <div>
                     <label className="block text-[10px] font-medium text-neutral-500 mb-1">Phone *</label>
-                    <input type="tel" required className="w-full rounded-lg border border-cream-border bg-cream-input px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
+                    <input type="tel" required className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary"
                       value={prescription.patientPhone} onChange={(e) => setPrescription(p => ({ ...p, patientPhone: e.target.value }))} />
                   </div>
                 </div>
@@ -485,7 +485,7 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
         </div>
 
         {/* Footer — Price Summary + Navigation */}
-        <div className="border-t border-cream-border bg-cream-light px-6 py-4">
+        <div className="border-t border-gray-200 bg-gray-50 px-6 py-4">
           {/* Running Total */}
           <div className="flex items-center justify-between mb-4">
             <div className="text-sm text-neutral-600">
@@ -499,7 +499,7 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
             {step > 0 && (
               <button
                 onClick={() => setStep((s) => s - 1)}
-                className="flex items-center gap-1 rounded-lg border border-cream-border bg-cream-surface px-4 py-3 text-sm font-medium text-neutral-700 hover:bg-cream-hover transition-colors"
+                className="flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm font-medium text-neutral-700 hover:bg-gray-50 transition-colors"
               >
                 <ChevronLeft className="h-4 w-4" /> Back
               </button>
