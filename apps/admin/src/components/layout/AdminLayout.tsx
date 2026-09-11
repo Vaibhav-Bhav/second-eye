@@ -200,16 +200,21 @@ export default function AdminLayout() {
           {/* User info */}
           {user && (
             <div className="flex items-center gap-3">
-              {user.role === 'Branch Manager' && user.branchName && (
-                <span className="hidden sm:inline badge-neutral text-xs">
-                  {user.branchName}
-                </span>
-              )}
-              <div className="hidden sm:block text-right min-w-0">
-                <p className="text-sm font-medium text-neutral-900 truncate">
-                  {user.fullName}
-                </p>
-                <p className="text-[11px] text-neutral-600">{user.role}</p>
+              <div className="hidden sm:flex items-center text-right min-w-0 gap-3">
+                {user.role === 'Branch Manager' && user.branchName && (
+                  <>
+                    <span className="text-sm font-medium text-primary">
+                      {user.branchName}
+                    </span>
+                    <span className="w-px h-4 bg-neutral-300/60"></span>
+                  </>
+                )}
+                <div className="flex flex-col items-end">
+                  <p className="text-sm font-medium text-neutral-900 truncate">
+                    {user.fullName}
+                  </p>
+                  <p className="text-[11px] text-neutral-600">{user.role}</p>
+                </div>
               </div>
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-semibold shrink-0">
                 {user.fullName

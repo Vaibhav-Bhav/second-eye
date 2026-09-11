@@ -35,7 +35,7 @@ function ProductCardSkeleton() {
 function ProductCard({ product }: { product: UIProduct }) {
   return (
     <Link to={`/products/${product.id}`} className="group rounded-2xl border border-neutral-200 bg-white overflow-hidden hover:shadow-lg hover:border-primary/30 transition-all duration-200">
-      <div className="relative aspect-square bg-surface overflow-hidden">
+      <div className="relative aspect-square bg-white overflow-hidden">
         <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy"
           onError={(e) => { (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1572635196237-14b3f281503f?auto=format&fit=crop&q=80&w=400&h=400'; }} />
         {product.discount > 0 && (
@@ -243,7 +243,7 @@ export default function FaceShapeAI() {
   });
 
   return (
-    <div className="bg-surface min-h-screen">
+    <div className="bg-white min-h-screen">
       <div className="mx-auto max-w-[1440px] px-4 py-12 lg:px-8">
 
         {/* Header */}

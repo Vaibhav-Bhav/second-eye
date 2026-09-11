@@ -151,7 +151,7 @@ function OrderDetailModal({ order, onClose }: { order: any; onClose: () => void 
           <div className="border-t border-neutral-300/40 pt-3 space-y-1.5">
             <div className="flex justify-between">
               <span className="text-neutral-600">Subtotal (pre-tax)</span>
-              <span>{formatCurrencyINR(Number(order.subtotal ?? 0))}</span>
+              <span>{formatCurrencyINR(Number(order.grandTotal ?? order.grand_total ?? 0) - Number(order.gst ?? 0))}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-neutral-600">GST</span>

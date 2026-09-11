@@ -4,7 +4,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { offlineSaleSchema } from '@secondeye/validation';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../lib/api-client';
-import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { formatCurrencyINR, calculateGstSplit } from '@secondeye/utils';
 import { GST_DEFAULT_RATE_PERCENT } from '@secondeye/config';
@@ -66,24 +65,13 @@ export default function OfflineBilling() {
 
   const { data: branches } = useQuery({
     queryKey: ['branches-list'],
-    queryFn: async () => {
-      const { data, error } = await supabase.from('branches').select('id, branch_name').eq('is_active', true);
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => apiClient.get<{ id: string; branch_name: string }[]>('/settings/branches'),
     staleTime: 300_000,
   });
 
   const { data: variants } = useQuery({
     queryKey: ['variants-list'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('product_variants')
-        .select('id, sku, products(product_name)')
-        .eq('is_active', true);
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => apiClient.get<{ id: string; sku: string; products: { product_name: string } }[]>('/products/variants?active=true'),
     staleTime: 300_000,
   });
 

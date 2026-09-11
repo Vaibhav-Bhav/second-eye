@@ -13,6 +13,7 @@ import OrderSuccess from '../pages/OrderSuccess';
 import Profile from '../pages/Profile';
 import Login from '../pages/Login';
 import Register from '../pages/Register';
+import ForgotPassword from '../pages/ForgotPassword';
 import FaceShapeAI from '../pages/FaceShapeAI';
 import Compare from '../pages/Compare';
 import EyeTestRequest from '../pages/EyeTestRequest';
@@ -24,6 +25,7 @@ export const router = createBrowserRouter([
   // Auth pages — no SiteLayout (full-screen)
   { path: '/login', element: <Login /> },
   { path: '/register', element: <Register /> },
+  { path: '/forgot-password', element: <ForgotPassword /> },
   { path: '/virtual-try-on', element: <VirtualTryOn /> },
 
   // Public routes — wrapped in SiteLayout

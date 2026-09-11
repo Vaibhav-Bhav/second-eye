@@ -308,8 +308,8 @@ export async function listTransfers(req: Request, res: Response, next: NextFunct
         product_variants!variant_id(sku, color, products(product_name)),
         source:branches!source_branch_id(branch_name),
         destination:branches!destination_branch_id(branch_name),
-        initiator:users!initiated_by(full_name),
-        receiver:users!received_by(full_name)
+        initiator:users!stock_transfers_initiated_by_fkey(full_name),
+        receiver:users!stock_transfers_received_by_fkey(full_name)
       `, { count: 'exact' });
 
     // Branch Manager sees only transfers involving their branch
@@ -333,72 +333,46 @@ export async function listTransfers(req: Request, res: Response, next: NextFunct
 }
 
 // ── POST /inventory/transfers ────────────────────────────────────────
+// Delegates all DB work to the initiate_stock_transfer() Postgres RPC so that
+// the transfer record, TRANSFER_OUT transaction, and status update run inside
+// one ACID transaction — no partial-execution possible.
 export async function createTransfer(req: Request, res: Response, next: NextFunction) {
   try {
     const user = req.user!;
     const { variantId, sourceBranchId, destinationBranchId, quantity } = req.body;
 
-    // Branch Manager can only initiate from their branch
+    // Branch Manager can only initiate from their own branch (app-level guard).
     if (user.role === 'Branch Manager' && user.branchId !== sourceBranchId) {
       throw new ApiError(403, 'FORBIDDEN', 'You can only transfer stock from your own branch.');
     }
 
-    // Create transfer record
-    const { data: transfer, error: transferErr } = await supabaseAdmin
-      .from('stock_transfers')
-      .insert({
-        variant_id: variantId,
-        source_branch_id: sourceBranchId,
-        destination_branch_id: destinationBranchId,
-        quantity,
-        transfer_status: 'Pending',
-        initiated_by: user.id,
-      })
-      .select()
-      .single();
+    const { data: transfer, error: rpcErr } = await supabaseAdmin.rpc(
+      'initiate_stock_transfer',
+      {
+        p_variant_id:            variantId,
+        p_source_branch_id:      sourceBranchId,
+        p_destination_branch_id: destinationBranchId,
+        p_quantity:              quantity,
+        p_initiated_by:          user.id,
+      },
+    );
 
-    if (transferErr) throw new ApiError(500, 'INSERT_ERROR', transferErr.message);
-
-    // Create TRANSFER_OUT inventory transaction on source branch
-    const { data: sourceBi } = await supabaseAdmin
-      .from('branch_inventory')
-      .select('id')
-      .eq('branch_id', sourceBranchId)
-      .eq('variant_id', variantId)
-      .single();
-
-    if (!sourceBi) throw new ApiError(404, 'NOT_FOUND', 'Source branch has no inventory for this variant.');
-
-    const { error: txnErr } = await supabaseAdmin
-      .from('inventory_transactions')
-      .insert({
-        branch_inventory_id: sourceBi.id,
-        transaction_type: 'TRANSFER_OUT',
-        quantity,
-        reference_id: transfer.id,
-        performed_by: user.id,
-        remarks: `Transfer to ${destinationBranchId}`,
-      });
-
-    if (txnErr) {
-      if (txnErr.code === '23514') {
-        // Roll back the transfer
-        await supabaseAdmin.from('stock_transfers').delete().eq('id', transfer.id);
-        throw new ApiError(422, 'INSUFFICIENT_STOCK', 'Not enough stock to transfer.');
+    if (rpcErr) {
+      // Map Postgres exception names raised inside the RPC to HTTP errors.
+      const msg = rpcErr.message ?? '';
+      if (msg.includes('INSUFFICIENT_STOCK')) {
+        throw new ApiError(422, 'INSUFFICIENT_STOCK', 'Not enough stock at the source branch.');
       }
-      throw new ApiError(500, 'INSERT_ERROR', txnErr.message);
+      if (msg.includes('SOURCE_NO_INVENTORY')) {
+        throw new ApiError(404, 'NOT_FOUND', 'Source branch has no inventory record for this variant.');
+      }
+      throw new ApiError(500, 'RPC_ERROR', rpcErr.message);
     }
-
-    // Update transfer to In Transit
-    await supabaseAdmin
-      .from('stock_transfers')
-      .update({ transfer_status: 'In Transit' })
-      .eq('id', transfer.id);
 
     res.status(201).json({
       success: true,
       message: 'Transfer initiated.',
-      data: { ...transfer, transfer_status: 'In Transit' },
+      data: transfer,
     });
   } catch (err) {
     next(err);
@@ -406,85 +380,50 @@ export async function createTransfer(req: Request, res: Response, next: NextFunc
 }
 
 // ── POST /inventory/transfers/:id/complete ───────────────────────────
+// Delegates to complete_stock_transfer() RPC: destination upsert, TRANSFER_IN
+// transaction, and status update all run atomically.  The SELECT … FOR UPDATE
+// inside the RPC prevents double-completion races.
 export async function completeTransfer(req: Request, res: Response, next: NextFunction) {
   try {
     const user = req.user!;
     const { id } = req.params;
 
-    // Fetch transfer
-    const { data: transfer } = await supabaseAdmin
-      .from('stock_transfers')
-      .select('*')
-      .eq('id', id)
-      .single();
-
-    if (!transfer) throw new ApiError(404, 'NOT_FOUND', 'Transfer not found.');
-    if (transfer.transfer_status === 'Completed') {
-      throw new ApiError(422, 'ALREADY_COMPLETED', 'Transfer already completed.');
-    }
-    if (transfer.transfer_status === 'Cancelled') {
-      throw new ApiError(422, 'CANCELLED', 'Transfer was cancelled.');
-    }
-
-    // Branch Manager can only complete transfers to their branch
-    if (user.role === 'Branch Manager' && user.branchId !== transfer.destination_branch_id) {
-      throw new ApiError(403, 'FORBIDDEN', 'You can only receive transfers at your own branch.');
-    }
-
-    // Upsert destination branch_inventory
-    const { data: destBi } = await supabaseAdmin
-      .from('branch_inventory')
-      .select('id')
-      .eq('branch_id', transfer.destination_branch_id)
-      .eq('variant_id', transfer.variant_id)
-      .maybeSingle();
-
-    let destBiId: string;
-    if (destBi) {
-      destBiId = destBi.id;
-    } else {
-      const { data: created, error: createErr } = await supabaseAdmin
-        .from('branch_inventory')
-        .insert({
-          branch_id: transfer.destination_branch_id,
-          variant_id: transfer.variant_id,
-          available_quantity: 0,
-        })
-        .select('id')
+    // Branch Manager scope guard: fetch the transfer first so we can check the
+    // destination branch before calling the RPC (app-level authorisation).
+    if (user.role === 'Branch Manager') {
+      const { data: transfer } = await supabaseAdmin
+        .from('stock_transfers')
+        .select('destination_branch_id')
+        .eq('id', id)
         .single();
-      if (createErr || !created) {
-        throw new ApiError(500, 'INSERT_ERROR', createErr?.message ?? 'Failed to create inventory row.');
+
+      if (!transfer) throw new ApiError(404, 'NOT_FOUND', 'Transfer not found.');
+      if (transfer.destination_branch_id !== user.branchId) {
+        throw new ApiError(403, 'FORBIDDEN', 'You can only receive transfers at your own branch.');
       }
-      destBiId = created.id;
     }
 
-    // Insert TRANSFER_IN transaction
-    const { error: txnErr } = await supabaseAdmin
-      .from('inventory_transactions')
-      .insert({
-        branch_inventory_id: destBiId,
-        transaction_type: 'TRANSFER_IN',
-        quantity: transfer.quantity,
-        reference_id: transfer.id,
-        performed_by: user.id,
-        remarks: `Transfer from ${transfer.source_branch_id}`,
-      });
+    const { data: updated, error: rpcErr } = await supabaseAdmin.rpc(
+      'complete_stock_transfer',
+      {
+        p_transfer_id: id,
+        p_received_by: user.id,
+      },
+    );
 
-    if (txnErr) throw new ApiError(500, 'INSERT_ERROR', txnErr.message);
-
-    // Mark transfer complete
-    const { data: updated, error: updateErr } = await supabaseAdmin
-      .from('stock_transfers')
-      .update({
-        transfer_status: 'Completed',
-        received_by: user.id,
-        completed_at: new Date().toISOString(),
-      })
-      .eq('id', id)
-      .select()
-      .single();
-
-    if (updateErr) throw new ApiError(500, 'UPDATE_ERROR', updateErr.message);
+    if (rpcErr) {
+      const msg = rpcErr.message ?? '';
+      if (msg.includes('TRANSFER_NOT_FOUND')) {
+        throw new ApiError(404, 'NOT_FOUND', 'Transfer not found.');
+      }
+      if (msg.includes('ALREADY_COMPLETED')) {
+        throw new ApiError(422, 'ALREADY_COMPLETED', 'Transfer already completed.');
+      }
+      if (msg.includes('TRANSFER_CANCELLED')) {
+        throw new ApiError(422, 'CANCELLED', 'Transfer was cancelled.');
+      }
+      throw new ApiError(500, 'RPC_ERROR', rpcErr.message);
+    }
 
     res.json({
       success: true,

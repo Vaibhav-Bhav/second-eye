@@ -15,7 +15,7 @@ export async function login(req: Request, res: Response, next: NextFunction) {
 
     const { data: profile } = await supabaseAdmin
       .from('users')
-      .select('id, full_name, email, is_active, roles(role_name), branch_id')
+      .select('id, full_name, email, is_active, roles(role_name), branch_id, branches(branch_name)')
       .eq('id', data.user.id)
       .single();
 
@@ -23,10 +23,16 @@ export async function login(req: Request, res: Response, next: NextFunction) {
       throw new ApiError(403, 'ACCOUNT_DISABLED', 'This account has been disabled.');
     }
 
+    const responseData = {
+      ...profile,
+      branch_name: (profile as any).branches?.branch_name,
+    };
+    delete (responseData as any).branches;
+
     res.status(200).json({
       success: true,
       message: 'Login successful.',
-      data: { accessToken: data.session.access_token, user: profile },
+      data: { accessToken: data.session.access_token, user: responseData },
     });
   } catch (err) {
     next(err);

@@ -76,9 +76,7 @@ export default function Login() {
         <div className="absolute -top-32 -left-32 h-96 w-96 rounded-full bg-white/5" />
         <div className="absolute -bottom-20 -right-20 h-72 w-72 rounded-full bg-white/5" />
         <div className="relative z-10 text-center px-12">
-          <div className="mx-auto mb-8 flex h-20 w-20 items-center justify-center rounded-2xl bg-white/10 backdrop-blur-sm">
-            <span className="text-3xl font-bold text-white font-display">SE</span>
-          </div>
+          <img src="/logo-reverse.png" alt="SecondEye Logo" className="mx-auto mb-8 h-12 w-auto" />
           <h1 className="text-4xl font-bold text-white font-display mb-4">
             SecondEye
           </h1>

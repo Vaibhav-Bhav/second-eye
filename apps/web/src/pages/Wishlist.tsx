@@ -126,7 +126,7 @@ export default function Wishlist() {
   }
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-10 lg:px-8 bg-cream-light min-h-[70vh]">
+    <div className="mx-auto max-w-[1440px] px-4 py-10 lg:px-8 bg-white min-h-[70vh]">
       <h1 className="font-display text-3xl font-bold text-primary mb-8">My Wishlist</h1>
 
       {isLoading ? (

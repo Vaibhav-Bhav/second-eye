@@ -147,7 +147,7 @@ export const offlineSaleItemSchema = z.object({
 export const offlineSaleSchema = z.object({
   customerName: z.string().min(2),
   customerPhone: z.string().min(10).max(15),
-  customerEmail: z.string().email().optional(),
+  customerEmail: z.union([z.string().email(), z.literal('')]).optional(),
   items: z.array(offlineSaleItemSchema).min(1),
   paymentMethod: z.enum(['Cash', 'UPI', 'Card']),
   branchId: z.string().uuid(),

@@ -117,7 +117,7 @@ export default function StockTransfers() {
                       {(t.transfer_status === 'Pending' || t.transfer_status === 'In Transit') &&
                         (user?.role === 'Owner' || user?.branchId === t.destination_branch_id) && (
                           <button
-                            className="btn-ghost text-xs !px-2 !py-1 text-success"
+                            className="px-3 py-1 text-xs font-medium rounded-md border border-success text-success hover:bg-success hover:text-white transition-colors shadow-sm"
                             onClick={() => {
                               if (confirm('Mark this transfer as completed?')) {
                                 completeMutation.mutate(t.id);

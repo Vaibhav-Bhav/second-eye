@@ -58,7 +58,9 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
       subtotal += (framePrice + lensOptPrice + lensPkgPrice) * item.quantity;
     }
 
-    const gst = 0; // Prices are now GST-inclusive
+    // Prices are GST-inclusive — extract the GST component for display purposes
+    const gstRatePreview = 0.18; // GST_DEFAULT_RATE_PERCENT / 100
+    const gst = Math.round((subtotal - subtotal / (1 + gstRatePreview)) * 100) / 100;
     const grandTotal = subtotal;
     const amountInPaise = Math.round(grandTotal * 100);
 
@@ -170,7 +172,9 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
       });
     }
 
-    const gst = 0; // Prices are now GST-inclusive
+    // Prices are GST-inclusive — back-calculate the GST component to store it
+    const gstRate = 0.18; // GST_DEFAULT_RATE_PERCENT / 100  
+    const gst = Math.round((subtotal - subtotal / (1 + gstRate)) * 100) / 100;
     const grandTotal = subtotal;
 
     // Generate order number

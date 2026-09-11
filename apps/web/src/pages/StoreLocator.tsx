@@ -33,7 +33,7 @@ const branches = [
 
 export default function StoreLocator() {
   return (
-    <div className="bg-[#F5F2E8] min-h-screen pb-20">
+    <div className="bg-white min-h-screen pb-20">
       {/* Header */}
       <div className="bg-[#3B062C] px-4 py-16 text-center lg:px-8">
         <h1 className="font-display text-4xl font-bold text-[#F5F2E8]">Find a Store</h1>

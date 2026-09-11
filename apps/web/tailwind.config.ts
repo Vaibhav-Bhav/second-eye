@@ -67,6 +67,19 @@ export default {
         display: ['"Playfair Display"', 'serif'],      // hero headlines, section titles
         sans: ['Inter', 'ui-sans-serif', 'system-ui'], // all UI, forms, body text, buttons
       },
+      keyframes: {
+        drawAndFill: {
+          '0%': { strokeDashoffset: '100', fillOpacity: '0' },
+          '35%': { strokeDashoffset: '0', fillOpacity: '0' },
+          '45%': { strokeDashoffset: '0', fillOpacity: '1' },
+          '55%': { strokeDashoffset: '0', fillOpacity: '1' },
+          '65%': { strokeDashoffset: '0', fillOpacity: '0' },
+          '100%': { strokeDashoffset: '100', fillOpacity: '0' },
+        },
+      },
+      animation: {
+        'draw-loop': 'drawAndFill 4s ease-in-out infinite',
+      },
     },
   },
   plugins: [],

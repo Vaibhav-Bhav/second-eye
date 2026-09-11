@@ -10,27 +10,79 @@ import { GST_DEFAULT_RATE_PERCENT } from '@secondeye/config';
 export async function createOfflineSale(req: Request, res: Response, next: NextFunction) {
   try {
     const user = req.user!;
-    const { customerName, customerPhone, customerEmail, items, paymentMethod, branchId } = req.body;
+    
+    // FIX 1: Fallbacks to match whatever the frontend is sending
+    const customerName = req.body.customerName || req.body.name;
+    const customerPhone = req.body.customerPhone || req.body.phone;
+    const customerEmail = req.body.customerEmail || req.body.email;
+    const { items, paymentMethod, branchId } = req.body;
 
-    // Branch Manager can only sell from their branch
+    if (!customerName || !customerPhone) {
+      throw new ApiError(400, 'BAD_REQUEST', 'Customer name and phone are required.');
+    }
+
     if (user.role === 'Branch Manager' && user.branchId !== branchId) {
       throw new ApiError(403, 'FORBIDDEN', 'You can only create sales for your own branch.');
     }
 
-    // Look up or create a walk-in customer
-    // For offline sales, we create a minimal user if one doesn't exist with this phone
     let customerId: string;
-    const { data: existingCustomer } = await supabaseAdmin
+    const realEmail = customerEmail && customerEmail.trim() !== '' ? customerEmail.trim() : null;
+
+    // ── 1. Find / Update / Create walk-in customer ───────────────────────────
+    let existingUser = null;
+
+    // A. Look up by phone first
+    const { data: byPhone } = await supabaseAdmin
       .from('users')
-      .select('id')
+      .select('id, email, phone')
       .eq('phone', customerPhone)
       .is('deleted_at', null)
+      .limit(1)
       .maybeSingle();
+      
+    existingUser = byPhone;
 
-    if (existingCustomer) {
-      customerId = existingCustomer.id;
+    // B. Look up by email only if phone missed and email exists
+    if (!existingUser && realEmail) {
+      const { data: byEmail } = await supabaseAdmin
+        .from('users')
+        .select('id, email, phone')
+        .eq('email', realEmail)
+        .is('deleted_at', null)
+        .limit(1)
+        .maybeSingle();
+      existingUser = byEmail;
+    }
+
+    if (existingUser) {
+      customerId = existingUser.id;
+      const updates: any = {};
+      let needsAuthUpdate = false;
+
+      // C. Merge: upgrade dummy email to real email
+      const hasDummyEmail = existingUser.email?.startsWith('walkin_');
+      if (realEmail && hasDummyEmail) {
+        updates.email = realEmail;
+        needsAuthUpdate = true;
+      }
+
+      // Backfill phone if they were found by email but phone was missing
+      if (!existingUser.phone) {
+        updates.phone = customerPhone;
+      }
+
+      if (Object.keys(updates).length > 0) {
+        await supabaseAdmin.from('users').update(updates).eq('id', customerId);
+        
+        if (needsAuthUpdate) {
+          await supabaseAdmin.auth.admin.updateUserById(customerId, { 
+            email: realEmail, 
+            email_confirm: true 
+          });
+        }
+      }
     } else {
-      // Get Customer role
+      // ── D. New walk-in customer ───────────────────────────────────────────────
       const { data: customerRole } = await supabaseAdmin
         .from('roles')
         .select('id')
@@ -39,39 +91,37 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
 
       if (!customerRole) throw new ApiError(500, 'ROLE_NOT_FOUND', 'Customer role not found.');
 
-      // Create a Supabase auth user with a random password (walk-in won't log in)
-      const tempPassword = `SE_walkin_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-      const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.createUser({
-        email: customerEmail ?? `walkin_${customerPhone}@secondeye.local`,
-        password: tempPassword,
-        email_confirm: true,
-      });
+      const targetEmail = realEmail ?? `walkin_${customerPhone}@offline.secondeye.local`;
 
-      if (authErr || !authData.user) {
-        // If email already exists, try to find the user
-        const { data: fallback } = await supabaseAdmin
-          .from('users')
-          .select('id')
-          .eq('email', customerEmail ?? `walkin_${customerPhone}@secondeye.local`)
-          .maybeSingle();
-        if (fallback) {
-          customerId = fallback.id;
-        } else {
-          throw new ApiError(500, 'USER_CREATE_ERROR', authErr?.message ?? 'Could not create walk-in customer.');
-        }
-      } else {
-        await supabaseAdmin.from('users').insert({
-          id: authData.user.id,
-          role_id: customerRole.id,
-          full_name: customerName,
-          email: customerEmail ?? `walkin_${customerPhone}@secondeye.local`,
-          phone: customerPhone,
+      // Create Supabase Auth
+      const tempPassword = `SE_walkin_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+      
+      const { data: authByEmail } = await supabaseAdmin.auth.admin.listUsers();
+      let authUser = authByEmail?.users.find((u) => u.email === targetEmail);
+
+      if (!authUser) {
+        const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.createUser({
+          email: targetEmail,
+          password: tempPassword,
+          email_confirm: true,
         });
-        customerId = authData.user.id;
+        if (authErr || !authData.user) throw new ApiError(500, 'USER_CREATE_ERROR', authErr?.message ?? 'Could not create walk-in customer.');
+        authUser = authData.user;
       }
+
+      customerId = authUser.id;
+
+      // FIX 2: Explicitly pass phone to ensure it saves
+      await supabaseAdmin.from('users').upsert({
+        id: customerId,
+        role_id: customerRole.id,
+        full_name: customerName,
+        email: targetEmail,
+        phone: customerPhone, 
+      });
     }
 
-    // Create a default address for the walk-in (required FK on orders)
+    // ── 2. Create Address ────────────────────────────────────────────────────
     const { data: addr } = await supabaseAdmin
       .from('addresses')
       .select('id')
@@ -83,13 +133,7 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     if (addr) {
       addressId = addr.id;
     } else {
-      // Get branch address as fallback
-      const { data: branch } = await supabaseAdmin
-        .from('branches')
-        .select('address, city, state, pincode')
-        .eq('id', branchId)
-        .single();
-
+      const { data: branch } = await supabaseAdmin.from('branches').select('address, city, state, pincode').eq('id', branchId).single();
       const { data: newAddr, error: addrErr } = await supabaseAdmin
         .from('addresses')
         .insert({
@@ -105,21 +149,17 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
         })
         .select('id')
         .single();
+        
       if (addrErr || !newAddr) throw new ApiError(500, 'INSERT_ERROR', addrErr?.message ?? 'Failed to create address.');
       addressId = newAddr.id;
     }
 
-    // Build order items and calculate subtotal
+    // ── 3. Build Order & Items ───────────────────────────────────────────────
     let subtotal = 0;
-    const orderItems: { variant_id: string; lens_type_id: string | null; quantity: number; unit_price: number; total_price: number }[] = [];
+    const orderItems: any[] = [];
 
     for (const item of items) {
-      const { data: variant } = await supabaseAdmin
-        .from('product_variants')
-        .select('selling_price')
-        .eq('id', item.variantId)
-        .single();
-
+      const { data: variant } = await supabaseAdmin.from('product_variants').select('selling_price').eq('id', item.variantId).single();
       if (!variant) throw new ApiError(404, 'NOT_FOUND', `Variant ${item.variantId} not found.`);
 
       const unitPrice = Number(variant.selling_price);
@@ -135,21 +175,20 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
       });
     }
 
-    // Create order
     const orderNumber = generateOrderNumber();
     const { data: order, error: orderErr } = await supabaseAdmin
       .from('orders')
       .insert({
         order_number: orderNumber,
         user_id: customerId,
-        branch_id: branchId,
+        branch_id: branchId, // Correctly tying the branch to the order, not the user
         address_id: addressId,
         subtotal,
         discount: 0,
-        gst: 0, // will be updated by generateInvoice
+        gst: 0,
         delivery_charge: 0,
-        grand_total: subtotal, // pre-GST; invoice generation updates this
-        order_status: 'Delivered', // offline sale is instant
+        grand_total: subtotal,
+        order_status: 'Delivered',
         payment_status: 'Success',
       })
       .select()
@@ -157,52 +196,39 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
 
     if (orderErr) throw new ApiError(500, 'ORDER_ERROR', orderErr.message);
 
-    // Insert order items
     const itemsWithOrder = orderItems.map((oi) => ({ ...oi, order_id: order.id }));
     await supabaseAdmin.from('order_items').insert(itemsWithOrder);
 
-    // Create inventory transactions (OFFLINE_SALE)
+    // ── 4. Inventory Transactions ────────────────────────────────────────────
     for (const item of items) {
-      const { data: bi } = await supabaseAdmin
-        .from('branch_inventory')
-        .select('id')
-        .eq('branch_id', branchId)
-        .eq('variant_id', item.variantId)
-        .single();
-
+      const { data: bi } = await supabaseAdmin.from('branch_inventory').select('id').eq('branch_id', branchId).eq('variant_id', item.variantId).single();
       if (bi) {
-        const { error: txnErr } = await supabaseAdmin
-          .from('inventory_transactions')
-          .insert({
+        const { error: txnErr } = await supabaseAdmin.from('inventory_transactions').insert({
             branch_inventory_id: bi.id,
             transaction_type: 'OFFLINE_SALE',
             quantity: item.quantity,
             reference_id: order.id,
             performed_by: user.id,
           });
-
-        if (txnErr && txnErr.code === '23514') {
-          throw new ApiError(422, 'INSUFFICIENT_STOCK', `Not enough stock for variant ${item.variantId}.`);
-        }
+        if (txnErr && txnErr.code === '23514') throw new ApiError(422, 'INSUFFICIENT_STOCK', `Not enough stock for variant ${item.variantId}.`);
       }
     }
 
-    // Generate invoice (shared logic)
-    const invoice = await generateInvoice(
-      order.id,
-      subtotal,
-      GST_DEFAULT_RATE_PERCENT,
-      true, // assume intra-state for now
-    );
+    // ── 5. Invoice & Payments ────────────────────────────────────────────────
+    // Prices are GST-inclusive, so grand_total = subtotal.
+    // We extract the GST component via back-calculation so it can be stored
+    // and displayed correctly in the admin Order Details modal.
+    const gstRate = GST_DEFAULT_RATE_PERCENT / 100;
+    const extractedGst = Math.round((subtotal - subtotal / (1 + gstRate)) * 100) / 100;
+    const grandTotal = subtotal; // grand total equals subtotal for GST-inclusive pricing
 
-    // Update order grand_total to include GST
-    const grandTotal = subtotal + invoice.totalGst;
+    const invoice = await generateInvoice(order.id, subtotal, GST_DEFAULT_RATE_PERCENT, true);
+
     await supabaseAdmin
       .from('orders')
-      .update({ grand_total: grandTotal })
+      .update({ grand_total: grandTotal, gst: extractedGst })
       .eq('id', order.id);
 
-    // Create payment transaction
     await supabaseAdmin.from('payment_transactions').insert({
       order_id: order.id,
       payment_method: paymentMethod,
@@ -210,6 +236,10 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
       payment_status: 'Success',
       paid_at: new Date().toISOString(),
     });
+
+    // customer_purchase_history is a Postgres VIEW (not a table) computed
+    // directly from the orders rows we just inserted — it auto-updates.
+    // No manual write needed here.
 
     res.status(201).json({
       success: true,
