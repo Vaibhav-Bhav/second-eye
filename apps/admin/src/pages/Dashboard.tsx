@@ -11,15 +11,27 @@ import {
 } from 'recharts';
 import { apiClient } from '../lib/api-client';
 import { useAuth } from '../contexts/AuthContext';
+import { useBranch } from '../contexts/BranchContext';
 import type { DashboardKPIs, Order } from '@secondeye/types';
 import { formatCurrencyINR } from '@secondeye/utils';
 
 export default function Dashboard() {
   const { user } = useAuth();
 
+  const { selectedBranchId } = useBranch();
+
+  const { data: branches } = useQuery({
+    queryKey: ['admin', 'branches'],
+    queryFn: () => apiClient.get<any[]>('/settings/branches'),
+    enabled: user?.role === 'Owner' || (user?.role as string) === 'System Owner',
+  });
+
   const { data, isLoading, error } = useQuery({
-    queryKey: ['admin', 'dashboard'],
-    queryFn: () => apiClient.get<DashboardKPIs>('/admin/dashboard'),
+    queryKey: ['admin', 'dashboard', selectedBranchId],
+    queryFn: () =>
+      apiClient.get<DashboardKPIs>(
+        `/admin/dashboard${selectedBranchId !== 'ALL' ? `?branchId=${selectedBranchId}` : ''}`
+      ),
   });
 
   if (isLoading) {
@@ -42,6 +54,7 @@ export default function Dashboard() {
   }
 
   const kpis = data!;
+  const selectedBranchName = branches?.find((b: any) => b.id === selectedBranchId)?.branch_name || branches?.find((b: any) => b.id === selectedBranchId)?.branchName || 'the selected branch';
 
   return (
     <div className="space-y-6">
@@ -52,7 +65,11 @@ export default function Dashboard() {
         </h2>
         <p className="mt-1 text-sm text-neutral-600">
           Here's what's happening
-          {user?.role === 'Branch Manager' ? ' at your branch' : ' across all branches'}
+          {user?.role === 'Branch Manager'
+            ? ' at your branch'
+            : selectedBranchId !== 'ALL'
+            ? ` at ${selectedBranchName}`
+            : ' across all branches'}
           .
         </p>
       </div>

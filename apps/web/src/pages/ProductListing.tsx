@@ -1,15 +1,13 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { Heart, SlidersHorizontal, ArrowUpDown, LayoutGrid, Scale, ShoppingBag, Check } from 'lucide-react';
+import { SlidersHorizontal, ArrowUpDown, LayoutGrid } from 'lucide-react';
 import { apiClient } from '../lib/api-client';
 import type { UIProduct } from '../types/ui-product';
 import { Drawer } from '../components/ui/Drawer';
 import FilterPanel from '../components/product/FilterPanel';
-import { useCart } from '../contexts/CartContext';
-import { useCompare } from '../contexts/CompareContext';
-import { toast } from 'sonner';
 import { CompareActionBar } from '../components/compare/CompareActionBar';
+import ProductCard from '../components/product/ProductCard';
 
 export default function ProductListing() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -33,10 +31,6 @@ export default function ProductListing() {
   const handleClearFilters = () => {
     setSearchParams(new URLSearchParams());
   };
-
-  const { items, addItem, removeItem } = useCart();
-  const [addingItems, setAddingItems] = useState<Record<string, boolean>>({});
-  const { toggleProduct, selectedProducts } = useCompare();
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['ui-products', searchParams.toString()],
@@ -123,130 +117,7 @@ export default function ProductListing() {
           ) : products && products.length > 0 ? (
             <div className={`grid gap-8 ${view === 'grid' ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'grid-cols-1'}`}>
               {products.map((product: UIProduct) => (
-                <Link to={`/products/${product.id}`} key={product.id} className={`group flex bg-white rounded-2xl overflow-hidden border border-neutral-100 shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.08)] transition-all duration-300 relative ${view === 'grid' ? 'flex-col' : 'flex-row h-56'}`}>
-
-                  {/* Image Area - Edge-to-Edge */}
-                  <div className={`relative bg-gray-50 flex items-center justify-center overflow-hidden ${view === 'grid' ? 'aspect-square' : 'w-1/3 min-w-[200px]'}`}>
-                    {/* Compare Overlay (Top Left) */}
-                    <button
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        toggleProduct(product._raw);
-                      }}
-                      className={`absolute top-3 left-3 z-10 rounded-full p-2 transition-colors shadow-sm ${selectedProducts.some(p => p.id === product.id)
-                          ? 'bg-[#3D0324] text-white hover:bg-[#2A0219]'
-                          : 'bg-white/80 text-[#3D0324] hover:bg-[#3D0324] hover:text-white'
-                        }`}
-                      title="Compare"
-                    >
-                      <Scale className="w-4 h-4" />
-                    </button>
-
-                    {/* Add to Cart Overlay (Bottom Right on Image) */}
-                    {(() => {
-                      const currentVariantId = product.defaultVariantId;
-                      // Match the specific cartItem UUID to enable successful removal
-                      const cartItem = items.find((item) => item.variantId === currentVariantId);
-                      const isInCart = !!cartItem;
-                      const isAdding = !!addingItems[product.id];
-
-                      const handleCartToggle = (e: React.MouseEvent) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-
-                        if (!currentVariantId) {
-                          toast.error('Product is out of stock.');
-                          return;
-                        }
-
-                        if (isInCart) {
-                          // Remove using the Cart Context's required UUID
-                          removeItem(cartItem.id);
-                        } else {
-                          addItem({
-                            variantId: currentVariantId,
-                            quantity: 1,
-                            variant: {
-                              id: currentVariantId,
-                              productId: product.id,
-                              color: product.colors[0],
-                              frameSize: product.frameWidth,
-                              sku: '',
-                              sellingPrice: product.price,
-                              mrp: product.originalPrice,
-                              productName: product.name,
-                              imageUrl: product.imageUrl,
-                            }
-                          });
-                          
-                          // Trigger the 1-second Tick animation for THIS specific product
-                          setAddingItems(prev => ({ ...prev, [product.id]: true }));
-                          setTimeout(() => {
-                            setAddingItems(prev => ({ ...prev, [product.id]: false }));
-                          }, 1000);
-                        }
-                      };
-
-                      return (
-                        <button
-                          onClick={handleCartToggle}
-                          className={`absolute bottom-3 right-3 z-10 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-all duration-300 ${
-                            isAdding
-                              ? 'bg-white text-[#3D0324] ring-2 ring-[#3D0324] scale-110' // STATE 2: Animating Pop
-                              : isInCart
-                              ? 'bg-[#3D0324] text-white hover:bg-white hover:text-[#3D0324] hover:ring-2 hover:ring-[#3D0324]' // STATE 3: In Cart
-                              : 'bg-white text-[#3D0324] hover:bg-[#3D0324] hover:text-white' // STATE 1: Default
-                          }`}
-                          title={isInCart ? 'Remove from cart' : 'Add to Cart'}
-                        >
-                          {isAdding ? (
-                            <Check strokeWidth={3} className="w-5 h-5 transition-transform duration-300 scale-100" />
-                          ) : (
-                            <ShoppingBag className={`w-5 h-5 transition-transform duration-300 ${isInCart ? 'scale-100' : 'hover:scale-110'}`} />
-                          )}
-                        </button>
-                      );
-                    })()}
-
-                    <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover mix-blend-multiply group-hover:scale-105 transition-transform duration-500" />
-                  </div>
-
-                  {/* Details Area - Soft Beige */}
-                  <div className="p-4 flex flex-col flex-1 bg-white border-t border-gray-100">
-                    <p className="text-xs font-bold text-yellow-600 uppercase tracking-wider mb-1">{product.shape}</p>
-                    <h3 className="font-display text-base text-neutral-800 truncate">{product.name}</h3>
-
-                    <div className="flex items-center gap-1 text-xs text-neutral-600 mb-2 mt-1">
-                      <span className="text-yellow-600">★</span>
-                      <span>{product.rating.toFixed(1)}</span>
-                      <span>({product.reviewCount})</span>
-                    </div>
-
-                    <div className="mt-auto flex items-end justify-between">
-                      <div>
-                        <div className="flex items-baseline gap-2 mt-2">
-                          <span className="text-base font-bold text-neutral-900">₹{product.price}</span>
-                          {product.originalPrice > product.price && (
-                            <span className="text-xs font-medium text-neutral-400 line-through">₹{product.originalPrice}</span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex -space-x-1.5">
-                        {product.colors.slice(0, 3).map((color: string, i: number) => (
-                          <div key={i} className="w-4 h-4 rounded-full border-2 border-white shadow-sm" style={{ backgroundColor: color.toLowerCase() }} title={color} />
-                        ))}
-                        {product.colors.length > 3 && (
-                          <div className="w-4 h-4 rounded-full border-2 border-white bg-gray-200 flex items-center justify-center text-[7px] font-bold text-gray-600 shadow-sm">
-                            +{product.colors.length - 3}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                </Link>
+                <ProductCard key={product.id} product={product} view={view} />
               ))}
             </div>
           ) : (

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from 'react-router';
 import { AuthProvider } from './contexts/AuthContext';
+import { BranchProvider } from './contexts/BranchContext';
 import { router } from './routes/router';
 
 const queryClient = new QueryClient({
@@ -17,7 +18,9 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <RouterProvider router={router} />
+        <BranchProvider>
+          <RouterProvider router={router} />
+        </BranchProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

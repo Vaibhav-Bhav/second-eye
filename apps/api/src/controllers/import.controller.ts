@@ -7,15 +7,15 @@ import { calculateFitSize } from '../utils/fitSize.util';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 interface ImportError {
-  row: number;
+  rowNumber: number;
   sku: string;
-  error: string;
+  reason: string;
 }
 
 interface ImportSummary {
   successCount: number;
   errorCount: number;
-  errors: ImportError[];
+  failedRows: ImportError[];
 }
 
 type ExcelRow = Record<string, string | number | undefined>;
@@ -41,6 +41,7 @@ function getNum(row: ExcelRow, ...keys: string[]): number {
 // ── Controller ────────────────────────────────────────────────────────────
 export async function importProducts(req: Request, res: Response, next: NextFunction) {
   try {
+    const warnings: { sku: string; message: string }[] = [];
     const user = req.user!;
     if (user.role !== 'Owner') throw new ApiError(403, 'FORBIDDEN', 'Only Owners can import products.');
 
@@ -97,7 +98,7 @@ export async function importProducts(req: Request, res: Response, next: NextFunc
     }
 
     // ── 3. Group rows by Model Number ──────────────────────────────────
-    const summary: ImportSummary = { successCount: 0, errorCount: 0, errors: [] };
+    const summary: ImportSummary = { successCount: 0, errorCount: 0, failedRows: [] };
     const modelGroups = new Map<string, { rowIndex: number; row: ExcelRow }[]>();
 
     rows.forEach((row, i) => {
@@ -126,9 +127,9 @@ export async function importProducts(req: Request, res: Response, next: NextFunc
         for (const { rowIndex, row } of group) {
           const sku = getCol(row, 'SKU', 'sku');
           summary.errorCount++;
-          summary.errors.push({
-            row: rowIndex, sku,
-            error: !productName
+          summary.failedRows.push({
+            rowNumber: rowIndex, sku,
+            reason: !productName
               ? 'Missing Product Name'
               : !brandId
               ? `Brand not found: "${brandName}"`
@@ -151,7 +152,7 @@ export async function importProducts(req: Request, res: Response, next: NextFunc
       if (productError || !productData) {
         for (const { rowIndex, row } of group) {
           summary.errorCount++;
-          summary.errors.push({ row: rowIndex, sku: getCol(row, 'SKU', 'sku'), error: `Product upsert: ${productError?.message}` });
+          summary.failedRows.push({ rowNumber: rowIndex, sku: getCol(row, 'SKU', 'sku'), reason: `Product upsert: ${productError?.message}` });
         }
         continue;
       }
@@ -163,7 +164,7 @@ export async function importProducts(req: Request, res: Response, next: NextFunc
         const sku = getCol(row, 'SKU', 'sku');
         if (!sku) {
           summary.errorCount++;
-          summary.errors.push({ row: rowIndex, sku: '?', error: 'Missing SKU' });
+          summary.failedRows.push({ rowNumber: rowIndex, sku: '?', reason: 'Missing SKU' });
           continue;
         }
 
@@ -177,7 +178,7 @@ export async function importProducts(req: Request, res: Response, next: NextFunc
 
           if (!color || sellingPrice <= 0 || mrp <= 0) {
             summary.errorCount++;
-            summary.errors.push({ row: rowIndex, sku, error: `Missing required variant fields (color=${color || 'empty'}, sellingPrice=${sellingPrice}, mrp=${mrp})` });
+            summary.failedRows.push({ rowNumber: rowIndex, sku, reason: `Missing required variant fields (color=${color || 'empty'}, sellingPrice=${sellingPrice}, mrp=${mrp})` });
             continue;
           }
 
@@ -195,7 +196,7 @@ export async function importProducts(req: Request, res: Response, next: NextFunc
 
           if (variantError || !variantData) {
             summary.errorCount++;
-            summary.errors.push({ row: rowIndex, sku, error: `Variant upsert: ${variantError?.message}` });
+            summary.failedRows.push({ rowNumber: rowIndex, sku, reason: `Variant upsert: ${variantError?.message}` });
             continue;
           }
 
@@ -218,6 +219,7 @@ export async function importProducts(req: Request, res: Response, next: NextFunc
                 const file = imageFileMap.get(searchName);
                 if (!file) {
                   console.log(`[DEBUG] ❌ SKIP: File not found in map: ${imgName}`);
+                  warnings.push({ sku, message: 'Data imported, but images were missing.' });
                   continue;
                 }
 
@@ -286,7 +288,7 @@ export async function importProducts(req: Request, res: Response, next: NextFunc
           summary.successCount++;
         } catch (rowErr: any) {
           summary.errorCount++;
-          summary.errors.push({ row: rowIndex, sku, error: rowErr?.message ?? 'Unexpected error' });
+          summary.failedRows.push({ rowNumber: rowIndex, sku, reason: rowErr?.message ?? 'Unexpected error' });
         }
       }
     }
@@ -294,6 +296,9 @@ export async function importProducts(req: Request, res: Response, next: NextFunc
     res.status(200).json({
       success: true,
       message: `Import complete. ${summary.successCount} variant(s) succeeded, ${summary.errorCount} failed.`,
+      importedCount: summary.successCount,
+      failedRows: summary.failedRows,
+      warnings,
       data: summary,
     });
   } catch (err) {

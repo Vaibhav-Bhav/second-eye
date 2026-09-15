@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import ProductCard from '../components/product/ProductCard';
 import type { Product } from '@secondeye/types';
+import { mapToUIProduct } from '../lib/mappers';
 
 export default function Wishlist() {
   const { user } = useAuth();
@@ -149,7 +150,7 @@ export default function Wishlist() {
       ) : (
         <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-4">
           {wishlistItems.map((product) => (
-            <ProductCard key={product.id} product={product} />
+            <ProductCard key={product.id} product={mapToUIProduct(product)} />
           ))}
         </div>
       )}

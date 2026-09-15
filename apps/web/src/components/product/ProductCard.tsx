@@ -1,173 +1,173 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import type { Product } from '@secondeye/types';
-import { formatCurrencyINR } from '@secondeye/utils';
+import { Scale, ShoppingBag, Check } from 'lucide-react';
 import { useCart } from '../../contexts/CartContext';
 import { useCompare } from '../../contexts/CompareContext';
-import { ShoppingBag, Check, Scale } from 'lucide-react';
+import { toast } from 'sonner';
+import type { UIProduct } from '../../types/ui-product';
 
 interface ProductCardProps {
-  product: Product;
+  product: UIProduct;
+  view?: 'grid' | 'list';
 }
 
-export default function ProductCard({ product }: ProductCardProps) {
+const BASE_COLORS: Record<string, string> = {
+  'black': '#2A2A2A',
+  'blue': '#1C3144',
+  'brown': '#4A3728',
+  'green': '#4A5D23',
+  'grey': '#696969',
+  'purple': '#5A4B81',
+  'red': '#8B0000',
+  'pink': '#FFC0CB',
+  'gold': '#FFD700',
+  'transparent': 'transparent',
+  'peach': '#FFCBA4',
+  'white': '#FFFFFF',
+};
+
+const getSwatchStyle = (colorString: string) => {
+  const parts = colorString.toLowerCase().split('+').map(p => p.trim());
+  const hexes = parts.map(p => BASE_COLORS[p] || '#E5E7EB'); // Fallback to light grey if unknown
+
+  if (hexes.length === 1) {
+    return { background: hexes[0] };
+  }
+  if (hexes.length === 2) {
+    return { background: `linear-gradient(to bottom, ${hexes[0]} 50%, ${hexes[1]} 50%)` };
+  }
+  // 3 or more colors
+  return { background: `linear-gradient(to bottom, ${hexes[0]} 33.33%, ${hexes[1]} 33.33% 66.66%, ${hexes[2]} 66.66%)` };
+};
+
+export default function ProductCard({ product, view = 'grid' }: ProductCardProps) {
   const { items, addItem, removeItem } = useCart();
   const { selectedProducts, toggleProduct } = useCompare();
   const [isAdding, setIsAdding] = useState(false);
 
-  // --- BRUTE FORCE DATA EXTRACTION ---
-  const p = product as any;
-  const productName = p.productName || p.product_name || 'Unknown Product';
-  const frameShape = p.frameShape || p.frame_shape || '';
-  const reviewCount = p.reviewCount || p.review_count || 0;
-  const averageRating = p.averageRating || p.average_rating || 0;
-
-  // Dig safely into the nested arrays
-  const variants = p.variants || p.product_variants || [];
-  const activeVariants = variants.filter((v: any) => v.isActive === true || v.is_active === true);
-
-  // Grab the first valid variant, fallback to any variant if none are active
-  const targetVariant = activeVariants[0] || variants[0] || {};
-
-  const sellingPrice = targetVariant.sellingPrice || targetVariant.selling_price || 0;
-  const mrp = targetVariant.mrp || 0;
-  const hasDiscount = mrp > sellingPrice;
-
-  // Dig safely into the nested images
-  const images = targetVariant.images || targetVariant.product_images || [];
-  const primaryImgObj = images.find((img: any) => img.isPrimary === true || img.is_primary === true) || images[0] || {};
-
-  // Get the raw URL
-  let finalImageUrl = primaryImgObj.imageUrl || primaryImgObj.image_url || "";
-
-  // INTERCEPT PICSUM
-  if (finalImageUrl.includes('picsum')) {
-    finalImageUrl = "https://images.unsplash.com/photo-1591076482161-42ce6da69f67?auto=format&fit=crop&q=80&w=400&h=500";
-  }
-
-  // --- ACTIONS ---
-  // --- ACTIONS ---
-  // BUG FIX 1: Wrap in String() to prevent strict type mismatches between Context and DB
-  const currentVariantId = String(targetVariant.id);
-  const isInCart = items.some((item) => String(item.variantId) === currentVariantId);
-  const isCompared = selectedProducts.some((prod) => prod.id === product.id);
+  const currentVariantId = product.defaultVariantId;
+  const cartItem = items.find((item) => item.variantId === currentVariantId);
+  const isInCart = !!cartItem;
+  const isCompared = selectedProducts.some(p => p.id === product.id);
 
   const handleCartToggle = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!targetVariant.id) return;
+
+    if (!currentVariantId) {
+      toast.error('Product is out of stock.');
+      return;
+    }
 
     if (isInCart) {
-      // BUG FIX 2: Explicitly pass the variant ID to the context's remover
-      removeItem(targetVariant.id);
+      removeItem(cartItem!.id);
     } else {
       addItem({
-        variantId: targetVariant.id,
+        variantId: currentVariantId,
         quantity: 1,
         variant: {
-          id: targetVariant.id,
+          id: currentVariantId,
           productId: product.id,
-          color: targetVariant.color,
-          frameSize: targetVariant.frameSize || targetVariant.frame_size,
-          sku: targetVariant.sku,
-          sellingPrice: sellingPrice,
-          mrp: mrp,
-          productName: productName,
-          imageUrl: finalImageUrl,
-        },
+          color: product.colors?.[0] || '',
+          frameSize: product.frameWidth || '',
+          sku: '',
+          sellingPrice: product.price,
+          mrp: product.originalPrice,
+          productName: product.name,
+          imageUrl: product.imageUrl,
+        }
       });
       setIsAdding(true);
-      setTimeout(() => setIsAdding(false), 1000);
+      setTimeout(() => {
+        setIsAdding(false);
+      }, 1000);
     }
   };
 
   const handleCompare = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    toggleProduct(product);
+    toggleProduct(product._raw);
   };
 
   return (
-    <Link
-      to={`/products/${product.id}`}
-      className="group flex flex-col bg-white rounded-2xl overflow-hidden border border-gray-100 shadow-sm hover:shadow-md transition-all duration-300 relative"
+    <Link 
+      to={`/products/${product.id}`} 
+      className={`group flex bg-white rounded-2xl overflow-hidden border border-neutral-100 shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.08)] transition-all duration-300 relative ${view === 'grid' ? 'flex-col' : 'flex-row h-56'}`}
     >
-      <div className="aspect-square w-full overflow-hidden bg-gray-50 relative">
-
+      {/* Image Area - Edge-to-Edge */}
+      <div className={`relative bg-transparent p-6 flex items-center justify-center overflow-hidden ${view === 'grid' ? 'aspect-[4/3]' : 'w-1/3 min-w-[200px]'}`}>
+        
+        {/* Compare Overlay (Top Left) */}
         <button
           onClick={handleCompare}
           className={`absolute top-3 left-3 z-10 rounded-full p-2 transition-colors shadow-sm ${isCompared
-            ? 'bg-[#3D0324] text-white hover:bg-rose-900'
-            : 'bg-white/80 text-[#3D0324] hover:bg-[#3D0324] hover:text-white'
+              ? 'bg-[#3D0324] text-white hover:bg-[#2A0219]'
+              : 'bg-white/80 text-[#3D0324] hover:bg-[#3D0324] hover:text-white'
             }`}
-          title={isCompared ? 'Remove from Compare' : 'Add to Compare'}
+          title="Compare"
         >
-          <Scale className="h-4 w-4" />
+          <Scale className="w-4 h-4" />
         </button>
 
-        {finalImageUrl ? (
-          <img
-            src={finalImageUrl}
-            alt={productName}
-            className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
-            loading="lazy"
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center text-sm text-[#3A4A52]/60">
-            No image available
-          </div>
-        )}
+        {/* Add to Cart Overlay (Bottom Right on Image) */}
+        <button
+          onClick={handleCartToggle}
+          className={`absolute bottom-3 right-3 z-10 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-all duration-300 ${
+            isAdding
+              ? 'bg-white text-[#3D0324] ring-2 ring-[#3D0324] scale-110' // STATE 2: Animating Pop
+              : isInCart
+              ? 'bg-[#3D0324] text-white hover:bg-white hover:text-[#3D0324] hover:ring-2 hover:ring-[#3D0324]' // STATE 3: In Cart
+              : 'bg-white text-[#3D0324] hover:bg-[#3D0324] hover:text-white' // STATE 1: Default
+          }`}
+          title={isInCart ? 'Remove from cart' : 'Add to Cart'}
+        >
+          {isAdding ? (
+            <Check strokeWidth={3} className="w-5 h-5 transition-transform duration-300 scale-100" />
+          ) : (
+            <ShoppingBag className={`w-5 h-5 transition-transform duration-300 ${isInCart ? 'scale-100' : 'hover:scale-110'}`} />
+          )}
+        </button>
 
-        {targetVariant.id && (
-          <button
-            onClick={handleCartToggle}
-            className={`absolute bottom-3 right-3 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-all duration-300 ${isAdding
-                ? 'bg-white text-[#3D0324] ring-2 ring-[#3D0324] scale-110' // STATE 2: Added a ring and scale-110 so the tick visibly "POPS"
-                : isInCart
-                  ? 'bg-[#3D0324] text-white hover:bg-white hover:text-[#3D0324] hover:ring-2 hover:ring-[#3D0324]' // STATE 3: In Cart
-                  : 'bg-white text-[#3D0324] hover:bg-[#3D0324] hover:text-white' // STATE 1: Default
-              }`}
-            title={isInCart ? 'Remove from cart' : 'Add to cart'}
-          >
-            {isAdding ? (
-              <Check strokeWidth={3} className="h-5 w-5" />
-            ) : (
-              <ShoppingBag className="h-5 w-5" />
-            )}
-          </button>
-        )}
+        <img 
+          src={product.imageUrl} 
+          alt={product.name} 
+          className="w-full h-full object-contain mix-blend-multiply brightness-105 contrast-105 group-hover:scale-105 transition-transform duration-500" 
+        />
       </div>
 
-      <div className="p-4 flex flex-col flex-1 bg-white border-t border-gray-100">
-        <p className="text-xs font-bold text-yellow-600 uppercase tracking-wider mb-1">
-          {frameShape}
-        </p>
-        <h3 className="font-display text-base text-neutral-800 truncate">
-          {productName}
-        </h3>
+      {/* Details Area - Soft Beige */}
+      <div className="p-4 flex flex-col flex-1 bg-transparent">
+        <p className="text-xs font-bold text-yellow-600 uppercase tracking-wider mb-1">{product.shape}</p>
+        <h3 className="font-display text-base text-neutral-800 truncate">{product.name}</h3>
 
-        {reviewCount > 0 && (
-          <div className="flex items-center gap-1 text-xs text-neutral-600 mb-2 mt-1">
-            <span className="text-yellow-600">★</span>
-            <span>{Number(averageRating).toFixed(1)}</span>
-            <span>({reviewCount})</span>
+        <div className="flex items-center gap-1 text-xs text-neutral-600 mb-2 mt-1">
+          <span className="text-yellow-600">★</span>
+          <span>{Number(product.rating || 4.5).toFixed(1)}</span>
+          <span>({product.reviewCount})</span>
+        </div>
+
+        <div className="mt-auto flex items-end justify-between">
+          <div>
+            <div className="flex items-baseline gap-2 mt-2">
+              <span className="text-base font-bold text-neutral-900">₹{product.price}</span>
+              {product.originalPrice > product.price && (
+                <span className="text-xs font-medium text-neutral-400 line-through">₹{product.originalPrice}</span>
+              )}
+            </div>
           </div>
-        )}
 
-        {targetVariant.id ? (
-          <div className="mt-auto flex items-baseline gap-2 pt-2">
-            <span className="text-base font-bold text-neutral-900">
-              {formatCurrencyINR(sellingPrice)}
-            </span>
-            {hasDiscount && (
-              <span className="text-xs font-medium text-neutral-400 line-through">
-                {formatCurrencyINR(mrp)}
-              </span>
+          <div className="flex -space-x-1.5">
+            {(product.colors || []).slice(0, 3).map((color: string, i: number) => (
+              <div key={i} className="w-4 h-4 rounded-full border border-slate-300 shadow-sm" style={getSwatchStyle(color)} title={color} />
+            ))}
+            {(product.colors?.length || 0) > 3 && (
+              <div className="w-4 h-4 rounded-full border-2 border-white bg-gray-200 flex items-center justify-center text-[7px] font-bold text-gray-600 shadow-sm">
+                +{(product.colors?.length || 0) - 3}
+              </div>
             )}
           </div>
-        ) : (
-          <p className="mt-auto pt-2 text-sm text-neutral-400">Out of stock</p>
-        )}
+        </div>
       </div>
     </Link>
   );

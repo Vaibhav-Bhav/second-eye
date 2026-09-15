@@ -4,15 +4,16 @@ import * as XLSX from 'xlsx';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface ImportError {
-  row: number;
+  rowNumber: number;
   sku: string;
-  error: string;
+  reason: string;
 }
 
 interface ImportSummary {
   successCount: number;
   errorCount: number;
-  errors: ImportError[];
+  failedRows: ImportError[];
+  warnings?: { sku: string; message: string }[];
 }
 
 interface ExcelImportProps {
@@ -149,7 +150,12 @@ export default function ExcelImport({ onClose }: ExcelImportProps) {
         throw new Error(body.details ? `${body.message}: ${body.details}` : body.message);
       }
 
-      setImportResult(body.data as ImportSummary);
+      setImportResult({
+        successCount: body.importedCount || body.data?.successCount || 0,
+        errorCount: body.failedRows?.length || body.data?.errorCount || 0,
+        failedRows: body.failedRows || body.data?.failedRows || [],
+        warnings: body.warnings || body.data?.warnings || [],
+      });
       setStep('done');
 
       // Invalidate caches
@@ -341,10 +347,25 @@ export default function ExcelImport({ onClose }: ExcelImportProps) {
             </div>
           </div>
 
-          {importResult.errors.length > 0 && (
+          {importResult.warnings && importResult.warnings.length > 0 && (
+            <details className="group mt-6 rounded-lg border border-amber-200 bg-amber-50 overflow-hidden">
+              <summary className="cursor-pointer flex justify-between items-center bg-amber-100/50 px-4 py-3 font-medium text-amber-800 hover:bg-amber-100 transition-colors">
+                ⚠️ {importResult.warnings.length} Warnings (Images missing)
+              </summary>
+              <ul className="max-h-64 overflow-y-auto p-4 space-y-2 text-sm text-amber-700 custom-scrollbar">
+                {importResult.warnings.map((w, i) => (
+                  <li key={i} className="flex gap-2">
+                    <span className="font-semibold">{w.sku}:</span> {w.message}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+
+          {importResult.failedRows.length > 0 && (
             <div className="overflow-hidden rounded-lg border border-neutral-300/40">
               <div className="bg-neutral-50/50 px-4 py-2 border-b border-neutral-300/40">
-                <p className="text-xs font-medium text-neutral-900">Error details</p>
+                <p className="text-xs font-medium text-neutral-900">Error details (Warning: Some rows failed to import)</p>
               </div>
               <div className="overflow-x-auto max-h-48 overflow-y-auto">
                 <table className="w-full text-xs">
@@ -352,15 +373,15 @@ export default function ExcelImport({ onClose }: ExcelImportProps) {
                     <tr className="border-b border-neutral-300/40">
                       <th className="text-left px-4 py-2 font-medium text-neutral-600">Row</th>
                       <th className="text-left px-4 py-2 font-medium text-neutral-600">SKU</th>
-                      <th className="text-left px-4 py-2 font-medium text-neutral-600">Error</th>
+                      <th className="text-left px-4 py-2 font-medium text-neutral-600">Reason</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-300/30">
-                    {importResult.errors.map((err, i) => (
+                    {importResult.failedRows.map((err, i) => (
                       <tr key={i}>
-                        <td className="px-4 py-2 font-mono text-neutral-900">{err.row}</td>
+                        <td className="px-4 py-2 font-mono text-neutral-900">{err.rowNumber}</td>
                         <td className="px-4 py-2 font-mono text-neutral-600">{err.sku || '—'}</td>
-                        <td className="px-4 py-2 text-error">{err.error}</td>
+                        <td className="px-4 py-2 text-error">{err.reason}</td>
                       </tr>
                     ))}
                   </tbody>

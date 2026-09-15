@@ -3,6 +3,7 @@ import { createBrowserRouter } from 'react-router';
 import AdminLayout from '../components/layout/AdminLayout';
 import ProtectedRoute from '../components/auth/ProtectedRoute';
 import Login from '../pages/Login';
+import ForgotPassword from '../pages/ForgotPassword';
 
 // Lazy-loaded pages — code-split per route, loaded on demand.
 // Login stays eager (it's the entry point users see first).
@@ -22,8 +23,9 @@ const Settings = lazy(() => import('../pages/Settings'));
 const NotFound = lazy(() => import('../pages/NotFound'));
 
 export const router = createBrowserRouter([
-  // Public — Login (no layout, no guard)
+  // Public — Login and Forgot Password
   { path: '/login', element: <Login /> },
+  { path: '/forgot-password', element: <ForgotPassword /> },
 
   // Protected — all routes require auth + Owner/Branch Manager role
   {

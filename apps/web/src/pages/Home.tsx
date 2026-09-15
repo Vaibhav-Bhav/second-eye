@@ -5,6 +5,7 @@ import { ArrowRight } from 'lucide-react';
 import type { Category } from '@secondeye/types';
 import { apiClient } from '../lib/api-client';
 import ProductCard from '../components/product/ProductCard';
+import { mapToUIProduct } from '../lib/mappers';
 
 interface ProductListResponse {
   products: import('@secondeye/types').Product[];
@@ -165,7 +166,7 @@ export default function Home() {
           {!featuredLoading && featured && featured.products.length > 0 && (
             <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-4">
               {featured.products.map((product) => (
-                <ProductCard key={product.id} product={product} />
+                <ProductCard key={product.id} product={mapToUIProduct(product)} />
               ))}
             </div>
           )}

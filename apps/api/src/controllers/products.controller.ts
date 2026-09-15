@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { randomUUID } from 'crypto';
 import { supabaseAdmin } from '../config/supabase';
 import { ApiError } from '../middleware/error.middleware';
 import { calculateFitSize } from '../utils/fitSize.util';
@@ -378,9 +379,56 @@ export async function createProduct(req: Request, res: Response, next: NextFunct
     const fileMap = new Map<string, Express.Multer.File>();
     files.forEach(f => fileMap.set(f.originalname, f));
 
+    // 1. Generate IDs so we can upload files first
+    const productId = randomUUID();
+    const processedVariants = Array.isArray(variants) ? variants.map((v: any) => ({
+      ...v,
+      id: randomUUID(),
+      processedImages: [] as any[]
+    })) : [];
+
+    // 2. Upload Images first! Abort if any fail.
+    for (const v of processedVariants) {
+      if (Array.isArray(v.images) && v.images.length > 0) {
+        for (let idx = 0; idx < v.images.length; idx++) {
+          const img = v.images[idx];
+          let finalUrl = img.imageUrl;
+          const matchedFile = fileMap.get(img.imageUrl);
+
+          if (matchedFile) {
+             const cleanFileName = matchedFile.originalname.replace(/^variant_\d+_image_\d+_/, '');
+             const storagePath = `products/${productId}/${v.id}/${cleanFileName}`;
+             const { error: uploadError } = await supabaseAdmin.storage
+               .from('product-images')
+               .upload(storagePath, matchedFile.buffer, { contentType: matchedFile.mimetype, upsert: true });
+
+             if (uploadError) {
+               console.error('Image upload failed:', uploadError);
+               throw new ApiError(500, 'UPLOAD_ERROR', `Failed to upload image: ${cleanFileName}`);
+             }
+
+             const { data: urlData } = supabaseAdmin.storage.from('product-images').getPublicUrl(storagePath);
+             if (urlData?.publicUrl) {
+               finalUrl = urlData.publicUrl;
+             }
+          }
+
+          v.processedImages.push({
+             variant_id: v.id,
+             image_url: finalUrl,
+             display_order: idx,
+             is_primary: idx === 0,
+             alt_text: `${productName} ${v.color} - Image ${idx + 1}`.trim()
+          });
+        }
+      }
+    }
+
+    // 3. Database Inserts
     const { data: product, error } = await supabaseAdmin
       .from('products')
       .insert({
+        id: productId,
         category_id: categoryId,
         brand_id: brandId,
         model_number: modelNumber,
@@ -410,8 +458,9 @@ export async function createProduct(req: Request, res: Response, next: NextFunct
       return res.status(400).json({ success: false, message: 'DB Insert Failed (Product)', details: error.message });
     }
 
-    if (Array.isArray(variants) && variants.length) {
-      const rows = variants.map((v: any) => ({
+    if (processedVariants.length) {
+      const rows = processedVariants.map((v: any) => ({
+        id: v.id,
         product_id: product.id,
         color: v.color,
         frame_size: v.frameSize || null,
@@ -429,37 +478,9 @@ export async function createProduct(req: Request, res: Response, next: NextFunct
       }
 
       const imageRows: any[] = [];
-      for (const insertedV of insertedVariants) {
-        const origV = variants.find((v: any) => v.sku === insertedV.sku);
-        if (origV && Array.isArray(origV.images) && origV.images.length > 0) {
-          for (let idx = 0; idx < origV.images.length; idx++) {
-            const img = origV.images[idx];
-            let finalUrl = img.imageUrl;
-            const matchedFile = fileMap.get(img.imageUrl);
-
-            if (matchedFile) {
-               const cleanFileName = matchedFile.originalname.replace(/^variant_\d+_image_\d+_/, '');
-               const storagePath = `products/${product.id}/${insertedV.id}/${cleanFileName}`;
-               const { error: uploadError } = await supabaseAdmin.storage
-                 .from('product-images')
-                 .upload(storagePath, matchedFile.buffer, { contentType: matchedFile.mimetype, upsert: true });
-
-               if (!uploadError) {
-                 const { data: urlData } = supabaseAdmin.storage.from('product-images').getPublicUrl(storagePath);
-                 if (urlData?.publicUrl) finalUrl = urlData.publicUrl;
-               } else {
-                 console.error('Image upload failed:', uploadError);
-               }
-            }
-
-            imageRows.push({
-              variant_id: insertedV.id,
-              image_url: finalUrl,
-              display_order: idx,
-              is_primary: idx === 0,
-              alt_text: `${productName} ${insertedV.color} - Image ${idx + 1}`.trim()
-            });
-          }
+      for (const v of processedVariants) {
+        if (v.processedImages.length > 0) {
+          imageRows.push(...v.processedImages);
         }
       }
       
@@ -496,6 +517,39 @@ export async function updateProduct(req: Request, res: Response, next: NextFunct
     const fileMap = new Map<string, Express.Multer.File>();
     files.forEach(f => fileMap.set(f.originalname, f));
 
+    // Phase 1: Upload images for all variants BEFORE DB operations
+    if (Array.isArray(variants)) {
+      for (const v of variants) {
+        if (!v.id) v.id = randomUUID(); // Generate ID for new variants so upload path is deterministic
+
+        if (Array.isArray(v.images)) {
+          for (let idx = 0; idx < v.images.length; idx++) {
+            const img = v.images[idx];
+            const matchedFile = fileMap.get(img.imageUrl);
+
+            if (matchedFile) {
+               const cleanFileName = matchedFile.originalname.replace(/^variant_\d+_image_\d+_/, '');
+               const storagePath = `products/${id}/${v.id}/${cleanFileName}`;
+               const { error: uploadError } = await supabaseAdmin.storage
+                 .from('product-images')
+                 .upload(storagePath, matchedFile.buffer, { contentType: matchedFile.mimetype, upsert: true });
+
+               if (uploadError) {
+                 console.error('Image upload failed:', uploadError);
+                 throw new ApiError(500, 'UPLOAD_ERROR', `Failed to upload image: ${cleanFileName}`);
+               }
+
+               const { data: urlData } = supabaseAdmin.storage.from('product-images').getPublicUrl(storagePath);
+               if (urlData?.publicUrl) {
+                 img.imageUrl = urlData.publicUrl; // Update in place so DB phase uses correct URL
+               }
+            }
+          }
+        }
+      }
+    }
+
+    // Phase 2: DB Updates
     const updates: Record<string, unknown> = {};
     if (categoryId) updates.category_id = categoryId;
     if (brandId) updates.brand_id = brandId;
@@ -521,6 +575,7 @@ export async function updateProduct(req: Request, res: Response, next: NextFunct
     if (Array.isArray(variants)) {
       for (const v of variants) {
           const payload = {
+            id: v.id, // we ensure v.id exists from phase 1
             product_id: id,
             color: v.color,
             frame_size: v.frameSize || null,
@@ -531,43 +586,27 @@ export async function updateProduct(req: Request, res: Response, next: NextFunct
             weight: v.weight != null ? Number(v.weight) : null,
             barcode: v.barcode || null,
           };
-        let variantId = v.id;
-        if (v.id) {
-          const { error: upErr } = await supabaseAdmin.from('product_variants').update(payload).eq('id', v.id);
-          if (upErr) {
-            console.error('Variant update error:', upErr);
-            return res.status(400).json({ success: false, message: 'DB Update Failed (Variant)', details: upErr.message });
-          }
-        } else {
-          const { data: insData, error: insErr } = await supabaseAdmin.from('product_variants').insert(payload).select().single();
-          if (insErr) {
-            console.error('Variant insert error:', insErr);
-            return res.status(400).json({ success: false, message: 'DB Insert Failed (Variant)', details: insErr.message });
-          }
-          variantId = insData.id;
+
+        // Upsert variant
+        const { error: upsertErr } = await supabaseAdmin.from('product_variants').upsert(payload);
+        if (upsertErr) {
+          console.error('Variant upsert error:', upsertErr);
+          return res.status(400).json({ success: false, message: 'DB Upsert Failed (Variant)', details: upsertErr.message });
         }
 
         // Sync images for this variant
         if (Array.isArray(v.images)) {
-          // Fetch existing images for this variant
           const { data: existingImages, error: fetchErr } = await supabaseAdmin
             .from('product_images')
             .select('id, image_url')
-            .eq('variant_id', variantId);
+            .eq('variant_id', v.id);
 
           if (fetchErr) {
             console.error('Failed to fetch existing images:', fetchErr);
             return res.status(500).json({ success: false, message: 'DB Error fetching images', details: fetchErr.message });
           }
 
-          const incomingUrls = new Set(
-            v.images.map((img: any) => {
-              const matchedFile = fileMap.get(img.imageUrl);
-              if (matchedFile) return null; // We'll handle new uploads separately
-              return img.imageUrl;
-            }).filter(Boolean)
-          );
-
+          const incomingUrls = new Set(v.images.map((img: any) => img.imageUrl).filter(Boolean));
           const missingImages = (existingImages || []).filter((extImg: any) => !incomingUrls.has(extImg.image_url));
           const missingIds = missingImages.map((extImg: any) => extImg.id);
 
@@ -583,30 +622,14 @@ export async function updateProduct(req: Request, res: Response, next: NextFunct
             const imageRows: any[] = [];
             for (let idx = 0; idx < v.images.length; idx++) {
               const img = v.images[idx];
-              let finalUrl = img.imageUrl;
-              const matchedFile = fileMap.get(img.imageUrl);
+              const finalUrl = img.imageUrl; // already updated in phase 1
               let existingId: string | null = null;
 
-              if (matchedFile) {
-                 const cleanFileName = matchedFile.originalname.replace(/^variant_\d+_image_\d+_/, '');
-                 const storagePath = `products/${id}/${variantId}/${cleanFileName}`;
-                 const { error: uploadError } = await supabaseAdmin.storage
-                   .from('product-images')
-                   .upload(storagePath, matchedFile.buffer, { contentType: matchedFile.mimetype, upsert: true });
-
-                 if (!uploadError) {
-                   const { data: urlData } = supabaseAdmin.storage.from('product-images').getPublicUrl(storagePath);
-                   if (urlData?.publicUrl) finalUrl = urlData.publicUrl;
-                 } else {
-                   console.error('Image upload failed:', uploadError);
-                 }
-              } else {
-                 const extImg = (existingImages || []).find((e: any) => e.image_url === finalUrl);
-                 if (extImg) existingId = extImg.id;
-              }
+              const extImg = (existingImages || []).find((e: any) => e.image_url === finalUrl);
+              if (extImg) existingId = extImg.id;
 
               const row: any = {
-                variant_id: variantId,
+                variant_id: v.id,
                 image_url: finalUrl,
                 display_order: idx,
                 is_primary: idx === 0,

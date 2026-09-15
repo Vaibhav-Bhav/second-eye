@@ -139,7 +139,7 @@ export default function ProductDetail() {
         id: currentVariant.id,
         productId: product.id,
         color: currentVariant.color,
-        frameSize: currentVariant.frameWidth || currentVariant.frame_size || 'M',
+        frameSize: currentVariant.frameSize || 'M',
         sku: currentVariant.sku,
         sellingPrice: currentVariant.sellingPrice,
         mrp: currentVariant.mrp,
@@ -228,7 +228,7 @@ export default function ProductDetail() {
 
           {/* Main Image */}
           <div className="flex-1 flex flex-col gap-6">
-            <div className="aspect-[4/3] w-full overflow-hidden rounded-2xl bg-neutral-50 border border-neutral-100 relative shadow-sm">
+            <div className="aspect-[4/3] w-full overflow-hidden rounded-2xl bg-white p-4 border border-neutral-100 relative shadow-sm">
               {/* Rating Pill */}
               <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-sm border border-neutral-200 shadow-sm rounded-full px-3 py-1 flex items-center gap-1 z-10">
                 <span className="text-sm font-bold text-neutral-900">{product.averageRating || '4.9'}</span>
@@ -240,7 +240,7 @@ export default function ProductDetail() {
                 <img
                   src={mainImage || primaryImage}
                   alt={product.productName}
-                  className="h-full w-full object-contain mix-blend-multiply"
+                  className="h-full w-full object-contain object-center"
                 />
               ) : (
                 <div className="flex h-full items-center justify-center text-sm text-neutral-400">
@@ -274,7 +274,7 @@ export default function ProductDetail() {
           <div className="flex flex-col">
             <div className="flex justify-between items-start mb-2">
               <p className="text-[#D4AF37] uppercase text-xs font-bold tracking-widest">
-                {product.brand?.name || 'SECONDEYE EXCLUSIVE'}
+                {(product as any).brand?.name || 'SECONDEYE EXCLUSIVE'}
               </p>
               <div className="flex gap-3">
                 <button onClick={handleShare} className="w-10 h-10 rounded-full border border-neutral-200 flex items-center justify-center text-neutral-600 hover:text-[#5A0A2B] hover:border-[#5A0A2B] transition-colors">
@@ -456,7 +456,7 @@ export default function ProductDetail() {
                 <dl className="space-y-3 text-sm">
                   <div className="flex justify-between border-b border-neutral-100 pb-2">
                     <dt className="text-neutral-500">Frame Material</dt>
-                    <dd className="font-medium text-neutral-900">{product.material || 'Acetate'}</dd>
+                    <dd className="font-medium text-neutral-900">{(product as any).frameMaterial || 'Acetate'}</dd>
                   </div>
                   <div className="flex justify-between border-b border-neutral-100 pb-2">
                     <dt className="text-neutral-500">Frame Shape</dt>
@@ -464,7 +464,7 @@ export default function ProductDetail() {
                   </div>
                   <div className="flex justify-between border-b border-neutral-100 pb-2">
                     <dt className="text-neutral-500">Frame Size</dt>
-                    <dd className="font-medium text-neutral-900">{product.frameWidth || 'Medium'}</dd>
+                    <dd className="font-medium text-neutral-900">{(product as any).frameSize || 'Medium'}</dd>
                   </div>
                   <div className="flex justify-between border-b border-neutral-100 pb-2">
                     <dt className="text-neutral-500">Weight</dt>
@@ -564,10 +564,10 @@ export default function ProductDetail() {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
           {[1, 2, 3, 4].map(i => (
             <div key={i} className="flex flex-col gap-3 group cursor-pointer">
-              <div className="aspect-[4/3] bg-neutral-50 rounded-xl overflow-hidden relative">
+              <div className="aspect-[4/3] bg-white p-4 rounded-xl overflow-hidden relative border border-neutral-100 shadow-sm">
                 <div className="absolute inset-0 bg-[#3D0324]/5 group-hover:bg-transparent transition-colors z-10" />
                 {primaryImage && (
-                  <img src={primaryImage} alt="Similar" className="w-full h-full object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-500" />
+                  <img src={primaryImage} alt="Similar" className="w-full h-full object-contain object-center group-hover:scale-105 transition-transform duration-500" />
                 )}
               </div>
               <div>

@@ -87,12 +87,13 @@ export default function Register() {
         <div className="absolute -bottom-20 -right-20 h-72 w-72 rounded-full bg-white/5" />
         <div className="relative z-10 text-center px-12">
           <Link to="/">
-            <img src="/logo-reverse.png" alt="SecondEye Logo" className="mx-auto mb-8 h-12 w-auto" />
+            <img src="/logo-reverse.png" className="h-24 w-auto mx-auto mb-6" alt="SecondEye Logo" />
           </Link>
-          <h1 className="text-4xl font-bold text-white font-display mb-4">
+          <h1 className="text-4xl font-serif text-white text-center mb-2">SecondEye</h1>
+          <h2 className="text-2xl text-white/90 text-center mb-4">
             Join thousands who see the difference.
-          </h1>
-          <p className="mt-6 text-sm text-white/50 max-w-sm mx-auto">
+          </h2>
+          <p className="text-sm text-white/70 text-center max-w-sm mx-auto">
             Create your account for exclusive member pricing, order tracking, and free virtual try-on.
           </p>
         </div>

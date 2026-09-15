@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, Link } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { loginSchema } from '@secondeye/validation';
@@ -12,8 +12,6 @@ export default function Login() {
   const { login, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
-  const [showForgot, setShowForgot] = useState(false);
-  const [forgotSent, setForgotSent] = useState(false);
 
   const {
     register,
@@ -37,29 +35,6 @@ export default function Login() {
     }
   };
 
-  const handleForgotPassword = async () => {
-    const email = getValues('email');
-    if (!email) {
-      setError('Enter your email address first, then click "Forgot password?"');
-      return;
-    }
-    try {
-      // Use the API endpoint directly
-      await fetch(
-        `${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5000/api/v1'}/auth/forgot-password`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email }),
-        },
-      );
-      setForgotSent(true);
-      setError(null);
-    } catch {
-      setError('Could not send reset email. Please try again.');
-    }
-  };
-
   if (authLoading) {
     return (
       <div className="flex h-screen items-center justify-center bg-surface">
@@ -76,7 +51,7 @@ export default function Login() {
         <div className="absolute -top-32 -left-32 h-96 w-96 rounded-full bg-white/5" />
         <div className="absolute -bottom-20 -right-20 h-72 w-72 rounded-full bg-white/5" />
         <div className="relative z-10 text-center px-12">
-          <img src="/logo-reverse.png" alt="SecondEye Logo" className="mx-auto mb-8 h-12 w-auto" />
+          <img src="/logo-reverse.png" alt="SecondEye Logo" className="mx-auto mb-4 h-20 w-auto" />
           <h1 className="text-4xl font-bold text-white font-display mb-4">
             SecondEye
           </h1>
@@ -117,15 +92,6 @@ export default function Login() {
           {error && (
             <div className="mt-6 rounded-lg bg-error-light border border-error/20 px-4 py-3">
               <p className="text-sm text-error">{error}</p>
-            </div>
-          )}
-
-          {/* Forgot password confirmation */}
-          {forgotSent && (
-            <div className="mt-6 rounded-lg bg-success-light border border-success/20 px-4 py-3">
-              <p className="text-sm text-success">
-                If that email is registered, you'll receive a password reset link shortly.
-              </p>
             </div>
           )}
 
@@ -173,23 +139,14 @@ export default function Login() {
             </div>
 
             {/* Forgot password link */}
-            {!showForgot ? (
-              <button
-                type="button"
+            <div className="flex justify-end">
+              <Link
+                to="/forgot-password"
                 className="text-sm text-primary hover:text-primary-hover transition-colors"
-                onClick={() => setShowForgot(true)}
               >
                 Forgot password?
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="text-sm text-primary hover:text-primary-hover transition-colors"
-                onClick={handleForgotPassword}
-              >
-                Send reset link to the email above
-              </button>
-            )}
+              </Link>
+            </div>
 
             {/* Submit */}
             <button
