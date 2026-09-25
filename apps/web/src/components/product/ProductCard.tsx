@@ -1,34 +1,51 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Scale, ShoppingBag, Check } from 'lucide-react';
+import { Scale, ShoppingBag, Check, Heart } from 'lucide-react';
 import { useCart } from '../../contexts/CartContext';
 import { useCompare } from '../../contexts/CompareContext';
 import { toast } from 'sonner';
+import { useAuth } from '../../contexts/AuthContext';
+import { supabase } from '../../lib/supabase';
+import { useQueryClient } from '@tanstack/react-query';
+import { useWishlistIds } from '../../hooks/useWishlistIds';
 import type { UIProduct } from '../../types/ui-product';
 
 interface ProductCardProps {
   product: UIProduct;
   view?: 'grid' | 'list';
+  isWishlistedProp?: boolean;
+  onRemoveFromWishlist?: (productId: string) => void;
 }
 
-const BASE_COLORS: Record<string, string> = {
-  'black': '#2A2A2A',
-  'blue': '#1C3144',
-  'brown': '#4A3728',
-  'green': '#4A5D23',
-  'grey': '#696969',
-  'purple': '#5A4B81',
-  'red': '#8B0000',
-  'pink': '#FFC0CB',
-  'gold': '#FFD700',
+export const BASE_COLORS: Record<string, string> = {
+  'black': '#252424ff',
+  'blue': '#395571ff',
+  'brown': '#6d4f3bd8',
+  'green': '#3e8363ff',
+  'grey': '#8A8D91',
+  'purple': '#8855a3ff',
+  'red': '#b82e3eff',
+  'pink': '#e1afb0ff',
+  'gold': '#e9e139ff',
   'transparent': 'transparent',
-  'peach': '#FFCBA4',
-  'white': '#FFFFFF',
+  'peach': '#E6CDBA',
+  'white': '#F3F4F6',
 };
 
-const getSwatchStyle = (colorString: string) => {
+export const getSwatchStyle = (colorString: string) => {
   const parts = colorString.toLowerCase().split('+').map(p => p.trim());
-  const hexes = parts.map(p => BASE_COLORS[p] || '#E5E7EB'); // Fallback to light grey if unknown
+
+  if (parts.length === 1 && parts[0] === 'transparent') {
+    return {
+      background: 'linear-gradient(135deg, #f8f9fa 0%, #e2e8f0 100%)',
+      border: '1px solid #cbd5e1'
+    };
+  }
+
+  const hexes = parts.map(p => {
+    if (p === 'transparent') return '#E2E8F0';
+    return BASE_COLORS[p] || '#E5E7EB';
+  });
 
   if (hexes.length === 1) {
     return { background: hexes[0] };
@@ -40,15 +57,21 @@ const getSwatchStyle = (colorString: string) => {
   return { background: `linear-gradient(to bottom, ${hexes[0]} 33.33%, ${hexes[1]} 33.33% 66.66%, ${hexes[2]} 66.66%)` };
 };
 
-export default function ProductCard({ product, view = 'grid' }: ProductCardProps) {
+export default function ProductCard({ product, view = 'grid', isWishlistedProp = false, onRemoveFromWishlist }: ProductCardProps) {
   const { items, addItem, removeItem } = useCart();
   const { selectedProducts, toggleProduct } = useCompare();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const { wishlistIds } = useWishlistIds();
   const [isAdding, setIsAdding] = useState(false);
 
   const currentVariantId = product.defaultVariantId;
   const cartItem = items.find((item) => item.variantId === currentVariantId);
   const isInCart = !!cartItem;
   const isCompared = selectedProducts.some(p => p.id === product.id);
+
+  // Use global state
+  const isWishlisted = wishlistIds.some((item: any) => item.variant_id === currentVariantId) || isWishlistedProp;
 
   const handleCartToggle = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -90,36 +113,111 @@ export default function ProductCard({ product, view = 'grid' }: ProductCardProps
     toggleProduct(product._raw);
   };
 
+  const handleWishlist = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (!user) {
+      toast.error('Please sign in to modify wishlist.');
+      return;
+    }
+
+    if (onRemoveFromWishlist && isWishlisted) {
+      onRemoveFromWishlist(product.id);
+    }
+
+    try {
+      if (isWishlisted) {
+        const existing = wishlistIds.find((item: any) => item.variant_id === currentVariantId);
+
+        if (existing) {
+          const { error } = await supabase.from('wishlists').delete().eq('id', existing.id);
+          if (error) throw error;
+        }
+
+        queryClient.setQueryData(['wishlistIds', user.id], (old: any) =>
+          old ? old.filter((item: any) => item.variant_id !== currentVariantId) : []
+        );
+
+        toast.success('Removed from wishlist', {
+          style: { background: '#FFFFFF', color: '#171717', border: '1px solid #D4AF37', fontWeight: '600' },
+          icon: <Heart className="w-4 h-4 text-[#D4AF37] fill-[#D4AF37]" />
+        });
+      } else {
+        const { error } = await supabase.from('wishlists').insert({
+          user_id: user.id,
+          variant_id: currentVariantId,
+        });
+
+        if (error && error.code !== '23505') {
+          throw error;
+        }
+
+        if (!error || error.code === '23505') {
+          queryClient.setQueryData(['wishlistIds', user.id], (old: any) => {
+            if (!old) return [{ id: 'temp', variant_id: currentVariantId }];
+            if (!old.some((item: any) => item.variant_id === currentVariantId)) {
+              return [...old, { id: 'temp', variant_id: currentVariantId }];
+            }
+            return old;
+          });
+        }
+
+        if (!error) {
+          toast.success('Added to wishlist', {
+            style: { background: '#F0FDF4', color: '#166534', border: '1px solid #BBF7D0', fontWeight: '600' },
+            icon: <Check className="w-4 h-4 text-[#166534]" />
+          });
+        }
+      }
+      queryClient.invalidateQueries({ queryKey: ['wishlistIds'] });
+      queryClient.invalidateQueries({ queryKey: ['wishlist'] });
+    } catch (err) {
+      toast.error('Failed to update wishlist');
+    }
+  };
+
   return (
-    <Link 
-      to={`/products/${product.id}`} 
+    <Link
+      to={`/products/${product.id}`}
       className={`group flex bg-white rounded-2xl overflow-hidden border border-neutral-100 shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.08)] transition-all duration-300 relative ${view === 'grid' ? 'flex-col' : 'flex-row h-56'}`}
     >
       {/* Image Area - Edge-to-Edge */}
       <div className={`relative bg-transparent p-6 flex items-center justify-center overflow-hidden ${view === 'grid' ? 'aspect-[4/3]' : 'w-1/3 min-w-[200px]'}`}>
-        
+
         {/* Compare Overlay (Top Left) */}
         <button
           onClick={handleCompare}
-          className={`absolute top-3 left-3 z-10 rounded-full p-2 transition-colors shadow-sm ${isCompared
-              ? 'bg-[#3D0324] text-white hover:bg-[#2A0219]'
-              : 'bg-white/80 text-[#3D0324] hover:bg-[#3D0324] hover:text-white'
+          className={`absolute top-3 left-3 z-10 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-all duration-300 ${isCompared
+            ? 'bg-[#3D0324] text-white hover:bg-white hover:text-[#3D0324] hover:ring-2 hover:ring-[#3D0324]'
+            : 'bg-white text-[#3D0324] hover:bg-[#3D0324] hover:text-white'
             }`}
           title="Compare"
         >
-          <Scale className="w-4 h-4" />
+          <Scale className="w-5 h-5" />
+        </button>
+
+        {/* Wishlist Overlay (Top Right) */}
+        <button
+          onClick={handleWishlist}
+          className={`absolute top-3 right-3 z-10 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-all duration-300 ${isWishlisted
+            ? 'bg-[#3D0324] text-white hover:bg-white hover:text-[#3D0324] hover:ring-2 hover:ring-[#3D0324]'
+            : 'bg-white text-[#3D0324] hover:bg-[#3D0324] hover:text-white'
+            }`}
+          title={isWishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
+        >
+          <Heart className={`w-5 h-5 ${isWishlisted ? 'fill-current' : ''}`} />
         </button>
 
         {/* Add to Cart Overlay (Bottom Right on Image) */}
         <button
           onClick={handleCartToggle}
-          className={`absolute bottom-3 right-3 z-10 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-all duration-300 ${
-            isAdding
-              ? 'bg-white text-[#3D0324] ring-2 ring-[#3D0324] scale-110' // STATE 2: Animating Pop
-              : isInCart
+          className={`absolute bottom-3 right-3 z-10 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-all duration-300 ${isAdding
+            ? 'bg-white text-[#3D0324] ring-2 ring-[#3D0324] scale-110' // STATE 2: Animating Pop
+            : isInCart
               ? 'bg-[#3D0324] text-white hover:bg-white hover:text-[#3D0324] hover:ring-2 hover:ring-[#3D0324]' // STATE 3: In Cart
               : 'bg-white text-[#3D0324] hover:bg-[#3D0324] hover:text-white' // STATE 1: Default
-          }`}
+            }`}
           title={isInCart ? 'Remove from cart' : 'Add to Cart'}
         >
           {isAdding ? (
@@ -129,10 +227,10 @@ export default function ProductCard({ product, view = 'grid' }: ProductCardProps
           )}
         </button>
 
-        <img 
-          src={product.imageUrl} 
-          alt={product.name} 
-          className="w-full h-full object-contain mix-blend-multiply brightness-105 contrast-105 group-hover:scale-105 transition-transform duration-500" 
+        <img
+          src={product.imageUrl}
+          alt={product.name}
+          className="w-full h-full object-contain mix-blend-multiply brightness-105 contrast-105 group-hover:scale-105 transition-transform duration-500"
         />
       </div>
 

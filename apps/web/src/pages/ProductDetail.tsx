@@ -6,11 +6,14 @@ import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import { toast } from 'sonner';
 import type { Product } from '@secondeye/types';
+import type { UIProduct } from '../types/ui-product';
 import { formatCurrencyINR } from '@secondeye/utils';
 import LensConfigurator from '../components/product/LensConfigurator';
+import ProductCard, { BASE_COLORS, getSwatchStyle } from '../components/product/ProductCard';
+import { useWishlistIds } from '../hooks/useWishlistIds';
 import { useCart } from '../contexts/CartContext';
 import {
-  MapPin, Box, RefreshCw, ShieldCheck, Share2, Heart,
+  MapPin, Box, RefreshCw, ShieldCheck, Share2, Heart, Check,
   Star, Navigation, Maximize, Eye, Plus, Minus,
   ChevronDown, ChevronUp
 } from 'lucide-react';
@@ -21,8 +24,8 @@ export default function ProductDetail() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { addItem } = useCart();
+  const { wishlistIds } = useWishlistIds();
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
-  const [isWishlisted, setIsWishlisted] = useState(false);
   const [showConfigurator, setShowConfigurator] = useState(false);
   const [openAccordion, setOpenAccordion] = useState<string | null>('details');
   const [pincode, setPincode] = useState('');
@@ -34,6 +37,47 @@ export default function ProductDetail() {
     enabled: !!id,
   });
 
+  const { data: similarProducts, isLoading: isLoadingSimilar } = useQuery({
+    queryKey: ['similarProducts', id],
+    queryFn: async () => {
+      const response = await apiClient.get<Product[]>(`/products/${id}/similar`);
+      return (response || []).map((p: any) => {
+        const variants = p.variants || [];
+        const firstVariant = variants.find((v: any) => v.isActive) || variants[0] || {};
+        const images = firstVariant.images || [];
+        const primaryImg = images.find((i: any) => i.isPrimary)?.imageUrl || images[0]?.imageUrl || 'https://images.unsplash.com/photo-1572635196237-14b3f281503f?auto=format&fit=crop&q=80&w=400&h=400';
+
+        const price = firstVariant.sellingPrice || 0;
+        const originalPrice = firstVariant.mrp || 0;
+        const discount = originalPrice > price ? Math.round(((originalPrice - price) / originalPrice) * 100) : 0;
+
+        const colors = [...new Set(variants.map((v: any) => v.color).filter(Boolean))] as string[];
+
+        return {
+          id: p.id,
+          name: p.productName,
+          brand: p.brandName || 'SecondEye',
+          price,
+          originalPrice,
+          discount,
+          rating: p.averageRating || 4.5,
+          reviewCount: p.reviewCount || 120,
+          frameWidth: firstVariant.frameSize || 'Medium',
+          faceWidth: firstVariant.fitSize || 'Average',
+          colors,
+          category: p.categoryName || 'Eyeglasses',
+          gender: p.gender || 'Unisex',
+          shape: p.frameShape || 'Rectangle',
+          tags: [],
+          imageUrl: primaryImg,
+          _raw: p,
+          defaultVariantId: firstVariant.id
+        } as UIProduct;
+      });
+    },
+    enabled: !!id,
+  });
+
   const activeVariants = product?.variants?.filter((v) => v.isActive) || [];
   const currentVariant =
     activeVariants.find((v) => v.id === selectedVariantId) || activeVariants[0];
@@ -42,29 +86,7 @@ export default function ProductDetail() {
     currentVariant?.images?.find((img) => img.isPrimary)?.imageUrl ||
     currentVariant?.images?.[0]?.imageUrl;
 
-  // Check initial wishlist state
-  useQuery({
-    queryKey: ['wishlistCheck', user?.id, currentVariant?.id],
-    queryFn: async () => {
-      if (!user || !currentVariant) return false;
-      const { data, error } = await supabase
-        .from('wishlists')
-        .select('id')
-        .eq('user_id', user.id)
-        .eq('variant_id', currentVariant.id)
-        .maybeSingle();
-
-      if (error) {
-        console.error('Failed to check wishlist status:', error);
-        return false;
-      }
-
-      const isSaved = !!data;
-      setIsWishlisted(isSaved);
-      return isSaved;
-    },
-    enabled: !!user && !!currentVariant,
-  });
+  const isWishlisted = currentVariant ? wishlistIds.some((item: any) => item.variant_id === currentVariant.id) : false;
 
   const handleSelectLenses = () => {
     if (!user) {
@@ -84,41 +106,66 @@ export default function ProductDetail() {
     if (!currentVariant) return;
 
     try {
-      // Always check DB state to prevent stale local state from causing unique constraint errors
-      const { data: existing } = await supabase
-        .from('wishlists')
-        .select('id')
-        .eq('user_id', user.id)
-        .eq('variant_id', currentVariant.id)
-        .maybeSingle();
+      if (isWishlisted) {
+        const existing = wishlistIds.find((item: any) => item.variant_id === currentVariant.id);
+        
+        if (existing) {
+          const { error } = await supabase
+            .from('wishlists')
+            .delete()
+            .eq('id', existing.id);
+          if (error) throw error;
+        }
 
-      if (existing) {
-        // Row exists — remove it
-        const { error } = await supabase
-          .from('wishlists')
-          .delete()
-          .eq('id', existing.id);
-        if (error) throw error;
-        setIsWishlisted(false);
+        queryClient.setQueryData(['wishlistIds', user.id], (old: any) => 
+          old ? old.filter((item: any) => item.variant_id !== currentVariant.id) : []
+        );
+        
+        queryClient.invalidateQueries({ queryKey: ['wishlistIds'] });
         queryClient.invalidateQueries({ queryKey: ['wishlist'] });
         toast.success('Removed from wishlist', {
           style: {
             background: '#FFFFFF',
-            color: '#D4AF37', // Premium Gold text
-            borderColor: '#D4AF37', // Premium Gold border
+            color: '#171717',
+            border: '1px solid #D4AF37',
             fontWeight: '600',
           },
-        });;
+          icon: <Heart className="w-4 h-4 text-[#D4AF37] fill-[#D4AF37]" />
+        });
       } else {
-        // Row does not exist — insert it
         const { error } = await supabase.from('wishlists').insert({
           user_id: user.id,
           variant_id: currentVariant.id,
         });
-        if (error) throw error;
-        setIsWishlisted(true);
+        
+        if (error && error.code !== '23505') {
+          throw error;
+        }
+        
+        if (!error || error.code === '23505') {
+          queryClient.setQueryData(['wishlistIds', user.id], (old: any) => {
+            if (!old) return [{ id: 'temp', variant_id: currentVariant.id }];
+            if (!old.some((item: any) => item.variant_id === currentVariant.id)) {
+              return [...old, { id: 'temp', variant_id: currentVariant.id }];
+            }
+            return old;
+          });
+        }
+        
+        queryClient.invalidateQueries({ queryKey: ['wishlistIds'] });
         queryClient.invalidateQueries({ queryKey: ['wishlist'] });
-        toast.success('Added to wishlist!');
+
+        if (!error) {
+          toast.success('Added to wishlist!', {
+            style: {
+              background: '#F0FDF4',
+              color: '#166534',
+              border: '1px solid #BBF7D0',
+              fontWeight: '600',
+            },
+            icon: <Check className="w-4 h-4 text-[#166534]" />
+          });
+        }
       }
     } catch (err: any) {
       toast.error(err.message || 'Failed to update wishlist');
@@ -251,16 +298,19 @@ export default function ProductDetail() {
 
             {/* Action Chips */}
             <div className="flex flex-wrap gap-3">
-              <button className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all">
+              <Link to="/stores" className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all">
                 <MapPin className="w-4 h-4" /> Nearby Stores
-              </button>
+              </Link>
               <button className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all">
                 <Maximize className="w-4 h-4" /> 360° View
               </button>
               <button className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all">
                 <Eye className="w-4 h-4" /> Virtual Try-On
               </button>
-              <button className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all">
+              <button 
+                onClick={() => document.getElementById('similar-products-section')?.scrollIntoView({ behavior: 'smooth' })}
+                className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all"
+              >
                 <Navigation className="w-4 h-4" /> Similar
               </button>
             </div>
@@ -334,11 +384,11 @@ export default function ProductDetail() {
                     <button
                       key={variant.id}
                       onClick={() => { setSelectedVariantId(variant.id); setMainImage(null); }}
-                      className={`w-8 h-8 rounded-full border-2 transition-all ${currentVariant?.id === variant.id
-                        ? 'border-[#5A0A2B] ring-2 ring-offset-2 ring-[#5A0A2B] scale-110'
-                        : 'border-neutral-200 hover:border-neutral-400'
+                      className={`w-8 h-8 rounded-full transition-all ${currentVariant?.id === variant.id
+                        ? 'ring-1 ring-offset-2 ring-gray-400 scale-110'
+                        : 'border border-neutral-200 hover:border-neutral-400'
                         }`}
-                      style={{ backgroundColor: variant.color.toLowerCase() }}
+                      style={getSwatchStyle(variant.color)}
                       title={variant.color}
                     />
                   ))}
@@ -558,26 +608,34 @@ export default function ProductDetail() {
         </div>
       </div>
 
-      {/* Cross-Selling (Similar Products Dummy Grid) */}
-      <div className="mt-20 pt-10 border-t border-neutral-200">
+      {/* Cross-Selling (Similar Products) */}
+      <div id="similar-products-section" className="mt-20 pt-10 border-t border-neutral-200">
         <h2 className="font-display text-2xl font-bold text-neutral-900 mb-8 text-center">You May Also Like</h2>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
-          {[1, 2, 3, 4].map(i => (
-            <div key={i} className="flex flex-col gap-3 group cursor-pointer">
-              <div className="aspect-[4/3] bg-white p-4 rounded-xl overflow-hidden relative border border-neutral-100 shadow-sm">
-                <div className="absolute inset-0 bg-[#3D0324]/5 group-hover:bg-transparent transition-colors z-10" />
-                {primaryImage && (
-                  <img src={primaryImage} alt="Similar" className="w-full h-full object-contain object-center group-hover:scale-105 transition-transform duration-500" />
-                )}
+        
+        {isLoadingSimilar ? (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 animate-pulse">
+            {[1, 2, 3, 4].map(i => (
+              <div key={i} className="flex flex-col gap-3">
+                <div className="aspect-[4/3] bg-neutral-200 rounded-xl" />
+                <div className="h-3 bg-neutral-200 w-1/3 rounded" />
+                <div className="h-4 bg-neutral-200 w-3/4 rounded" />
+                <div className="h-4 bg-neutral-200 w-1/2 rounded" />
               </div>
-              <div>
-                <p className="text-xs font-bold text-[#D4AF37] uppercase mb-1">Vincent Chase</p>
-                <h4 className="text-sm font-bold text-neutral-900 truncate">Premium Eyeglasses</h4>
-                <p className="text-sm font-bold mt-1">₹1,999</p>
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        ) : (similarProducts && similarProducts.length > 0) ? (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
+            {similarProducts.map((similarProduct) => (
+              <ProductCard 
+                key={similarProduct.id} 
+                product={similarProduct} 
+                view="grid" 
+              />
+            ))}
+          </div>
+        ) : (
+          <p className="text-center text-neutral-500">No similar products found.</p>
+        )}
       </div>
 
       {/* Lens Configurator Modal */}

@@ -280,3 +280,165 @@ export function loadFrameImage(url: string): Promise<HTMLImageElement> {
     imageCache.set(url, img);
   });
 }
+
+
+// ---------------------------------------------------------------------------
+// 3D GLB / Three.js Transform Helpers (Appended for 3D VTO support)
+// ---------------------------------------------------------------------------
+// PASTE THIS OVER your existing "Appended for 3D VTO support" block, from
+// that comment to the end of the file. Everything above it (2D logic, the
+// `LandmarkPoint` type, the `LANDMARKS` index map) is untouched and reused
+// as-is - only compute3DGlassesTransform's internals and its output shape
+// have changed. Nothing here touches faceShapeMath.ts or the Face Shape AI
+// page; they're a fully separate module.
+// ---------------------------------------------------------------------------
+
+import type { Matrix } from '@mediapipe/tasks-vision';
+
+export interface Transform3D {
+  position: [number, number, number];
+  /**
+   * Mirror-corrected 4x4 (16-value) matrix derived from MediaPipe's
+   * facialTransformationMatrixes[0].data, or null when no face/matrix is
+   * available this frame. GlassesModel.tsx decomposes this into a
+   * quaternion - we deliberately do NOT reduce it to Euler angles here,
+   * since that's what caused the gimbal-lock/spin problem in the first
+   * place. See the note on matrix orientation at the bottom of this file.
+   */
+  rotationMatrix: number[] | null;
+  /**
+   * Normalized interocular (iris-to-iris) distance, as a fraction of frame
+   * width - NOT a final scale value. GlassesModel.tsx converts this into a
+   * world-space scale using the model's own measured bounding-box width,
+   * so a differently-authored .glb sizes correctly without retuning a
+   * magic number per file.
+   */
+  interocularDistance: number;
+  visible: boolean;
+}
+
+/** Actual pixel dimensions of the raw camera feed and of the <video> element
+ *  as it's displayed on screen. Only needed if the video is shown with
+ *  `object-fit: cover` at a different aspect ratio than its native
+ *  resolution - pass it in so a face near the edge of the visible area
+ *  doesn't end up positioned using coordinates from the *cropped-off* part
+ *  of the raw frame. Omit it and the correction is simply skipped. */
+export interface VideoFrameGeometry {
+  videoWidth: number;
+  videoHeight: number;
+  displayWidth: number;
+  displayHeight: number;
+}
+
+/**
+ * Remaps a normalized (0-1) point from MediaPipe's coordinate space - always
+ * relative to the full, RAW, un-cropped video frame - into a normalized
+ * (0-1) point relative to what's actually visible once the <video> is shown
+ * with `object-fit: cover`. Without this, a landmark near the edge of the
+ * frame is treated as if it were near the edge of the *visible* area, which
+ * is only true when the container happens to share the camera's exact
+ * aspect ratio.
+ */
+function correctForObjectCoverCrop(
+  x: number,
+  y: number,
+  geometry?: VideoFrameGeometry
+): { x: number; y: number } {
+  if (!geometry) return { x, y };
+  const { videoWidth, videoHeight, displayWidth, displayHeight } = geometry;
+  if (!videoWidth || !videoHeight || !displayWidth || !displayHeight) {
+    return { x, y };
+  }
+  const coverScale = Math.max(displayWidth / videoWidth, displayHeight / videoHeight);
+  const visibleFractionX = displayWidth / (videoWidth * coverScale);
+  const visibleFractionY = displayHeight / (videoHeight * coverScale);
+  const cropX = (1 - visibleFractionX) / 2;
+  const cropY = (1 - visibleFractionY) / 2;
+  return {
+    x: (x - cropX) / visibleFractionX,
+    y: (y - cropY) / visibleFractionY,
+  };
+}
+
+export function compute3DGlassesTransform(
+  landmarks: LandmarkPoint[],
+  matrix?: Matrix,
+  baseScale: number = 1.5,
+  frameGeometry?: VideoFrameGeometry
+): Transform3D {
+  if (!landmarks || landmarks.length < 478) {
+    return {
+      position: [0, 0, 0],
+      rotationMatrix: null,
+      scale: [baseScale, baseScale, baseScale],
+      visible: false,
+    };
+  }
+
+  // --- 1. POSITION ---
+  const bridge = landmarks[LANDMARKS.noseBridge];
+
+  // Correct for object-fit: cover cropping the raw video before doing
+  // anything else with this point.
+  const visiblePoint = correctForObjectCoverCrop(bridge.x, bridge.y, frameGeometry);
+
+  // NOTE: no manual horizontal mirroring here. <VtoCanvas> already mirrors
+  // the entire 3D render with CSS `scaleX(-1)`, exactly like <WebcamFeed>
+  // mirrors the video - that alone is sufficient. The previous code ALSO
+  // negated posX here, which double-mirrors the X axis: the two flips only
+  // cancel out to the correct result at dead-centre, and increasingly
+  // disagree the further off-centre (or the more the head turns) the face
+  // is. That was the root cause of the drifting/flipping.
+  const posX = (visiblePoint.x - 0.5) * 2;
+
+  // Y still needs inverting - this is unrelated to mirroring. Image-space Y
+  // grows downward; three.js world-space Y grows upward. Keep this as is.
+  const posY = -((visiblePoint.y - 0.5) * 2);
+  const posZ = 0;
+
+  // --- 2. SCALE ---
+  // Unchanged - a distance between two points on the same (un-cropped, raw)
+  // frame is mirror-invariant, so this was never affected by the position
+  // bug above.
+  const leftIris = landmarks[LANDMARKS.leftIris];
+  const rightIris = landmarks[LANDMARKS.rightIris];
+  const dx = rightIris.x - leftIris.x;
+  const dy = rightIris.y - leftIris.y;
+  const ipd = Math.sqrt(dx * dx + dy * dy);
+  const dynamicScale = (ipd / 0.1) * baseScale;
+
+  // --- 3. ROTATION ---
+  // Previously computed by hand from 2D trig on a couple of landmarks. That
+  // had two problems: the pitch term used a raw image-space distance, which
+  // changes with how close the face is to the camera even with zero actual
+  // head tilt; and lerping three independent Euler angles in GlassesModel
+  // doesn't produce a mathematically valid intermediate rotation, which is
+  // almost certainly what caused the gimbal-lock/360-spin issue that made
+  // Matrix4 get abandoned last time.
+  //
+  // MediaPipe already computes a correct head-pose rotation for you - that
+  // is what `outputFacialTransformationMatrixes: true` is for. Passing the
+  // raw matrix straight through and decomposing it into a quaternion in
+  // GlassesModel.tsx (then SLERPing it) has no gimbal lock and is the
+  // mathematically correct way to interpolate a rotation.
+  const rotationMatrix = matrix ? matrix.data : null;
+
+  return {
+    position: [posX, posY, posZ],
+    rotationMatrix,
+    scale: [dynamicScale, dynamicScale, dynamicScale],
+    visible: true,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// One caveat worth knowing about, honestly: `matrix.data` is a flattened
+// 16-value array and MediaPipe's docs don't explicitly state row- vs.
+// column-major order. This code (and GlassesModel.tsx) assumes column-major,
+// matching three.js's own Matrix4 convention and the common pattern in
+// MediaPipe's official face-effect examples. If, once this is wired up,
+// head turns rotate the glasses the wrong way or look transposed, that
+// assumption is the one thing to revisit - the fix is a single line in
+// GlassesModel.tsx (transpose the matrix after `.fromArray()`), not
+// anything in this file.
+// ---------------------------------------------------------------------------

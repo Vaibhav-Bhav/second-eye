@@ -102,7 +102,7 @@ export async function getProfile(req: Request, res: Response, next: NextFunction
 
     const { data: profile, error } = await supabaseAdmin
       .from('users')
-      .select('id, full_name, email, is_active, roles(role_name), branch_id, branches(branch_name)')
+      .select('id, full_name, email, phone, gender, is_active, roles(role_name), branch_id, branches(branch_name)')
       .eq('id', userId)
       .single();
 
@@ -126,6 +126,50 @@ export async function getProfile(req: Request, res: Response, next: NextFunction
       message: 'Profile retrieved successfully.',
       data: responseData,
     });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function changePassword(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    const userId = req.user?.id;
+    if (!userId) {
+      throw new ApiError(401, 'UNAUTHORIZED', 'Not authenticated.');
+    }
+
+    // Fetch user email to verify current password
+    const { data: profile } = await supabaseAdmin
+      .from('users')
+      .select('email')
+      .eq('id', userId)
+      .single();
+
+    if (!profile?.email) {
+      throw new ApiError(404, 'USER_NOT_FOUND', 'User profile not found.');
+    }
+
+    // Verify current password by attempting to sign in
+    const { data: signInData, error: signInError } = await supabaseAdmin.auth.signInWithPassword({
+      email: profile.email,
+      password: currentPassword,
+    });
+
+    if (signInError || !signInData.session) {
+      throw new ApiError(401, 'INVALID_PASSWORD', 'Current password is incorrect.');
+    }
+
+    // Update the password
+    const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(userId, {
+      password: newPassword,
+    });
+
+    if (updateError) {
+      throw new ApiError(500, 'UPDATE_FAILED', 'Failed to update password.');
+    }
+
+    res.status(200).json({ success: true, message: 'Password updated successfully.', data: {} });
   } catch (err) {
     next(err);
   }

@@ -173,7 +173,7 @@ export default function SiteLayout() {
                 <Icon d={icons.heart} className="h-[22px] w-[22px]" />
                 <span className="text-[11px] font-semibold hidden xl:block">Wishlist</span>
                 {wishlistItems.length > 0 && (
-                  <span className="absolute -top-1 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#3D0324] px-1 text-[10px] font-bold text-white shadow-sm">
+                  <span className="absolute -top-1 -right-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#3D0324] px-1 text-[10px] font-bold text-white shadow-sm">
                     {wishlistItems.length > 9 ? '9+' : wishlistItems.length}
                   </span>
                 )}
@@ -224,6 +224,7 @@ export default function SiteLayout() {
                     >
                       My Orders
                     </Link>
+
                     <button
                       onClick={() => {
                         setProfileOpen(false);

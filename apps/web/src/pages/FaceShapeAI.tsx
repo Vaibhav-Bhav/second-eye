@@ -252,7 +252,7 @@ export default function FaceShapeAI() {
             <ScanFace className="h-8 w-8 text-primary" />
           </div>
           <h1 className="font-display text-4xl font-bold text-primary mb-4">Discover Your Face Shape</h1>
-          <p className="text-neutral-600 text-lg">
+          <p className="text-[#262626] text-lg">
             Upload a photo to our AI engine. We'll analyze your facial structure and instantly recommend frames that suit you best.
           </p>
         </div>
@@ -263,8 +263,8 @@ export default function FaceShapeAI() {
           {/* LOADING INIT STATE */}
           {aiState === 'loading' && (
             <div className="p-16 text-center flex flex-col items-center justify-center min-h-[400px]">
-              <div className="h-12 w-12 rounded-full border-4 border-surface border-t-primary animate-spin mb-4"></div>
-              <p className="text-neutral-600">Initializing AI Model...</p>
+              <div className="h-12 w-12 rounded-full border-4 border-neutral-100 border-t-[#5A0A2B] animate-spin mb-4"></div>
+              <p className="text-[#262626]">Initializing AI Model...</p>
             </div>
           )}
 
@@ -273,19 +273,19 @@ export default function FaceShapeAI() {
             <div className="p-8 md:p-16 text-center">
               <div className="grid md:grid-cols-2 gap-8 items-center">
                 <div className="space-y-4 text-left order-2 md:order-1">
-                  <h3 className="font-display text-2xl font-bold text-primary">How it works:</h3>
-                  <ul className="space-y-4 text-neutral-600">
-                    <li className="flex items-center gap-3"><div className="h-6 w-6 rounded-full bg-surface flex items-center justify-center text-xs font-bold text-primary">1</div> Keep phone/webcam at eye level.</li>
-                    <li className="flex items-center gap-3"><div className="h-6 w-6 rounded-full bg-surface flex items-center justify-center text-xs font-bold text-primary">2</div> Face a light source directly to avoid heavy shadows.</li>
-                    <li className="flex items-center gap-3"><div className="h-6 w-6 rounded-full bg-surface flex items-center justify-center text-xs font-bold text-primary">3</div> Tie hair back and remove glasses.</li>
-                    <li className="flex items-center gap-3"><div className="h-6 w-6 rounded-full bg-surface flex items-center justify-center text-xs font-bold text-primary">4</div> Keep a neutral expression and fit face inside the oval.</li>
+                  <h3 className="font-display text-2xl font-bold text-[#171717]">How it works:</h3>
+                  <ul className="space-y-4 text-[#262626]">
+                    <li className="flex items-center gap-3"><div className="h-6 w-6 rounded-full bg-white border border-neutral-200 flex items-center justify-center text-xs font-bold text-[#171717]">1</div> Keep phone/webcam at eye level.</li>
+                    <li className="flex items-center gap-3"><div className="h-6 w-6 rounded-full bg-white border border-neutral-200 flex items-center justify-center text-xs font-bold text-[#171717]">2</div> Face a light source directly to avoid heavy shadows.</li>
+                    <li className="flex items-center gap-3"><div className="h-6 w-6 rounded-full bg-white border border-neutral-200 flex items-center justify-center text-xs font-bold text-[#171717]">3</div> Tie hair back and remove glasses.</li>
+                    <li className="flex items-center gap-3"><div className="h-6 w-6 rounded-full bg-white border border-neutral-200 flex items-center justify-center text-xs font-bold text-[#171717]">4</div> Keep a neutral expression and fit face inside the oval.</li>
                   </ul>
                   <p className="text-xs text-neutral-500 italic mt-6 border-t border-neutral-300/40 pt-4">
                     * Your privacy is guaranteed. Images are processed locally on your device and are never saved to our servers.
                   </p>
                 </div>
 
-                <div className="order-1 md:order-2 border-2 border-dashed border-neutral-300 rounded-2xl p-8 bg-surface flex flex-col items-center justify-center min-h-[300px] overflow-hidden">
+                <div className="order-1 md:order-2 border-2 border-dashed border-neutral-200 rounded-2xl p-8 bg-neutral-50 flex flex-col items-center justify-center min-h-[300px] overflow-hidden">
                   {isCameraOpen ? (
                     <div className="w-full flex flex-col items-center">
 
@@ -327,10 +327,10 @@ export default function FaceShapeAI() {
 
                       {/* Action Buttons */}
                       <div className="flex gap-4 w-full max-w-sm">
-                        <button onClick={capturePhoto} className="flex-1 rounded-xl border border-primary bg-primary py-3.5 text-sm font-bold text-white hover:bg-primary/90 flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-md">
+                        <button onClick={capturePhoto} className="flex-1 rounded-xl border border-[#5A0A2B] bg-[#5A0A2B] py-3.5 text-sm font-bold text-white hover:bg-[#3D0324] flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-md">
                           <Camera className="h-4 w-4" /> CAPTURE
                         </button>
-                        <button onClick={stopCamera} className="flex-1 rounded-xl border border-neutral-300 bg-white py-3.5 text-sm font-bold text-primary hover:bg-neutral-50 flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm">
+                        <button onClick={stopCamera} className="flex-1 rounded-xl border border-neutral-200 bg-white py-3.5 text-sm font-bold text-[#171717] hover:bg-neutral-50 flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm">
                           CANCEL
                         </button>
                       </div>
@@ -338,13 +338,13 @@ export default function FaceShapeAI() {
                   ) : (
                     <>
                       <Camera className="h-12 w-12 text-neutral-400 mb-4" />
-                      <button onClick={startCamera} className="w-full rounded-md border border-primary bg-primary py-3 text-sm font-bold text-white hover:bg-primary/90 flex items-center justify-center gap-2 mb-3 cursor-pointer transition-colors">
+                      <button onClick={startCamera} className="w-full rounded-md border border-[#5A0A2B] bg-[#5A0A2B] py-3 text-sm font-bold text-white hover:bg-[#3D0324] flex items-center justify-center gap-2 mb-3 cursor-pointer transition-colors">
                         <Camera className="h-4 w-4" /> TAKE PHOTO
                       </button>
 
                       <input type="file" onChange={handleFileUpload} accept="image/*" className="hidden" id="upload-file" />
                       <label htmlFor="upload-file" className="w-full cursor-pointer">
-                        <div className="w-full rounded-md border border-neutral-300 bg-white py-3 text-sm font-bold text-primary hover:bg-neutral-50 flex items-center justify-center gap-2 cursor-pointer transition-colors">
+                        <div className="w-full rounded-md border border-[#5A0A2B] bg-white py-3 text-sm font-bold text-[#5A0A2B] hover:bg-neutral-50 flex items-center justify-center gap-2 cursor-pointer transition-colors">
                           <Upload className="h-4 w-4" /> UPLOAD IMAGE
                         </div>
                       </label>
@@ -384,10 +384,10 @@ export default function FaceShapeAI() {
                 {aiState === 'analyzing' && (
                   <div className="absolute inset-0 bg-white/70 backdrop-blur-sm flex flex-col items-center justify-center z-10">
                     <div className="relative">
-                      <div className="h-16 w-16 rounded-full border-4 border-surface border-t-primary animate-spin"></div>
-                      <Sparkles className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-6 w-6 text-secondary-dark animate-pulse" />
+                      <div className="h-16 w-16 rounded-full border-4 border-neutral-100 border-t-[#5A0A2B] animate-spin"></div>
+                      <Sparkles className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-6 w-6 text-[#5A0A2B] animate-pulse" />
                     </div>
-                    <p className="mt-4 font-bold text-primary animate-pulse">Analyzing...</p>
+                    <p className="mt-4 font-bold text-[#171717] animate-pulse">Analyzing...</p>
                   </div>
                 )}
               </div>

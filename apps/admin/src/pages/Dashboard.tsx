@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import {
   BarChart,
@@ -59,19 +60,22 @@ export default function Dashboard() {
   return (
     <div className="space-y-6">
       {/* Greeting */}
-      <div>
-        <h2 className="text-2xl font-bold text-neutral-900 font-display">
-          Welcome back, {user?.fullName?.split(' ')[0] ?? 'Admin'}
-        </h2>
-        <p className="mt-1 text-sm text-neutral-600">
-          Here's what's happening
-          {user?.role === 'Branch Manager'
-            ? ' at your branch'
-            : selectedBranchId !== 'ALL'
-            ? ` at ${selectedBranchName}`
-            : ' across all branches'}
-          .
-        </p>
+      <div className="flex justify-between items-start mb-6">
+        <div>
+          <h2 className="text-2xl font-bold text-neutral-900 font-display">
+            Welcome back, {user?.fullName?.split(' ')[0] ?? 'Admin'}
+          </h2>
+          <p className="mt-1 text-sm text-neutral-600">
+            Here's what's happening
+            {user?.role === 'Branch Manager'
+              ? ' at your branch'
+              : selectedBranchId !== 'ALL'
+              ? ` at ${selectedBranchName}`
+              : ' across all branches'}
+            .
+          </p>
+        </div>
+        {user?.role === 'Owner' && <BranchSwitcher />}
       </div>
 
       {/* KPI Cards */}
@@ -332,6 +336,99 @@ function EmptyState({ message }: { message: string }) {
         📋
       </div>
       <p className="text-sm text-neutral-600">{message}</p>
+    </div>
+  );
+}
+
+function BranchSwitcher() {
+  const { selectedBranchId, setSelectedBranchId } = useBranch();
+  const queryClient = useQueryClient();
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [pendingBranchId, setPendingBranchId] = useState<string>('');
+  const [isSwitching, setIsSwitching] = useState(false);
+
+  const { data: branches } = useQuery({
+    queryKey: ['admin', 'branches'],
+    queryFn: () => apiClient.get<any[]>('/settings/branches'),
+  });
+
+  const handleSelectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const val = e.target.value;
+    if (val !== selectedBranchId) {
+      setPendingBranchId(val);
+      setIsModalOpen(true);
+    }
+  };
+
+  const confirmSwitch = async () => {
+    setIsSwitching(true);
+    // Update context & local storage
+    setSelectedBranchId(pendingBranchId);
+    // Invalidate all admin queries to refetch data with new branch context
+    await queryClient.invalidateQueries();
+    setIsSwitching(false);
+    setIsModalOpen(false);
+  };
+
+  const getBranchName = (id: string) => {
+    if (id === 'ALL') return 'All Branches';
+    const b = branches?.find((b) => b.id === id);
+    return b ? (b.branchName ?? b.branch_name) : id;
+  };
+
+  return (
+    <div className="relative mr-2 shrink-0">
+      <select
+        value={selectedBranchId}
+        onChange={handleSelectChange}
+        className="appearance-none bg-white border border-slate-300 text-slate-700 text-sm rounded-md pl-3 pr-8 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary shadow-sm cursor-pointer"
+        style={{
+          backgroundImage: `url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e")`,
+          backgroundPosition: 'right 0.5rem center',
+          backgroundRepeat: 'no-repeat',
+          backgroundSize: '1.5em 1.5em',
+        }}
+      >
+        <option value="ALL">All Branches</option>
+        {branches?.map((b) => (
+          <option key={b.id} value={b.id}>
+            {b.branchName ?? b.branch_name}
+          </option>
+        ))}
+      </select>
+
+      {/* Confirmation Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-sm p-6 relative">
+            <h3 className="text-lg font-semibold text-neutral-900 mb-2">Switch Branch?</h3>
+            <p className="text-sm text-neutral-600 mb-6 text-left whitespace-normal">
+              Are you sure you want to switch the dashboard view to <span className="font-semibold text-neutral-800">{getBranchName(pendingBranchId)}</span>?
+            </p>
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                className="px-4 py-2 text-sm font-medium text-neutral-600 hover:bg-neutral-100 rounded-md transition-colors"
+                onClick={() => setIsModalOpen(false)}
+                disabled={isSwitching}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="px-4 py-2 text-sm font-medium text-white bg-primary hover:bg-primary/90 rounded-md transition-colors flex items-center gap-2"
+                onClick={confirmSwitch}
+                disabled={isSwitching}
+              >
+                {isSwitching && (
+                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                )}
+                Confirm
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

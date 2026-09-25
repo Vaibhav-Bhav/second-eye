@@ -14,6 +14,7 @@ import {
   updateProduct,
   archiveProduct,
   restoreProduct,
+  getSimilarProducts,
 } from '../controllers/products.controller';
 import { importProducts } from '../controllers/import.controller';
 import { notImplemented } from '../controllers/_stub.controller';
@@ -46,6 +47,7 @@ router.get('/compare', notImplemented);                // 4.6 Product Comparison
 router.get('/:id', getProductById);                     // 4.2 Get Product Details
 router.get('/:id/variants', getProductVariants);        // 4.3 Get Product Variants
 router.get('/:id/related', getRelatedProducts);         // 4.4 Get Related Products
+router.get('/:id/similar', getSimilarProducts);         // Fallback logic similarity
 
 // Create a schema that allows the variants array to pass through middleware
 const createProductSchema = productSchema.extend({

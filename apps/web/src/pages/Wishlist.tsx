@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { Heart } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -115,6 +116,12 @@ export default function Wishlist() {
     enabled: !!user,
   });
 
+  const [hiddenItems, setHiddenItems] = useState<string[]>([]);
+
+  const handleRemoveFromWishlist = (productId: string) => {
+    setHiddenItems(prev => [...prev, productId]);
+  };
+
   if (!user) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-20 text-center">
@@ -149,8 +156,13 @@ export default function Wishlist() {
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-4">
-          {wishlistItems.map((product) => (
-            <ProductCard key={product.id} product={mapToUIProduct(product)} />
+          {wishlistItems.filter(p => !hiddenItems.includes(p.id)).map((product) => (
+            <ProductCard 
+              key={product.id} 
+              product={mapToUIProduct(product)} 
+              isWishlistedProp={true}
+              onRemoveFromWishlist={handleRemoveFromWishlist}
+            />
           ))}
         </div>
       )}

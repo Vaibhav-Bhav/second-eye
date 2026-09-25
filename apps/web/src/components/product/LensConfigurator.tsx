@@ -6,7 +6,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'sonner';
 import { formatCurrencyINR } from '@secondeye/utils';
 import type { LensOption, ProductVariant, Product } from '@secondeye/types';
-import { PrescriptionValuePicker } from './PrescriptionValuePicker';
+import { PrescriptionValuePicker } from '../ui/PrescriptionValuePicker';
+import { apiClient } from '../../lib/api-client';
 
 interface LensPackageRow {
   id: string;
@@ -35,7 +36,7 @@ interface PrescriptionForm {
   patientPhone: string;
 }
 
-type PowerSubmissionMethod = 'manual' | 'upload' | 'later' | null;
+type PowerSubmissionMethod = 'manual' | 'upload' | 'later' | 'saved' | null;
 
 interface LensConfiguratorProps {
   isOpen: boolean;
@@ -65,6 +66,7 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
   const [selectedPackage, setSelectedPackage] = useState<LensPackageRow | null>(null);
   const [powerSubmissionMethod, setPowerSubmissionMethod] = useState<PowerSubmissionMethod>(null);
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
+  const [selectedSavedPrescriptionId, setSelectedSavedPrescriptionId] = useState<string | null>(null);
   
   const [activePicker, setActivePicker] = useState<{ field: keyof PrescriptionForm, type: 'sph_cyl' | 'axis', title: string } | null>(null);
   
@@ -105,6 +107,16 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
     enabled: isOpen,
   });
 
+  // Fetch saved prescriptions
+  const { data: savedPrescriptions = [] } = useQuery({
+    queryKey: ['saved-prescriptions'],
+    queryFn: async () => {
+      const data = await apiClient.get<any[]>('/profile/prescription');
+      return Array.isArray(data) ? data : [];
+    },
+    enabled: isOpen && !!user,
+  });
+
   const isZeroPower = selectedLensOption?.lens_name === 'Zero Power';
   const totalSteps = isZeroPower ? 2 : 3;
 
@@ -124,9 +136,54 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
         if (powerSubmissionMethod === 'later') {
           prescriptionData = { type: 'later' };
         } else if (powerSubmissionMethod === 'upload') {
+          // Auto-save upload to profile in background
+          if (uploadedFile) {
+            const formData = new FormData();
+            formData.append('prescriptionImage', uploadedFile);
+            formData.append('type', 'upload');
+            formData.append('name', 'Checkout Prescription - ' + new Date().toLocaleDateString());
+            supabase.auth.getSession().then(({ data }) => {
+              const token = data.session?.access_token;
+              const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5000/api/v1';
+              fetch(`${BASE_URL}/profile/prescription/upload`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` },
+                body: formData
+              }).catch(console.error);
+            });
+          }
           // Mock upload: in real life, upload to storage bucket and get URL
           prescriptionData = { type: 'upload', fileName: uploadedFile?.name || 'prescription.pdf' };
+        } else if (powerSubmissionMethod === 'saved') {
+          const selected = savedPrescriptions.find(p => p.id === selectedSavedPrescriptionId);
+          if (selected) {
+            prescriptionData = {
+              type: selected.type,
+              ...(selected.type === 'manual' ? {
+                rightSph: selected.details?.odSph || '',
+                rightCyl: selected.details?.odCyl || '',
+                rightAxis: selected.details?.odAxis || '',
+                leftSph: selected.details?.osSph || '',
+                leftCyl: selected.details?.osCyl || '',
+                leftAxis: selected.details?.osAxis || '',
+                patientName: user?.fullName || 'Saved User',
+                patientPhone: 'N/A'
+              } : { fileName: selected.imageUrl }),
+              savedPrescriptionId: selected.id
+            };
+          }
         } else {
+          // Auto-save manual to profile in background
+          apiClient.post('/profile/prescription', { 
+            type: 'manual', 
+            name: 'Checkout Prescription - ' + new Date().toLocaleDateString(),
+            details: {
+              odSph: prescription.rightSph, odCyl: prescription.rightCyl, odAxis: prescription.rightAxis, odAdd: '',
+              osSph: prescription.leftSph, osCyl: prescription.leftCyl, osAxis: prescription.leftAxis, osAdd: '',
+              pd: ''
+            }
+          }).catch(console.error);
+
           prescriptionData = {
             type: 'manual',
             rightSph: prescription.rightSph,
@@ -180,6 +237,7 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
     if (step === 2) {
       if (powerSubmissionMethod === 'later') return true;
       if (powerSubmissionMethod === 'upload') return !!uploadedFile;
+      if (powerSubmissionMethod === 'saved') return !!selectedSavedPrescriptionId;
       if (powerSubmissionMethod === 'manual') {
         return prescription.patientName.trim() !== '' && prescription.patientPhone.trim() !== '';
       }
@@ -351,6 +409,21 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                         <p className="mt-1 text-xs text-neutral-500">Type in your SPH, CYL, and AXIS values.</p>
                       </div>
                     </button>
+
+                    {user && (
+                      <button
+                        onClick={() => setPowerSubmissionMethod('saved')}
+                        className="w-full flex items-center gap-4 rounded-xl border-2 border-gray-200 bg-gray-50 p-4 text-left hover:border-primary hover:bg-primary/5 transition-all"
+                      >
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white border border-gray-200 text-primary">
+                          <ClipboardList className="h-5 w-5" />
+                        </div>
+                        <div>
+                          <p className="font-bold text-neutral-900">Choose from Saved Prescriptions</p>
+                          <p className="mt-1 text-xs text-neutral-500">Select a prescription you have saved to your profile.</p>
+                        </div>
+                      </button>
+                    )}
                   </div>
                 </>
               ) : powerSubmissionMethod === 'upload' ? (
@@ -478,6 +551,46 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                 <h3 className="text-lg font-bold text-neutral-900 mb-2">We'll get your power later!</h3>
                 <p className="text-sm text-neutral-600">You can proceed with checkout now. Our team will contact you to collect your prescription, or you can update it in your account within 15 days.</p>
                 <button onClick={() => setPowerSubmissionMethod(null)} className="mt-6 text-sm font-bold text-primary hover:underline">Choose a different option</button>
+              </div>
+            ) : powerSubmissionMethod === 'saved' ? (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-sm font-bold text-neutral-900">Select a Saved Prescription</h3>
+                  <button onClick={() => setPowerSubmissionMethod(null)} className="text-xs font-bold text-primary hover:underline">Change</button>
+                </div>
+                {savedPrescriptions.length === 0 ? (
+                  <p className="text-sm text-neutral-500 text-center py-4">No saved prescriptions found in your profile.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {savedPrescriptions.map(p => (
+                      <button
+                        key={p.id}
+                        onClick={() => setSelectedSavedPrescriptionId(p.id)}
+                        className={`w-full text-left p-4 border-2 rounded-xl transition-all ${
+                          selectedSavedPrescriptionId === p.id ? 'border-primary bg-primary/5 shadow-sm' : 'border-gray-200 hover:border-neutral-300 bg-white'
+                        }`}
+                      >
+                        <div className="flex items-center gap-4">
+                          <div className="h-12 w-12 bg-gray-50 rounded-lg flex items-center justify-center shrink-0 border border-gray-100 overflow-hidden">
+                            {p.type === 'upload' ? (
+                              p.imageUrl ? <img src={p.imageUrl} alt="Prescription" className="h-full w-full object-cover" /> : <ClipboardList className="h-5 w-5 text-gray-400" />
+                            ) : (
+                              <Edit3 className="h-5 w-5 text-gray-400" />
+                            )}
+                          </div>
+                          <div>
+                            <h4 className="font-bold text-sm text-neutral-900">{p.name || 'Unnamed Prescription'}</h4>
+                            <p className="text-xs text-gray-500 font-medium uppercase tracking-wider mt-1">{p.type === 'upload' ? 'Uploaded PDF' : 'Manual Entry'}</p>
+                            <p className="text-xs text-neutral-400 mt-1">Added on {new Date(p.createdAt).toLocaleDateString()}</p>
+                            {p.type === 'manual' && p.details && (
+                              <p className="text-xs text-neutral-700 mt-2 font-medium">OD: {p.details.odSph || '0'} | OS: {p.details.osSph || '0'}</p>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             ) : null}
             </div>

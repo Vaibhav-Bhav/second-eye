@@ -1,9 +1,6 @@
 import { useState, Suspense } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
-import { useBranch } from '../../contexts/BranchContext';
-import { apiClient } from '../../lib/api-client';
 /* ------------------------------------------------------------------ */
 /* SVG icon helpers — lightweight inline icons to avoid adding a dep   */
 /* ------------------------------------------------------------------ */
@@ -202,7 +199,6 @@ export default function AdminLayout() {
           {/* User info */}
           {user && (
             <div className="flex items-center gap-3">
-              {user.role === 'Owner' && <BranchSwitcher />}
 
               <div className="hidden sm:flex items-center text-right min-w-0 gap-3">
                 {user.role === 'Branch Manager' && user.branchName && (
@@ -287,33 +283,3 @@ function getPageTitle(pathname: string): string {
   return map[pathname] ?? 'SecondEye Admin';
 }
 
-function BranchSwitcher() {
-  const { selectedBranchId, setSelectedBranchId } = useBranch();
-  const { data: branches } = useQuery({
-    queryKey: ['admin', 'branches'],
-    queryFn: () => apiClient.get<any[]>('/settings/branches'),
-  });
-
-  return (
-    <div className="relative mr-2">
-      <select
-        value={selectedBranchId}
-        onChange={(e) => setSelectedBranchId(e.target.value)}
-        className="appearance-none bg-white border border-slate-300 text-slate-700 text-sm rounded-md pl-3 pr-8 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary shadow-sm cursor-pointer"
-        style={{
-          backgroundImage: `url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e")`,
-          backgroundPosition: 'right 0.5rem center',
-          backgroundRepeat: 'no-repeat',
-          backgroundSize: '1.5em 1.5em',
-        }}
-      >
-        <option value="ALL">All Branches</option>
-        {branches?.map((b) => (
-          <option key={b.id} value={b.id}>
-            {b.branchName ?? b.branch_name}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}

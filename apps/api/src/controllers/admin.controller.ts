@@ -4,11 +4,18 @@ import { ApiError } from '../middleware/error.middleware';
 
 // ── GET /admin/dashboard ─────────────────────────────────────────────
 // Returns KPIs, recent orders, and low-stock items.
-// Branch Manager: scoped to their branch. Owner: sees everything.
+// Branch Manager: scoped to their branch. Owner: sees everything or scoped to selected branch.
 export async function getDashboard(req: Request, res: Response, next: NextFunction) {
   try {
     const user = req.user!;
-    const branchFilter = user.role === 'Branch Manager' ? user.branchId : null;
+    let branchFilter = user.role === 'Branch Manager' ? user.branchId : null;
+
+    if (user.role === 'Owner' || (user.role as string) === 'System Owner') {
+      const queryBranch = req.query.branchId as string;
+      if (queryBranch && queryBranch.toUpperCase() !== 'ALL') {
+        branchFilter = queryBranch;
+      }
+    }
 
     // ── Revenue: payment_status = 'Success' AND order_status != 'Cancelled' ──
     // Only sum orders that were actually paid and not cancelled.

@@ -367,6 +367,80 @@ export async function getRelatedProducts(req: Request, res: Response, next: Next
 }
 
 /* ------------------------------------------------------------------ */
+/* GET /products/:id/similar                                           */
+/* Fallback logic for small inventory: Match Category+Shape+Gender,    */
+/* then Category+Shape, then Category. Exclude self, limit 4.           */
+/* ------------------------------------------------------------------ */
+export async function getSimilarProducts(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { id } = req.params;
+
+    const { data: current, error: currentErr } = await supabaseAdmin
+      .from('products')
+      .select('category_id, frame_shape, gender')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (currentErr) throw new ApiError(500, 'QUERY_ERROR', currentErr.message);
+    if (!current) throw new ApiError(404, 'NOT_FOUND', 'Product not found.');
+
+    let results: any[] = [];
+    const limit = 4;
+
+    // Condition 1: category, frame_shape, gender
+    const { data: cond1 } = await supabaseAdmin
+      .from('products')
+      .select(PRODUCT_SELECT)
+      .eq('category_id', current.category_id)
+      .eq('frame_shape', current.frame_shape)
+      .eq('gender', current.gender)
+      .neq('id', id)
+      .is('deleted_at', null)
+      .eq('is_active', true)
+      .limit(limit);
+
+    if (cond1) results.push(...cond1);
+
+    // Condition 2: category, frame_shape
+    if (results.length < limit) {
+      const existingIds = results.map(r => r.id);
+      const { data: cond2 } = await supabaseAdmin
+        .from('products')
+        .select(PRODUCT_SELECT)
+        .eq('category_id', current.category_id)
+        .eq('frame_shape', current.frame_shape)
+        .neq('id', id)
+        .not('id', 'in', `(${existingIds.length ? existingIds.join(',') : '00000000-0000-0000-0000-000000000000'})`)
+        .is('deleted_at', null)
+        .eq('is_active', true)
+        .limit(limit - results.length);
+
+      if (cond2) results.push(...cond2);
+    }
+
+    // Condition 3: category only
+    if (results.length < limit) {
+      const existingIds = results.map(r => r.id);
+      const { data: cond3 } = await supabaseAdmin
+        .from('products')
+        .select(PRODUCT_SELECT)
+        .eq('category_id', current.category_id)
+        .neq('id', id)
+        .not('id', 'in', `(${existingIds.length ? existingIds.join(',') : '00000000-0000-0000-0000-000000000000'})`)
+        .is('deleted_at', null)
+        .eq('is_active', true)
+        .limit(limit - results.length);
+
+      if (cond3) results.push(...cond3);
+    }
+
+    res.json({ success: true, message: 'Similar products retrieved.', data: results.map(transformProduct) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* POST /products  (Owner)                                              */
 /* Body: productSchema fields + variants: VariantRow[] (see admin's      */
 /* ProductForm.tsx — variants aren't part of productSchema itself).      */

@@ -8,6 +8,7 @@ export interface AuthUser {
   fullName: string;
   email: string;
   phone?: string;
+  gender?: string;
   role: UserRole;
 }
 
@@ -42,7 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const { data, error } = await supabase
         .from('users')
-        .select('id, full_name, email, phone, roles(role_name)')
+        .select('id, full_name, email, phone, gender, roles(role_name)')
         .eq('id', session.user.id)
         .single();
         
@@ -53,6 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         fullName: data.full_name,
         email: data.email,
         phone: data.phone || undefined,
+        gender: data.gender || undefined,
         role: ((data.roles as any)?.role_name ?? 'Customer') as UserRole,
       });
     } catch {
@@ -61,6 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         fullName: session.user.user_metadata?.full_name ?? 'Customer',
         email: session.user.email ?? '',
         phone: session.user.user_metadata?.phone,
+        gender: session.user.user_metadata?.gender,
         role: 'Customer',
       });
     }

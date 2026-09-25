@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, ReactNode } from 'react';
+import { createContext, useContext, useState, ReactNode, useEffect } from 'react';
 
 interface BranchContextType {
   selectedBranchId: string;
@@ -8,7 +8,15 @@ interface BranchContextType {
 const BranchContext = createContext<BranchContextType | undefined>(undefined);
 
 export function BranchProvider({ children }: { children: ReactNode }) {
-  const [selectedBranchId, setSelectedBranchId] = useState<string>('ALL');
+  const [selectedBranchId, setSelectedBranchIdState] = useState<string>(() => {
+    const saved = localStorage.getItem('secondeye_admin_branch');
+    return saved || 'ALL';
+  });
+
+  const setSelectedBranchId = (id: string) => {
+    setSelectedBranchIdState(id);
+    localStorage.setItem('secondeye_admin_branch', id);
+  };
 
   return (
     <BranchContext.Provider value={{ selectedBranchId, setSelectedBranchId }}>
