@@ -1,0 +1,388 @@
+import { Request, Response, NextFunction } from 'express';
+import { supabaseAdmin } from '../config/supabase';
+import { ApiError } from '../middleware/error.middleware';
+
+/**
+ * Helper to sanitize optional UUID strings:
+ * Empty string "" or whitespace-only is converted to null to prevent Postgres UUID syntax errors.
+ */
+function cleanUuid(val: unknown): string | null {
+  if (typeof val === 'string' && val.trim() !== '') {
+    return val.trim();
+  }
+  return null;
+}
+
+// GET /api/v1/cart - Fetches all cart items for authenticated user
+export async function getCart(req: Request, res: Response, next: NextFunction) {
+  try {
+    const userId = req.user?.id;
+    if (!userId) {
+      throw new ApiError(401, 'UNAUTHORIZED', 'Not authenticated.');
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from('cart')
+      .select(`
+        id,
+        user_id,
+        variant_id,
+        lens_type_id,
+        lens_package_id,
+        prescription_id,
+        prescription_type,
+        quantity,
+        product_variants (
+          id,
+          product_id,
+          color,
+          frame_size,
+          sku,
+          selling_price,
+          mrp,
+          products ( id, name:product_name ),
+          product_images ( image_url, is_primary )
+        ),
+        lens_options ( id, name:lens_name, additional_price ),
+        lens_packages ( id, name, price ),
+        prescriptions:prescription_id (
+          id,
+          prescription_name:name,
+          prescription_type,
+          details,
+          image_url
+        )
+      `)
+      .eq('user_id', userId);
+
+    if (error) {
+      console.error('[CartController] Failed to fetch cart:', error);
+      throw new ApiError(500, 'CART_FETCH_FAILED', error.message);
+    }
+
+    const items = (data || []).map((row: any) => {
+      const variant = Array.isArray(row.product_variants) ? row.product_variants[0] : row.product_variants;
+      const product = variant?.products ? (Array.isArray(variant.products) ? variant.products[0] : variant.products) : null;
+      const images = variant?.product_images || [];
+      const primaryImg = images.find((img: any) => img.is_primary)?.image_url || images[0]?.image_url;
+
+      const lensOpt = Array.isArray(row.lens_options) ? row.lens_options[0] : row.lens_options;
+      const lensPkg = Array.isArray(row.lens_packages) ? row.lens_packages[0] : row.lens_packages;
+      const presc = Array.isArray(row.prescriptions) ? row.prescriptions[0] : row.prescriptions;
+
+      return {
+        id: row.id,
+        variantId: row.variant_id,
+        quantity: row.quantity,
+        lensTypeId: row.lens_type_id || undefined,
+        lensPackageId: row.lens_package_id || undefined,
+        prescriptionType: row.prescription_type || undefined,
+        prescriptionId: row.prescription_id || undefined,
+        prescriptions: presc || undefined,
+        variant: {
+          id: variant?.id,
+          productId: variant?.product_id,
+          color: variant?.color,
+          frameSize: variant?.frame_size,
+          sku: variant?.sku,
+          sellingPrice: Number(variant?.selling_price || 0),
+          mrp: Number(variant?.mrp || 0),
+          productName: product?.name || product?.product_name || 'Eyewear Frame',
+          imageUrl: primaryImg,
+        },
+        lensOption: lensOpt ? {
+          id: lensOpt.id,
+          lensName: lensOpt.name || lensOpt.lens_name,
+          additionalPrice: Number(lensOpt.additional_price || 0),
+        } : undefined,
+        lensPackage: lensPkg ? {
+          id: lensPkg.id,
+          name: lensPkg.name,
+          price: Number(lensPkg.price || 0),
+        } : undefined,
+      };
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Cart items retrieved successfully.',
+      data: items,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// POST /api/v1/cart - Adds or updates an item in the cart
+export async function addToCart(req: Request, res: Response, next: NextFunction) {
+  try {
+    const userId = req.user?.id;
+    if (!userId) {
+      throw new ApiError(401, 'UNAUTHORIZED', 'Not authenticated.');
+    }
+
+    const {
+      variantId,
+      variant_id,
+      quantity,
+      lensTypeId,
+      lens_type_id,
+      lensPackageId,
+      lens_package_id,
+      prescriptionId,
+      prescription_id,
+      prescriptionType,
+      prescription_type,
+      prescription,
+      prescriptionData,
+    } = req.body;
+
+    const finalVariantId = cleanUuid(variantId || variant_id);
+    if (!finalVariantId) {
+      throw new ApiError(400, 'BAD_REQUEST', 'variantId is required.');
+    }
+
+    const finalLensTypeId = cleanUuid(lensTypeId || lens_type_id);
+    const finalLensPackageId = cleanUuid(lensPackageId || lens_package_id);
+    let resolvedPrescriptionId = cleanUuid(prescriptionId || prescription_id);
+    const rawPresc = prescription || prescriptionData;
+
+    // If raw prescription object provided without existing prescription_id, insert row in public.prescriptions
+    if (!resolvedPrescriptionId && rawPresc) {
+      const isUpload = !!(rawPresc.image_url || rawPresc.file_url || rawPresc.imageUrl);
+      const prescName = rawPresc.name || rawPresc.prescription_name || (isUpload ? `Upload - ${new Date().toLocaleDateString()}` : 'Manual Prescription');
+      const imgUrl = rawPresc.image_url || rawPresc.file_url || rawPresc.imageUrl || null;
+      const prescDetails = rawPresc.details || rawPresc;
+
+      const { data: newPresc, error: prescErr } = await supabaseAdmin
+        .from('prescriptions')
+        .insert({
+          user_id: userId,
+          name: prescName,
+          prescription_type: isUpload ? 'upload' : (rawPresc.type || rawPresc.prescription_type || 'manual'),
+          details: prescDetails,
+          image_url: imgUrl,
+        })
+        .select('id')
+        .single();
+
+      if (prescErr) {
+        console.error('[CartController] Failed to auto-create prescription from payload:', prescErr);
+      } else if (newPresc) {
+        resolvedPrescriptionId = newPresc.id;
+      }
+    }
+
+    const finalPrescriptionType = prescriptionType || prescription_type || (resolvedPrescriptionId ? 'saved' : null);
+    const finalQuantity = Math.max(1, Number(quantity) || 1);
+
+    // Check if matching cart row already exists for this user and configuration
+    let query = supabaseAdmin
+      .from('cart')
+      .select('id, quantity')
+      .eq('user_id', userId)
+      .eq('variant_id', finalVariantId);
+
+    if (finalLensTypeId) query = query.eq('lens_type_id', finalLensTypeId);
+    else query = query.is('lens_type_id', null);
+
+    if (finalLensPackageId) query = query.eq('lens_package_id', finalLensPackageId);
+    else query = query.is('lens_package_id', null);
+
+    if (resolvedPrescriptionId) query = query.eq('prescription_id', resolvedPrescriptionId);
+    else query = query.is('prescription_id', null);
+
+    const { data: existing, error: findError } = await query.maybeSingle();
+
+    if (findError) {
+      console.error('[CartController] Error checking existing cart item:', findError);
+    }
+
+    if (existing) {
+      // Update quantity on existing row
+      const newQty = existing.quantity + finalQuantity;
+      const { data: updated, error: updateError } = await supabaseAdmin
+        .from('cart')
+        .update({ quantity: newQty, updated_at: new Date().toISOString() })
+        .eq('id', existing.id)
+        .select()
+        .single();
+
+      if (updateError) {
+        console.error('[CartController] Failed to update cart quantity:', updateError);
+        throw new ApiError(500, 'CART_UPDATE_FAILED', updateError.message);
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: 'Cart item quantity updated.',
+        data: updated,
+      });
+    }
+
+    // Insert into cart using only valid schema columns
+    const cartPayload = {
+      user_id: userId,
+      variant_id: finalVariantId,
+      lens_type_id: finalLensTypeId,
+      lens_package_id: finalLensPackageId,
+      prescription_id: resolvedPrescriptionId,
+      prescription_type: finalPrescriptionType,
+      quantity: finalQuantity,
+    };
+
+    const { data: inserted, error: insertError } = await supabaseAdmin
+      .from('cart')
+      .insert(cartPayload)
+      .select()
+      .single();
+
+    if (insertError) {
+      console.error('[CartController] Failed to insert cart item:', insertError);
+      throw new ApiError(500, 'CART_INSERT_FAILED', insertError.message);
+    }
+
+    res.status(201).json({
+      success: true,
+      message: 'Item added to cart.',
+      data: inserted,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// PUT /api/v1/cart/:itemId - Updates item quantity or configuration
+export async function updateCartItem(req: Request, res: Response, next: NextFunction) {
+  try {
+    const userId = req.user?.id;
+    if (!userId) {
+      throw new ApiError(401, 'UNAUTHORIZED', 'Not authenticated.');
+    }
+
+    const { itemId } = req.params;
+    if (!itemId) {
+      throw new ApiError(400, 'BAD_REQUEST', 'Item ID is required.');
+    }
+
+    const {
+      quantity,
+      lensTypeId,
+      lens_type_id,
+      lensPackageId,
+      lens_package_id,
+      prescriptionId,
+      prescription_id,
+      prescriptionType,
+      prescription_type,
+    } = req.body;
+
+    const updatePayload: Record<string, any> = {
+      updated_at: new Date().toISOString(),
+    };
+
+    if (quantity !== undefined) {
+      const qty = Number(quantity);
+      if (isNaN(qty) || qty < 1) {
+        throw new ApiError(400, 'BAD_REQUEST', 'Quantity must be at least 1.');
+      }
+      updatePayload.quantity = qty;
+    }
+
+    if (lensTypeId !== undefined || lens_type_id !== undefined) {
+      updatePayload.lens_type_id = cleanUuid(lensTypeId || lens_type_id);
+    }
+    if (lensPackageId !== undefined || lens_package_id !== undefined) {
+      updatePayload.lens_package_id = cleanUuid(lensPackageId || lens_package_id);
+    }
+    if (prescriptionId !== undefined || prescription_id !== undefined) {
+      updatePayload.prescription_id = cleanUuid(prescriptionId || prescription_id);
+    }
+    if (prescriptionType !== undefined || prescription_type !== undefined) {
+      updatePayload.prescription_type = prescriptionType || prescription_type || null;
+    }
+
+    const { data: updated, error } = await supabaseAdmin
+      .from('cart')
+      .update(updatePayload)
+      .eq('id', itemId)
+      .eq('user_id', userId)
+      .select()
+      .single();
+
+    if (error) {
+      console.error('[CartController] Failed to update cart item:', error);
+      throw new ApiError(500, 'CART_UPDATE_FAILED', error.message);
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Cart item updated successfully.',
+      data: updated,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// DELETE /api/v1/cart/:itemId - Removes a single item from the cart
+export async function removeCartItem(req: Request, res: Response, next: NextFunction) {
+  try {
+    const userId = req.user?.id;
+    if (!userId) {
+      throw new ApiError(401, 'UNAUTHORIZED', 'Not authenticated.');
+    }
+
+    const { itemId } = req.params;
+    if (!itemId) {
+      throw new ApiError(400, 'BAD_REQUEST', 'Item ID is required.');
+    }
+
+    const { error } = await supabaseAdmin
+      .from('cart')
+      .delete()
+      .eq('id', itemId)
+      .eq('user_id', userId);
+
+    if (error) {
+      console.error('[CartController] Failed to delete cart item:', error);
+      throw new ApiError(500, 'CART_DELETE_FAILED', error.message);
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Cart item removed successfully.',
+      data: {},
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// DELETE /api/v1/cart - Clears user's entire cart
+export async function clearCart(req: Request, res: Response, next: NextFunction) {
+  try {
+    const userId = req.user?.id;
+    if (!userId) {
+      throw new ApiError(401, 'UNAUTHORIZED', 'Not authenticated.');
+    }
+
+    const { error } = await supabaseAdmin
+      .from('cart')
+      .delete()
+      .eq('user_id', userId);
+
+    if (error) {
+      console.error('[CartController] Failed to clear cart:', error);
+      throw new ApiError(500, 'CART_CLEAR_FAILED', error.message);
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Cart cleared successfully.',
+      data: {},
+    });
+  } catch (err) {
+    next(err);
+  }
+}

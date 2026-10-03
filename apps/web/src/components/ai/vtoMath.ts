@@ -313,7 +313,8 @@ export interface Transform3D {
    * so a differently-authored .glb sizes correctly without retuning a
    * magic number per file.
    */
-  interocularDistance: number;
+  scale: [number, number, number];
+  interocularDistance?: number;
   visible: boolean;
 }
 

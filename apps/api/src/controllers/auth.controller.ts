@@ -1,10 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
+import crypto from 'crypto';
 import { supabaseAdmin } from '../config/supabase';
 import { ApiError } from '../middleware/error.middleware';
+import { generateToken } from '../utils/jwt.util';
 
-// AUTH-002 / AUTH-001 — thin wrapper over Supabase Auth. Role/branch profile
-// row (public.users) must exist before login will resolve a role — created
-// at registration for customers, or by the Owner for managers.
+// AUTH-002 / AUTH-001 — Unified Authentication with backend JWT
 export async function login(req: Request, res: Response, next: NextFunction) {
   try {
     const { email, password } = req.body;
@@ -15,7 +15,7 @@ export async function login(req: Request, res: Response, next: NextFunction) {
 
     const { data: profile } = await supabaseAdmin
       .from('users')
-      .select('id, full_name, email, is_active, roles(role_name), branch_id, branches(branch_name)')
+      .select('id, full_name, email, phone, gender, is_active, roles(role_name), branch_id, branches(branch_name)')
       .eq('id', data.user.id)
       .single();
 
@@ -23,8 +23,17 @@ export async function login(req: Request, res: Response, next: NextFunction) {
       throw new ApiError(403, 'ACCOUNT_DISABLED', 'This account has been disabled.');
     }
 
+    const roleName = ((profile.roles as any)?.role_name ?? 'Customer') as string;
+    const token = generateToken({
+      id: profile.id,
+      email: profile.email,
+      role: roleName,
+      branchId: profile.branch_id,
+    });
+
     const responseData = {
       ...profile,
+      role: roleName,
       branch_name: (profile as any).branches?.branch_name,
     };
     delete (responseData as any).branches;
@@ -32,7 +41,7 @@ export async function login(req: Request, res: Response, next: NextFunction) {
     res.status(200).json({
       success: true,
       message: 'Login successful.',
-      data: { accessToken: data.session.access_token, user: responseData },
+      data: { accessToken: token, user: responseData },
     });
   } catch (err) {
     next(err);
@@ -42,6 +51,17 @@ export async function login(req: Request, res: Response, next: NextFunction) {
 export async function register(req: Request, res: Response, next: NextFunction) {
   try {
     const { fullName, email, phone, password } = req.body;
+
+    // Check if user already exists in public.users by email
+    const { data: existingUser } = await supabaseAdmin
+      .from('users')
+      .select('id')
+      .eq('email', email)
+      .maybeSingle();
+
+    if (existingUser) {
+      throw new ApiError(409, 'EMAIL_EXISTS', 'An account with this email already exists.');
+    }
 
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
       email,
@@ -54,19 +74,123 @@ export async function register(req: Request, res: Response, next: NextFunction) 
 
     const { data: customerRole } = await supabaseAdmin
       .from('roles')
-      .select('id')
+      .select('id, role_name')
       .eq('role_name', 'Customer')
       .single();
 
-    await supabaseAdmin.from('users').insert({
+    const { error: insertError } = await supabaseAdmin.from('users').insert({
       id: authData.user.id,
       role_id: customerRole?.id,
       full_name: fullName,
       email,
       phone,
+      is_active: true,
     });
 
-    res.status(201).json({ success: true, message: 'Account created successfully.', data: {} });
+    if (insertError) {
+      console.error('Failed to create user in public.users:', insertError);
+      throw new ApiError(500, 'USER_CREATION_FAILED', insertError.message);
+    }
+
+    const token = generateToken({
+      id: authData.user.id,
+      email,
+      role: 'Customer',
+      branchId: null,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Account created successfully.',
+      data: {
+        accessToken: token,
+        user: {
+          id: authData.user.id,
+          fullName,
+          email,
+          phone,
+          role: 'Customer',
+        },
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// Google OAuth sync: resolves user in public.users and issues backend JWT
+export async function googleSync(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { email, name, phone } = req.body;
+    if (!email) {
+      throw new ApiError(400, 'BAD_REQUEST', 'Email is required.');
+    }
+
+    // 1. Check if user already exists in public.users by email
+    const { data: existingUser } = await supabaseAdmin
+      .from('users')
+      .select('id, full_name, email, phone, gender, is_active, branch_id, roles(role_name)')
+      .eq('email', email)
+      .maybeSingle();
+
+    const { data: customerRole } = await supabaseAdmin
+      .from('roles')
+      .select('id, role_name')
+      .eq('role_name', 'Customer')
+      .single();
+
+    let userRecord = existingUser;
+
+    if (!userRecord) {
+      // Generate a new UUID and insert row in public.users
+      const newUserId = crypto.randomUUID();
+      const { data: insertedUser, error: insertError } = await supabaseAdmin
+        .from('users')
+        .insert({
+          id: newUserId,
+          email,
+          full_name: name || email.split('@')[0],
+          phone: phone || null,
+          role_id: customerRole?.id,
+          is_active: true,
+        })
+        .select('id, full_name, email, phone, gender, is_active, branch_id, roles(role_name)')
+        .single();
+
+      if (insertError) {
+        console.error('Failed to insert new Google OAuth user:', insertError);
+        throw new ApiError(500, 'USER_CREATION_FAILED', insertError.message);
+      }
+      userRecord = insertedUser;
+    }
+
+    if (!userRecord.is_active) {
+      throw new ApiError(403, 'ACCOUNT_DISABLED', 'This account has been disabled.');
+    }
+
+    const roleName = ((userRecord.roles as any)?.role_name ?? 'Customer') as string;
+    const token = generateToken({
+      id: userRecord.id,
+      email: userRecord.email,
+      role: roleName,
+      branchId: userRecord.branch_id || null,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Google authentication synced successfully.',
+      data: {
+        accessToken: token,
+        user: {
+          id: userRecord.id,
+          fullName: userRecord.full_name,
+          email: userRecord.email,
+          phone: userRecord.phone || undefined,
+          gender: userRecord.gender || undefined,
+          role: roleName,
+        },
+      },
+    });
   } catch (err) {
     next(err);
   }
@@ -74,9 +198,6 @@ export async function register(req: Request, res: Response, next: NextFunction) 
 
 export async function logout(req: Request, res: Response, next: NextFunction) {
   try {
-    // Supabase JWTs are stateless; "logout" is a client-side token discard.
-    // This endpoint exists so the frontend has a symmetrical call to make
-    // and so we can hook in server-side session revocation later if needed.
     res.status(200).json({ success: true, message: 'Logged out.', data: {} });
   } catch (err) {
     next(err);

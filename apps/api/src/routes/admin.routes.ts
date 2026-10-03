@@ -10,6 +10,8 @@ import {
   disableManager,
   getReviews,
   approveReview,
+  getAdminPrescriptions,
+  updatePrescriptionStatus,
 } from '../controllers/admin.controller';
 
 const router = Router();
@@ -22,5 +24,9 @@ router.put('/managers/:id', requireRole('Owner'), validateBody(managerUpdateSche
 router.put('/managers/:id/disable', requireRole('Owner'), disableManager);
 router.get('/reviews', requireRole('Owner', 'Branch Manager'), getReviews);
 router.patch('/reviews/:id/approve', requireRole('Owner'), approveReview);
+
+// Lab & Prescriptions Verification
+router.get('/prescriptions', requireRole('Owner', 'Branch Manager'), getAdminPrescriptions);
+router.patch('/prescriptions/:orderId/verify', requireRole('Owner', 'Branch Manager'), updatePrescriptionStatus);
 
 export default router;

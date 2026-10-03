@@ -315,6 +315,13 @@ export interface DashboardKPIs {
     color: string;
     availableQuantity: number;
   }[];
+  topSellingProducts?: {
+    productId: string;
+    productName: string;
+    totalUnitsSold: number;
+    totalRevenue: number;
+    imageUrl?: string;
+  }[];
 }
 
 export interface BranchInventorySummary {

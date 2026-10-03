@@ -1,66 +1,160 @@
+import { useState, useEffect } from 'react';
 import { Link, useParams } from 'react-router';
-import { ArrowLeft, Download, MapPin, Package, CreditCard, Truck, AlertCircle, Loader2 } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, Download, MapPin, Package, CreditCard, AlertCircle, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 import { formatCurrencyINR } from '@secondeye/utils';
+import { OrderTrackingTimeline } from '../components/OrderTrackingTimeline';
 
 export default function OrderDetail() {
-  const { id } = useParams();
+  const { id } = useParams<{ id: string }>();
+  const [order, setOrder] = useState<any>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<any>(null);
+  const [isDownloading, setIsDownloading] = useState(false);
 
-  const { data: order, isLoading, isPending, isFetching, error } = useQuery({
-    queryKey: ['order', id],
-    queryFn: async () => {
-      if (!id) return null;
-      const { data, error } = await supabase
-        .from('orders')
-        .select(`
-          id, order_number, subtotal, discount, gst, delivery_charge, grand_total, order_status, payment_status, created_at,
-          addresses (*),
-          payment_transactions (*),
-          order_items (
-            id, quantity, unit_price, total_price, prescription,
-            product_variants (
-              id, color, sku,
-              products ( product_name ),
-              product_images ( image_url, is_primary )
-            ),
-            lens_options ( lens_name ),
-            lens_packages ( name, price )
-          )
-        `)
-        .eq('id', id)
-        .single();
+  useEffect(() => {
+    let isMounted = true;
+    if (!id) return;
 
-      if (error) throw error;
+    const fetchOrderDetails = async () => {
+      setLoading(true);
+      setError(null);
       
-      // Strict check for relational data to prevent race condition showing empty items
-      if (!data.order_items || data.order_items.length === 0 || !data.addresses || (Array.isArray(data.addresses) && data.addresses.length === 0)) {
-        throw new Error('Order data not fully synced yet');
+      let attempts = 0;
+      const maxAttempts = 8;
+      
+      while (attempts < maxAttempts) {
+        try {
+          const { data, error: supabaseError } = await supabase
+            .from('orders')
+            .select(`
+              id, order_number, subtotal, discount, gst, delivery_charge, grand_total, order_status, payment_status, created_at, awb_code,
+              addresses (*),
+              payment_transactions (*),
+              order_items (
+                id, quantity, unit_price, total_price, prescription, prescription_id, prescription_status,
+                product_variants (
+                  id, color, sku,
+                  products ( product_name ),
+                  product_images ( image_url, is_primary )
+                ),
+                lens_options ( lens_name ),
+                lens_packages ( name, price ),
+                prescriptions:prescription_id ( id, prescription_type, details, image_url )
+              )
+            `)
+            .eq('id', id)
+            .single();
+
+          if (supabaseError) throw supabaseError;
+
+          if (
+            data &&
+            data.order_items &&
+            data.order_items.length > 0 &&
+            data.addresses &&
+            ((Array.isArray(data.addresses) && data.addresses.length > 0) || typeof data.addresses === 'object')
+          ) {
+            if (isMounted) {
+              setOrder(data);
+              setLoading(false);
+            }
+            return;
+          }
+        } catch (err) {
+          console.log(`Fetch attempt ${attempts + 1} for order ${id}...`, err);
+        }
+
+        attempts++;
+        if (attempts < maxAttempts) {
+          await new Promise((res) => setTimeout(res, 1000));
+        }
       }
 
-      return data as any;
-    },
-    enabled: !!id,
-    retry: 5,
-    retryDelay: 1000,
-  });
+      if (isMounted) {
+        const { data: basicOrder, error: basicErr } = await supabase
+          .from('orders')
+          .select(`
+            id, order_number, subtotal, discount, gst, delivery_charge, grand_total, order_status, payment_status, created_at, awb_code,
+            addresses (*),
+            payment_transactions (*),
+            order_items (
+              id, quantity, unit_price, total_price, prescription, prescription_id, prescription_status,
+              product_variants (
+                id, color, sku,
+                products ( product_name ),
+                product_images ( image_url, is_primary )
+              ),
+              lens_options ( lens_name ),
+              lens_packages ( name, price ),
+              prescriptions:prescription_id ( id, prescription_type, details, image_url )
+            )
+          `)
+          .eq('id', id)
+          .single();
 
-  if (error) {
+        if (basicOrder && !basicErr) {
+          setOrder(basicOrder);
+        } else {
+          setError(basicErr || new Error('Order not found'));
+        }
+        setLoading(false);
+      }
+    };
+
+    fetchOrderDetails();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [id]);
+
+  const handleDownloadInvoice = async () => {
+    try {
+      setIsDownloading(true);
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      
+      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5000/api/v1'}/orders/${id}/invoice`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      
+      if (!res.ok) throw new Error('Failed to download invoice');
+      
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Invoice-${order?.order_number || id}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to download invoice.');
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
+  if (loading || (!order && !error)) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 bg-gray-50">
+        <div className="w-10 h-10 border-4 border-[#3B0B24]/20 border-t-[#3B0B24] rounded-full animate-spin" />
+        <p className="text-sm font-medium text-gray-500">Loading order details...</p>
+      </div>
+    );
+  }
+
+  if (error && !order) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-10 lg:px-8 bg-gray-50 min-h-screen text-center">
         <AlertCircle className="h-12 w-12 text-error mx-auto mb-4" />
         <h1 className="text-2xl font-bold text-neutral-900 mb-2">Order Not Found</h1>
         <p className="text-neutral-600 mb-6">We couldn't find the order you're looking for.</p>
         <Link to="/orders" className="btn-primary px-6">Back to Orders</Link>
-      </div>
-    );
-  }
-
-  if (isLoading || isPending || isFetching || !order) {
-    return (
-      <div className="flex h-[50vh] flex-col items-center justify-center bg-gray-50 gap-4">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <p className="text-neutral-600 font-medium animate-pulse">Verifying your order details...</p>
       </div>
     );
   }
@@ -76,15 +170,17 @@ export default function OrderDetail() {
       case 'Processing': return 'bg-secondary/10 text-secondary-dark';
       case 'Ready for Dispatch': return 'bg-info/10 text-info';
       case 'Shipped': return 'bg-info/10 text-info';
+      case 'Dispatched': return 'bg-info/10 text-info';
+      case 'Out for Delivery': return 'bg-info/10 text-info';
       case 'Delivered': return 'bg-success/10 text-success';
       case 'Cancelled': return 'bg-error/10 text-error';
       default: return 'bg-neutral-100 text-neutral-600';
     }
   };
 
-  const totalAmount = Number(order.subtotal) || 0;
-  const baseTotal = totalAmount / 1.18;
-  const gstAmount = totalAmount - baseTotal;
+  const subtotal = Number(order.subtotal) || 0;
+  const gstAmount = Number(order.gst) || (subtotal > 0 ? subtotal - (subtotal / 1.18) : 0);
+  const baseTotal = subtotal > 0 ? subtotal - gstAmount : 0;
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-8 lg:px-8 bg-gray-50 min-h-screen">
@@ -107,11 +203,24 @@ export default function OrderDetail() {
             <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide ${getStatusColor(order.order_status)}`}>
               {order.order_status}
             </span>
-            <button className="flex items-center gap-2 rounded-md border border-neutral-300 bg-white px-4 py-2 text-sm font-bold text-primary hover:bg-neutral-50 transition-colors">
-              <Download className="h-4 w-4" /> INVOICE
+            <button 
+              onClick={handleDownloadInvoice}
+              disabled={isDownloading}
+              className="flex items-center gap-2 rounded-md border border-neutral-300 bg-white px-4 py-2 text-sm font-bold text-primary hover:bg-neutral-50 transition-colors disabled:opacity-50"
+            >
+              {isDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} 
+              {isDownloading ? 'DOWNLOADING...' : 'INVOICE'}
             </button>
           </div>
         </div>
+      </div>
+
+      <div className="mb-8">
+        <OrderTrackingTimeline 
+          orderStatus={order.order_status} 
+          awbCode={order.awb_code} 
+          trackingEvents={[]} 
+        />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -144,15 +253,49 @@ export default function OrderDetail() {
                       <p className="font-bold text-primary text-lg truncate">{product?.product_name || 'Product'}</p>
                       <p className="text-sm text-neutral-600 mt-0.5">Color: {variant?.color} • SKU: {variant?.sku}</p>
                       
-                      {lensOpt && (
-                        <div className="mt-2 inline-flex flex-col gap-1 rounded-md bg-neutral-50 px-3 py-2 text-xs border border-neutral-200 w-full sm:w-auto">
-                          <p className="font-semibold text-neutral-700">Lens: <span className="font-normal">{lensOpt.lens_name}</span></p>
-                          {lensPkg && <p className="font-semibold text-neutral-700">Package: <span className="font-normal">{lensPkg.name}</span></p>}
-                          {item.prescription && (
-                            <p className="font-semibold text-neutral-700">Power: <span className="font-normal">{item.prescription.type === 'later' ? 'Submitted Later' : item.prescription.type === 'upload' ? 'Uploaded' : 'Manual Entry'}</span></p>
-                          )}
-                        </div>
-                      )}
+                      {/* Lens & Prescription Power Details Box */}
+                      {(() => {
+                        const rxObj = Array.isArray(item.prescriptions) ? item.prescriptions[0] : (item.prescriptions || item.prescription);
+                        const rxDetails = rxObj?.details || (typeof item.prescription === 'object' && item.prescription !== null && (item.prescription.odSph !== undefined || item.prescription.osSph !== undefined || item.prescription.od_sph !== undefined) ? item.prescription : null);
+
+                        const pType = item.prescription_type || rxObj?.prescription_type || rxObj?.type;
+                        const pTypeLabel = pType === 'later'
+                          ? 'Submitted Later'
+                          : pType === 'upload'
+                          ? 'Uploaded Document'
+                          : pType === 'saved'
+                          ? 'Saved Vault'
+                          : rxDetails
+                          ? 'Manual Entry'
+                          : item.prescription
+                          ? 'Attached'
+                          : null;
+
+                        if (!lensOpt && !lensPkg && !pTypeLabel && !rxDetails) return null;
+
+                        return (
+                          <div className="mt-2 flex flex-col gap-1.5 rounded-md bg-[#FAF6F0] px-3.5 py-2.5 text-xs border border-amber-900/10 w-full sm:w-auto">
+                            {lensOpt && <p className="font-semibold text-neutral-800">Lens: <span className="font-normal text-neutral-600">{lensOpt.lens_name}</span></p>}
+                            {lensPkg && <p className="font-semibold text-neutral-800">Package: <span className="font-normal text-neutral-600">{lensPkg.name}</span></p>}
+                            {pTypeLabel && <p className="font-semibold text-neutral-800">Power Mode: <span className="font-normal text-neutral-600">{pTypeLabel}</span></p>}
+                            
+                            {rxDetails && (rxDetails.odSph !== undefined || rxDetails.osSph !== undefined || rxDetails.od_sph !== undefined) && (
+                              <div className="mt-1.5 pt-2 border-t border-amber-900/10 text-xs text-amber-900/90">
+                                <p className="font-bold text-[11px] text-[#3B0B24] mb-1">Power Details:</p>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-0.5 font-mono text-[11px]">
+                                  <div><span className="font-sans font-medium text-neutral-600">OD (Right):</span> SPH {rxDetails.odSph ?? rxDetails.od_sph ?? '0.00'} | CYL {rxDetails.odCyl ?? rxDetails.od_cyl ?? '0.00'} | AXIS {rxDetails.odAxis ?? rxDetails.od_axis ?? '0'}</div>
+                                  <div><span className="font-sans font-medium text-neutral-600">OS (Left):</span> SPH {rxDetails.osSph ?? rxDetails.os_sph ?? '0.00'} | CYL {rxDetails.osCyl ?? rxDetails.os_cyl ?? '0.00'} | AXIS {rxDetails.osAxis ?? rxDetails.os_axis ?? '0'}</div>
+                                </div>
+                                {rxDetails.pd && (
+                                  <div className="mt-0.5 font-mono text-[11px]">
+                                    <span className="font-sans font-medium text-neutral-600">PD:</span> {rxDetails.pd} mm
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                     <div className="text-right shrink-0">
                       <p className="font-bold text-neutral-900">{formatCurrencyINR(Number(item.unit_price) || 0)}</p>

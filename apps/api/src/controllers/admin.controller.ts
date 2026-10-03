@@ -101,6 +101,80 @@ export async function getDashboard(req: Request, res: Response, next: NextFuncti
       };
     });
 
+    // ── Top 5 Selling Products by total units sold ──
+    let topSellingProducts: any[] = [];
+    try {
+      let items: any[] | null = null;
+
+      // Try querying products(id, name)
+      const { data: itemsWithName, error: errName } = await supabaseAdmin
+        .from('order_items')
+        .select(`
+          quantity,
+          unit_price,
+          product_variants (
+            product_id,
+            products ( id, name )
+          ),
+          orders!inner ( order_status )
+        `)
+        .in('orders.order_status', ['Confirmed', 'Processing', 'Ready for Dispatch', 'Shipped', 'Delivered']);
+
+      if (!errName && itemsWithName) {
+        items = itemsWithName;
+      } else {
+        // Fallback if DB column is product_name
+        const { data: itemsWithProdName, error: errProdName } = await supabaseAdmin
+          .from('order_items')
+          .select(`
+            quantity,
+            unit_price,
+            product_variants (
+              product_id,
+              products ( id, product_name )
+            ),
+            orders!inner ( order_status )
+          `)
+          .in('orders.order_status', ['Confirmed', 'Processing', 'Ready for Dispatch', 'Shipped', 'Delivered']);
+
+        if (errProdName) {
+          console.error('[Dashboard] Error fetching order items for top products:', errName || errProdName);
+        } else {
+          items = itemsWithProdName;
+        }
+      }
+
+      // Aggregate quantities by products.name to calculate the top 5 sellers
+      const productStatsMap: Record<string, { productId: string; productName: string; totalUnitsSold: number; totalRevenue: number }> = {};
+
+      for (const item of items ?? []) {
+        const variant = (item as any).product_variants;
+        const product = Array.isArray(variant?.products) ? variant.products[0] : variant?.products;
+        const productName = product?.name || product?.product_name || 'Unknown Product';
+        const productId = product?.id || variant?.product_id || productName;
+
+        if (!productStatsMap[productName]) {
+          productStatsMap[productName] = {
+            productId,
+            productName,
+            totalUnitsSold: 0,
+            totalRevenue: 0,
+          };
+        }
+
+        const qty = Number(item.quantity || 0);
+        const price = Number(item.unit_price || 0);
+        productStatsMap[productName].totalUnitsSold += qty;
+        productStatsMap[productName].totalRevenue += (qty * price);
+      }
+
+      topSellingProducts = Object.values(productStatsMap)
+        .sort((a, b) => b.totalUnitsSold - a.totalUnitsSold)
+        .slice(0, 5);
+    } catch (topErr) {
+      console.error('Failed to compute topSellingProducts:', topErr);
+    }
+
     res.json({
       success: true,
       message: 'Dashboard data retrieved.',
@@ -111,6 +185,7 @@ export async function getDashboard(req: Request, res: Response, next: NextFuncti
         activeProductCount: activeProductCount ?? 0,
         recentOrders: recentOrders ?? [],
         lowStockItems,
+        topSellingProducts,
       },
     });
   } catch (err) {
@@ -296,6 +371,163 @@ export async function approveReview(req: Request, res: Response, next: NextFunct
 
     if (error) throw new ApiError(500, 'UPDATE_ERROR', error.message);
     res.json({ success: true, message: 'Review approval status updated.', data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ── GET /admin/prescriptions ──────────────────────────────────────────
+export async function getAdminPrescriptions(req: Request, res: Response, next: NextFunction) {
+  try {
+    const user = req.user!;
+    const statusFilter = req.query.status as string; // 'All', 'Pending Submission', 'Pending Review', 'Verified'
+    
+    let query = supabaseAdmin
+      .from('orders')
+      .select(`
+        id,
+        order_number,
+        order_status,
+        payment_status,
+        created_at,
+        prescription_status,
+        branch_id,
+        users ( id, full_name, phone, email ),
+        addresses:address_id ( full_name, phone, city, state ),
+        shipping_address:address_id ( full_name, phone, city, state ),
+        order_items (
+          id,
+          quantity,
+          unit_price,
+          total_price,
+          prescription_status,
+          prescription_id,
+          product_variants (
+            id,
+            color,
+            products ( id, name:product_name )
+          ),
+          lens_options ( id, name:lens_name ),
+          lens_packages ( id, name ),
+          prescriptions:prescription_id (
+            id,
+            prescription_name:name,
+            prescription_type,
+            details,
+            image_url
+          )
+        )
+      `)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: false });
+
+    if (user.role === 'Branch Manager') {
+      query = query.eq('branch_id', user.branchId);
+    }
+
+    const { data: rawOrders, error } = await query;
+    if (error) throw error;
+
+    // Filter and shape orders with prescription requirements
+    const prescriptionOrders = (rawOrders || []).map((order: any) => {
+      // Shape items so productName and lensPackage are directly available and properly mapped
+      const shapedItems = (order.order_items || []).map((item: any) => {
+        const variant = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
+        const product = variant?.products ? (Array.isArray(variant.products) ? variant.products[0] : variant.products) : null;
+        const lensPkg = Array.isArray(item.lens_packages) ? item.lens_packages[0] : item.lens_packages;
+        const lensOpt = Array.isArray(item.lens_options) ? item.lens_options[0] : item.lens_options;
+        const presc = Array.isArray(item.prescriptions) ? item.prescriptions[0] : item.prescriptions;
+
+        const productName = product?.name || product?.product_name || 'Eyewear Frame';
+        const lensPackage = lensPkg?.name || lensOpt?.name || lensOpt?.lens_name || 'Frame Only';
+
+        // Keep compatibility across both property conventions
+        if (product) product.product_name = productName;
+        if (lensOpt) lensOpt.lens_name = lensOpt.name;
+
+        return {
+          ...item,
+          productName,
+          lensPackage,
+          prescriptions: presc,
+        };
+      });
+
+      // Find prescription-requiring items
+      const rxItems = shapedItems.filter((item: any) => {
+        return item.lens_packages || item.lens_options || item.prescription || item.prescriptions || (item.prescription_status && item.prescription_status !== 'Not Applicable');
+      });
+
+      // Determine effective prescription status
+      let effectiveStatus = order.prescription_status;
+      if (!effectiveStatus || effectiveStatus === 'Not Applicable') {
+        const hasSubmitLater = shapedItems.some((i: any) => 
+          i.prescription?.type === 'later' || (i as any).prescription_type === 'later' || i.prescriptions?.prescription_type === 'later'
+        );
+        const hasPendingReview = shapedItems.some((i: any) => 
+          i.prescription?.type === 'manual' || i.prescription?.type === 'upload' || i.prescriptions || i.prescription
+        );
+        if (hasSubmitLater) effectiveStatus = 'Pending Submission';
+        else if (hasPendingReview) effectiveStatus = 'Pending Review';
+        else effectiveStatus = 'Not Applicable';
+      }
+
+      return {
+        ...order,
+        prescription_status: effectiveStatus,
+        prescription_items: rxItems.length > 0 ? rxItems : shapedItems,
+        order_items: shapedItems,
+      };
+    }).filter((order: any) => {
+      const hasRxReq = order.prescription_items?.some((i: any) => i.lens_packages || i.lens_options || i.prescription || i.prescriptions || (order.prescription_status && order.prescription_status !== 'Not Applicable'));
+      if (!hasRxReq && order.prescription_status === 'Not Applicable') return false;
+
+      if (statusFilter && statusFilter !== 'All') {
+        return order.prescription_status === statusFilter;
+      }
+      return true;
+    });
+
+    res.json({
+      success: true,
+      message: 'Prescriptions retrieved.',
+      data: prescriptionOrders,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// Alias for getAdminPrescriptions
+export const getPrescriptions = getAdminPrescriptions;
+
+// ── PATCH /admin/prescriptions/:orderId/verify ────────────────────────
+export async function updatePrescriptionStatus(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { orderId } = req.params;
+    const { status = 'Verified' } = req.body;
+
+    // Update orders table
+    const { error: orderUpdateErr } = await supabaseAdmin
+      .from('orders')
+      .update({ prescription_status: status })
+      .eq('id', orderId);
+
+    // Also update order_items table
+    await supabaseAdmin
+      .from('order_items')
+      .update({ prescription_status: status })
+      .eq('order_id', orderId);
+
+    if (orderUpdateErr && !orderUpdateErr.message?.includes('prescription_status')) {
+      throw orderUpdateErr;
+    }
+
+    res.json({
+      success: true,
+      message: `Prescription status updated to ${status}.`,
+      data: { orderId, status },
+    });
   } catch (err) {
     next(err);
   }

@@ -3,10 +3,11 @@ import {
   useContext,
   useMemo,
   useState,
+  useEffect,
   type ReactNode,
 } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '../lib/supabase';
+import { apiClient } from '../lib/api-client';
 import { useAuth } from './AuthContext';
 import { toast } from 'sonner';
 import type { ProductVariant, LensOption } from '@secondeye/types';
@@ -16,13 +17,16 @@ import type { ProductVariant, LensOption } from '@secondeye/types';
 /* ------------------------------------------------------------------ */
 
 export interface CartItem {
-  id: string; // From Supabase cart.id
+  id: string; // Cart item ID
   variantId: string;
   quantity: number;
   lensTypeId?: string;
   lensPackageId?: string;
+  prescriptionType?: string;
+  prescriptionId?: string;
   prescription?: any;
-  // Denormalized for display — populated from Supabase query
+  prescriptions?: any;
+  // Denormalized for display — populated from backend API query
   variant: Pick<ProductVariant, 'id' | 'productId' | 'color' | 'frameSize' | 'sku' | 'sellingPrice' | 'mrp'> & {
     productName: string;
     imageUrl?: string;
@@ -65,71 +69,52 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const saveLocal = (newItems: CartItem[]) => {
     setLocalItems(newItems);
-    localStorage.setItem('cart', JSON.stringify(newItems));
+    if (newItems.length === 0) {
+      localStorage.removeItem('cart');
+    } else {
+      localStorage.setItem('cart', JSON.stringify(newItems));
+    }
   };
 
   const { data: remoteItems = [], isLoading } = useQuery({
     queryKey: ['cart-items', user?.id],
     queryFn: async () => {
       if (!user) return [];
-      const { data, error } = await supabase
-        .from('cart')
-        .select(`
-          id, variant_id, lens_type_id, lens_package_id, prescription, quantity,
-          product_variants (
-            id, product_id, color, frame_size, sku, selling_price, mrp,
-            products ( product_name ),
-            product_images ( image_url, is_primary )
-          ),
-          lens_options ( id, lens_name, additional_price ),
-          lens_packages ( id, name, price )
-        `)
-        .eq('user_id', user.id);
-
-      if (error) throw error;
-
-      return (data || []).map((row: any): CartItem => {
-        const variant = Array.isArray(row.product_variants) ? row.product_variants[0] : row.product_variants;
-        const product = variant?.products ? (Array.isArray(variant.products) ? variant.products[0] : variant.products) : null;
-        const images = variant?.product_images || [];
-        const primaryImg = images.find((img: any) => img.is_primary)?.image_url || images[0]?.image_url;
-
-        const lensOpt = row.lens_options ? (Array.isArray(row.lens_options) ? row.lens_options[0] : row.lens_options) : null;
-        const lensPkg = row.lens_packages ? (Array.isArray(row.lens_packages) ? row.lens_packages[0] : row.lens_packages) : null;
-
-        return {
-          id: row.id,
-          variantId: row.variant_id,
-          quantity: row.quantity,
-          lensTypeId: row.lens_type_id || undefined,
-          lensPackageId: row.lens_package_id || undefined,
-          prescription: row.prescription || undefined,
-          variant: {
-            id: variant?.id,
-            productId: variant?.product_id,
-            color: variant?.color,
-            frameSize: variant?.frame_size,
-            sku: variant?.sku,
-            sellingPrice: variant?.selling_price,
-            mrp: variant?.mrp,
-            productName: product?.product_name,
-            imageUrl: primaryImg,
-          },
-          lensOption: lensOpt ? {
-            id: lensOpt.id,
-            lensName: lensOpt.lens_name,
-            additionalPrice: lensOpt.additional_price,
-          } : undefined,
-          lensPackage: lensPkg ? {
-            id: lensPkg.id,
-            name: lensPkg.name,
-            price: lensPkg.price,
-          } : undefined,
-        };
-      });
+      try {
+        const data = await apiClient.get<CartItem[]>('/cart');
+        return data || [];
+      } catch (err) {
+        console.error('[CartContext] Fetch Error:', err);
+        return [];
+      }
     },
     enabled: !!user,
   });
+
+  // Sync local cart items to backend when user logs in if local items exist
+  useEffect(() => {
+    if (user && localItems.length > 0) {
+      const syncLocalCartToDatabase = async () => {
+        for (const item of localItems) {
+          try {
+            await apiClient.post('/cart', {
+              variantId: item.variantId,
+              lensTypeId: item.lensTypeId && item.lensTypeId.trim() !== '' ? item.lensTypeId : undefined,
+              lensPackageId: item.lensPackageId && item.lensPackageId.trim() !== '' ? item.lensPackageId : undefined,
+              prescriptionId: item.prescriptionId && item.prescriptionId.trim() !== '' ? item.prescriptionId : undefined,
+              prescriptionType: item.prescriptionType || undefined,
+              quantity: item.quantity || 1,
+            });
+          } catch (e) {
+            console.error('[CartContext] Failed to sync local cart item to backend:', e);
+          }
+        }
+        saveLocal([]);
+        queryClient.invalidateQueries({ queryKey: ['cart-items', user.id] });
+      };
+      syncLocalCartToDatabase();
+    }
+  }, [user]);
 
   const items = user ? remoteItems : localItems;
 
@@ -140,7 +125,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
           i.variantId === item.variantId &&
           i.lensTypeId === item.lensTypeId &&
           i.lensPackageId === item.lensPackageId &&
-          JSON.stringify(i.prescription) === JSON.stringify(item.prescription)
+          i.prescriptionType === item.prescriptionType &&
+          i.prescriptionId === item.prescriptionId
         );
 
         if (existing) {
@@ -151,32 +137,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const existing = items.find((i: CartItem) =>
-        i.variantId === item.variantId &&
-        i.lensTypeId === item.lensTypeId &&
-        i.lensPackageId === item.lensPackageId &&
-        JSON.stringify(i.prescription) === JSON.stringify(item.prescription)
-      );
-
-      if (existing) {
-        const { error } = await supabase
-          .from('cart')
-          .update({ quantity: existing.quantity + item.quantity })
-          .eq('id', existing.id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase
-          .from('cart')
-          .insert({
-            user_id: user.id,
-            variant_id: item.variantId,
-            quantity: item.quantity,
-            lens_type_id: item.lensTypeId || null,
-            lens_package_id: item.lensPackageId || null,
-            prescription: item.prescription || null,
-          });
-        if (error) throw error;
-      }
+      await apiClient.post('/cart', {
+        variantId: item.variantId,
+        lensTypeId: item.lensTypeId && item.lensTypeId.trim() !== '' ? item.lensTypeId : undefined,
+        lensPackageId: item.lensPackageId && item.lensPackageId.trim() !== '' ? item.lensPackageId : undefined,
+        prescriptionId: item.prescriptionId && item.prescriptionId.trim() !== '' ? item.prescriptionId : undefined,
+        prescriptionType: item.prescriptionType || undefined,
+        quantity: item.quantity || 1,
+      });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['cart-items'] });
@@ -194,11 +162,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         saveLocal(localItems.map((i: CartItem) => i.id === id ? { ...i, quantity } : i));
         return;
       }
-      const { error } = await supabase
-        .from('cart')
-        .update({ quantity })
-        .eq('id', id);
-      if (error) throw error;
+      await apiClient.put(`/cart/${id}`, { quantity });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['cart-items'] }),
     onError: () => toast.error('Failed to update quantity.')
@@ -210,11 +174,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         saveLocal(localItems.filter((i: CartItem) => i.id !== id));
         return;
       }
-      const { error } = await supabase
-        .from('cart')
-        .delete()
-        .eq('id', id);
-      if (error) throw error;
+      await apiClient.delete(`/cart/${id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['cart-items'] });
@@ -232,17 +192,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const clearCartMutation = useMutation({
     mutationFn: async () => {
-      if (!user) {
-        saveLocal([]);
-        return;
-      }
-      const { error } = await supabase
-        .from('cart')
-        .delete()
-        .eq('user_id', user.id);
-      if (error) throw error;
+      saveLocal([]);
+      if (!user) return;
+      await apiClient.delete('/cart');
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['cart-items'] }),
+    onSuccess: () => {
+      saveLocal([]);
+      queryClient.invalidateQueries({ queryKey: ['cart-items'] });
+    },
     onError: () => toast.error('Failed to clear cart.')
   });
 

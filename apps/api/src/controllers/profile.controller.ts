@@ -39,13 +39,14 @@ export const uploadPrescription = [
 
       // 2. Save reference to PostgreSQL table
       // Note: You must run a DB migration to create the 'prescriptions' table
-      const { error: dbError } = await supabaseAdmin
+      const { data: newPresc, error: dbError } = await supabaseAdmin
         .from('prescriptions')
         .insert({
-          user_id: userId,
+          user_id: req.user!.id,
+          name: req.body?.name || `Upload - ${new Date().toLocaleDateString()}`,
           prescription_type: 'upload',
+          details: null,
           image_url: publicUrlData.publicUrl,
-          updated_at: new Date().toISOString()
         })
         .select()
         .single();
@@ -96,12 +97,11 @@ export async function savePrescription(req: Request, res: Response, next: NextFu
     const { data: newPrescription, error: dbError } = await supabaseAdmin
       .from('prescriptions')
       .insert({
-        user_id: userId,
-        prescription_type: finalType, // e.g. 'manual'
-        details: details,        // JSONB column storing odSph, odCyl, etc.
-        image_url: imageUrl,
-        name: name || null,
-        updated_at: new Date().toISOString()
+        user_id: req.user!.id,
+        name: name?.trim() || `Prescription - ${new Date().toLocaleDateString()}`,
+        prescription_type: finalType,
+        details: details || null,
+        image_url: imageUrl || null,
       })
       .select()
       .single();

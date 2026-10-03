@@ -21,6 +21,9 @@ function transformImage(row: any) {
 }
 
 function transformVariant(row: any) {
+  const invList = Array.isArray(row.branch_inventory) ? row.branch_inventory : [];
+  const totalStock = invList.reduce((acc: number, curr: any) => acc + (Number(curr.available_quantity) || 0), 0);
+
   return {
     id: row.id,
     productId: row.product_id,
@@ -35,6 +38,9 @@ function transformVariant(row: any) {
     barcode: row.barcode ?? undefined,
     averageRating: Number(row.average_rating),
     reviewCount: row.review_count,
+    stockQuantity: totalStock,
+    stock_quantity: totalStock,
+    total_inventory: totalStock,
     images: (row.product_images ?? []).map(transformImage),
   };
 }
@@ -63,7 +69,7 @@ function transformProduct(row: any) {
 
 // Full nested select shared by list/detail/related — one place to change
 // if the response shape needs to grow (e.g. lens options later).
-const PRODUCT_SELECT = '*, categories(category_name), product_variants(*, product_images(*))';
+const PRODUCT_SELECT = '*, categories(category_name), product_variants(*, product_images(*), branch_inventory(available_quantity))';
 
 /* ------------------------------------------------------------------ */
 /* GET /products  — also handles GET /products/search (same handler,   */
@@ -319,7 +325,7 @@ export async function getProductVariants(req: Request, res: Response, next: Next
     const { id } = req.params;
     const { data, error } = await supabaseAdmin
       .from('product_variants')
-      .select('*, product_images(*)')
+      .select('*, product_images(*), branch_inventory(available_quantity)')
       .eq('product_id', id)
       .eq('is_active', true);
 

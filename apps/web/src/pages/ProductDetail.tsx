@@ -82,6 +82,9 @@ export default function ProductDetail() {
   const currentVariant =
     activeVariants.find((v) => v.id === selectedVariantId) || activeVariants[0];
 
+  const selectedVariant = currentVariant;
+  const isCurrentVariantOutOfStock = ((selectedVariant as any)?.inventory_count ?? (selectedVariant as any)?.stock_quantity ?? (selectedVariant as any)?.stockQuantity ?? (selectedVariant as any)?.total_inventory ?? 1) <= 0;
+
   const primaryImage =
     currentVariant?.images?.find((img) => img.isPrimary)?.imageUrl ||
     currentVariant?.images?.[0]?.imageUrl;
@@ -93,7 +96,7 @@ export default function ProductDetail() {
       toast.error('Please sign in to add items to your cart.');
       return;
     }
-    if (!currentVariant) return;
+    if (!currentVariant || isCurrentVariantOutOfStock) return;
     setShowConfigurator(true);
   };
 
@@ -177,7 +180,7 @@ export default function ProductDetail() {
       toast.error('Please sign in to add items to your cart.');
       return;
     }
-    if (!currentVariant || !product) return;
+    if (!currentVariant || !product || isCurrentVariantOutOfStock) return;
 
     addItem({
       variantId: currentVariant.id,
@@ -323,9 +326,16 @@ export default function ProductDetail() {
           {/* Header */}
           <div className="flex flex-col">
             <div className="flex justify-between items-start mb-2">
-              <p className="text-[#D4AF37] uppercase text-xs font-bold tracking-widest">
-                {(product as any).brand?.name || 'SECONDEYE EXCLUSIVE'}
-              </p>
+              <div className="flex items-center gap-2">
+                <p className="text-[#D4AF37] uppercase text-xs font-bold tracking-widest">
+                  {(product as any).brand?.name || 'SECONDEYE EXCLUSIVE'}
+                </p>
+                {isCurrentVariantOutOfStock && (
+                  <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                    Out of Stock
+                  </span>
+                )}
+              </div>
               <div className="flex gap-3">
                 <button onClick={handleShare} className="w-10 h-10 rounded-full border border-neutral-200 flex items-center justify-center text-neutral-600 hover:text-[#5A0A2B] hover:border-[#5A0A2B] transition-colors">
                   <Share2 className="w-4 h-4" />
@@ -349,7 +359,7 @@ export default function ProductDetail() {
           {/* Pricing & Offer Banner */}
           {currentVariant && (
             <div className="flex flex-col gap-4">
-              <div className="flex items-baseline gap-3">
+              <div className="flex items-center gap-3">
                 <span className="text-3xl font-bold text-neutral-900">
                   {formatCurrencyINR(currentVariant.sellingPrice)}
                 </span>
@@ -363,7 +373,17 @@ export default function ProductDetail() {
                     </span>
                   </>
                 )}
+                {isCurrentVariantOutOfStock && (
+                  <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-rose-100 text-rose-800 border border-rose-300">
+                    Out of Stock
+                  </span>
+                )}
               </div>
+              {currentVariant.sku && (
+                <p className="text-xs text-neutral-400 font-mono">
+                  SKU: {currentVariant.sku}
+                </p>
+              )}
               <p className="text-xs text-neutral-500 font-medium tracking-wide uppercase">
                 With 100% UV Protection
               </p>
@@ -380,18 +400,30 @@ export default function ProductDetail() {
                   <span className="text-sm text-neutral-500">{currentVariant?.color}</span>
                 </div>
                 <div className="flex flex-wrap gap-4">
-                  {activeVariants.map((variant) => (
-                    <button
-                      key={variant.id}
-                      onClick={() => { setSelectedVariantId(variant.id); setMainImage(null); }}
-                      className={`w-8 h-8 rounded-full transition-all ${currentVariant?.id === variant.id
-                        ? 'ring-1 ring-offset-2 ring-gray-400 scale-110'
-                        : 'border border-neutral-200 hover:border-neutral-400'
-                        }`}
-                      style={getSwatchStyle(variant.color)}
-                      title={variant.color}
-                    />
-                  ))}
+                  {activeVariants.map((variant) => {
+                    const variantStock = (variant as any).inventory_count ?? (variant as any).stock_quantity ?? (variant as any).stockQuantity ?? (variant as any).total_inventory ?? 1;
+                    const isVariantOutOfStock = variantStock <= 0;
+
+                    return (
+                      <button
+                        key={variant.id}
+                        onClick={() => { setSelectedVariantId(variant.id); setMainImage(null); }}
+                        className={`w-8 h-8 rounded-full transition-all relative ${
+                          currentVariant?.id === variant.id
+                            ? 'ring-2 ring-offset-2 ring-[#5A0A2B] scale-110'
+                            : 'border border-neutral-200 hover:border-neutral-400'
+                        } ${isVariantOutOfStock ? 'opacity-50' : ''}`}
+                        style={getSwatchStyle(variant.color)}
+                        title={`${variant.color}${isVariantOutOfStock ? ' (Out of Stock)' : ''}`}
+                      >
+                        {isVariantOutOfStock && (
+                          <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                            <span className="w-full h-[2px] bg-rose-500 transform -rotate-45 rounded-full" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -468,19 +500,32 @@ export default function ProductDetail() {
             <div className="grid grid-cols-2 gap-4">
               <button
                 onClick={handleBuyNow}
-                disabled={!currentVariant}
-                className="bg-[#5A0A2B] text-white hover:bg-[#3D0324] font-bold py-4 rounded-lg transition-colors shadow-md hover:shadow-lg disabled:opacity-50"
+                disabled={!currentVariant || isCurrentVariantOutOfStock}
+                className={`font-bold py-4 rounded-lg transition-colors shadow-md ${
+                  isCurrentVariantOutOfStock
+                    ? 'opacity-50 cursor-not-allowed bg-neutral-300 text-neutral-500'
+                    : 'bg-[#5A0A2B] text-white hover:bg-[#3D0324] hover:shadow-lg'
+                }`}
               >
-                Buy Now
+                {isCurrentVariantOutOfStock ? 'Selected Variant Out of Stock' : 'Buy Now'}
               </button>
               <button
                 onClick={handleSelectLenses}
-                disabled={!currentVariant}
-                className="bg-white text-[#5A0A2B] border border-[#5A0A2B] hover:bg-gray-50 font-bold py-4 rounded-lg transition-colors disabled:opacity-50"
+                disabled={!currentVariant || isCurrentVariantOutOfStock}
+                className={`font-bold py-4 rounded-lg transition-colors ${
+                  isCurrentVariantOutOfStock
+                    ? 'opacity-50 cursor-not-allowed border border-neutral-300 bg-neutral-100 text-neutral-400'
+                    : 'bg-white text-[#5A0A2B] border border-[#5A0A2B] hover:bg-gray-50'
+                }`}
               >
-                Add Power
+                {isCurrentVariantOutOfStock ? 'Selected Variant Out of Stock' : 'Add Power'}
               </button>
             </div>
+            {isCurrentVariantOutOfStock && (
+              <p className="text-xs text-rose-600 font-medium text-center">
+                This selected variant is currently out of stock. Please select another variant or check back soon.
+              </p>
+            )}
           </div>
 
         </div>

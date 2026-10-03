@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
 import type { UserRole } from '@secondeye/types';
 import { supabase } from '../lib/supabase';
+import { apiClient } from '../lib/api-client';
 import type { Session } from '@supabase/supabase-js';
 
 export interface AuthUser {
@@ -26,96 +27,136 @@ interface AuthState {
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(() => {
+    try {
+      const stored = localStorage.getItem('authUser');
+      return stored ? JSON.parse(stored) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [accessToken, setAccessToken] = useState<string | null>(() => {
+    return localStorage.getItem('accessToken');
+  });
   const [isLoading, setIsLoading] = useState(true);
 
-  const fetchAndSetUser = useCallback(async (session: Session | null) => {
+  const syncGoogleUser = useCallback(async (session: Session | null) => {
     if (!session) {
-      setUser(null);
-      setAccessToken(null);
+      const storedToken = localStorage.getItem('accessToken');
+      const storedUser = localStorage.getItem('authUser');
+      if (storedToken && storedUser) {
+        try {
+          setAccessToken(storedToken);
+          setUser(JSON.parse(storedUser));
+        } catch {
+          localStorage.removeItem('accessToken');
+          localStorage.removeItem('authUser');
+          setUser(null);
+          setAccessToken(null);
+        }
+      } else {
+        setUser(null);
+        setAccessToken(null);
+      }
       setIsLoading(false);
       return;
     }
 
-    setAccessToken(session.access_token);
-    
     try {
-      const { data, error } = await supabase
-        .from('users')
-        .select('id, full_name, email, phone, gender, roles(role_name)')
-        .eq('id', session.user.id)
-        .single();
-        
-      if (error || !data) throw error;
-      
-      setUser({
-        id: data.id,
-        fullName: data.full_name,
-        email: data.email,
-        phone: data.phone || undefined,
-        gender: data.gender || undefined,
-        role: ((data.roles as any)?.role_name ?? 'Customer') as UserRole,
-      });
-    } catch {
-      setUser({
-        id: session.user.id,
-        fullName: session.user.user_metadata?.full_name ?? 'Customer',
-        email: session.user.email ?? '',
+      const syncRes = await apiClient.post<{ accessToken: string; user: AuthUser }>('/auth/google-sync', {
+        email: session.user.email,
+        name: session.user.user_metadata?.full_name || session.user.user_metadata?.name,
+        avatar: session.user.user_metadata?.avatar_url || session.user.user_metadata?.picture,
         phone: session.user.user_metadata?.phone,
-        gender: session.user.user_metadata?.gender,
-        role: 'Customer',
       });
+
+      if (syncRes && syncRes.accessToken) {
+        setAccessToken(syncRes.accessToken);
+        setUser(syncRes.user);
+        localStorage.setItem('accessToken', syncRes.accessToken);
+        localStorage.setItem('authUser', JSON.stringify(syncRes.user));
+      }
+    } catch (syncErr) {
+      console.error('[AuthContext] Google sync failed:', syncErr);
+      const storedToken = localStorage.getItem('accessToken');
+      const storedUser = localStorage.getItem('authUser');
+      if (storedToken && storedUser) {
+        setAccessToken(storedToken);
+        setUser(JSON.parse(storedUser));
+      }
+    } finally {
+      setIsLoading(false);
     }
-    
-    setIsLoading(false);
   }, []);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      fetchAndSetUser(session);
+      syncGoogleUser(session);
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      fetchAndSetUser(session);
+      if (session) {
+        syncGoogleUser(session);
+      }
     });
 
     return () => subscription.unsubscribe();
-  }, [fetchAndSetUser]);
+  }, [syncGoogleUser]);
 
   const login = useCallback(async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw error;
+    const res = await apiClient.post<{ accessToken: string; user: AuthUser }>('/auth/login', {
+      email,
+      password,
+    });
+
+    if (res && res.accessToken) {
+      setAccessToken(res.accessToken);
+      setUser(res.user);
+      localStorage.setItem('accessToken', res.accessToken);
+      localStorage.setItem('authUser', JSON.stringify(res.user));
+    }
   }, []);
 
   const register = useCallback(
     async (data: { fullName: string; email: string; phone: string; password: string }) => {
-      const { error } = await supabase.auth.signUp({
-        email: data.email,
-        password: data.password,
-        options: {
-          data: {
-            full_name: data.fullName,
-            phone: data.phone,
-          }
-        }
-      });
-      if (error) throw error;
+      const res = await apiClient.post<{ accessToken: string; user: AuthUser }>('/auth/register', data);
+      if (res && res.accessToken) {
+        setAccessToken(res.accessToken);
+        setUser(res.user);
+        localStorage.setItem('accessToken', res.accessToken);
+        localStorage.setItem('authUser', JSON.stringify(res.user));
+      }
     },
     []
   );
 
   const forgotPassword = useCallback(async (email: string) => {
-    const { error } = await supabase.auth.resetPasswordForEmail(email);
-    if (error) throw error;
+    await apiClient.post('/auth/forgot-password', { email });
   }, []);
 
   const logout = useCallback(async () => {
-    await supabase.auth.signOut();
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('authUser');
+    setUser(null);
+    setAccessToken(null);
+
+    try {
+      await apiClient.post('/auth/logout');
+    } catch {}
+
+    try {
+      await supabase.auth.signOut();
+    } catch {}
   }, []);
 
   const updateUser = useCallback((data: Partial<AuthUser>) => {
-    setUser((prev) => (prev ? { ...prev, ...data } : null));
+    setUser((prev) => {
+      const updated = prev ? { ...prev, ...data } : null;
+      if (updated) {
+        localStorage.setItem('authUser', JSON.stringify(updated));
+      }
+      return updated;
+    });
   }, []);
 
   return (

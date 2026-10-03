@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { X, ChevronRight, ChevronLeft, Eye, Layers, ClipboardList, Check, Loader2, UploadCloud, Clock, Edit3 } from 'lucide-react';
+import { X, ChevronRight, ChevronLeft, Eye, Layers, ClipboardList, Check, Loader2, UploadCloud, Clock, Edit3, FileText } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -8,6 +8,7 @@ import { formatCurrencyINR } from '@secondeye/utils';
 import type { LensOption, ProductVariant, Product } from '@secondeye/types';
 import { PrescriptionValuePicker } from '../ui/PrescriptionValuePicker';
 import { apiClient } from '../../lib/api-client';
+import { PrescriptionOcrUploader } from '../ai/PrescriptionOcrUploader';
 
 interface LensPackageRow {
   id: string;
@@ -111,7 +112,7 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
   const { data: savedPrescriptions = [] } = useQuery({
     queryKey: ['saved-prescriptions'],
     queryFn: async () => {
-      const data = await apiClient.get<any[]>('/profile/prescription');
+      const data = await apiClient.get<any[]>('/prescriptions');
       return Array.isArray(data) ? data : [];
     },
     enabled: isOpen && !!user,
@@ -123,7 +124,7 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
   const lensPrice = (selectedLensOption?.additional_price || 0) + (selectedPackage?.price || 0);
   const totalPrice = variant.sellingPrice + lensPrice;
 
-  const handleAddToCart = async () => {
+  const handleAddToCart = async (overridePrescriptionId?: string, overrideType?: string) => {
     if (!user) {
       toast.error('Please sign in to add items to your cart.');
       return;
@@ -131,94 +132,60 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
 
     setIsSubmitting(true);
     try {
-      let prescriptionData: any = null;
-      if (!isZeroPower) {
+      let finalPrescriptionId = overridePrescriptionId || null;
+      let finalPrescriptionType = overrideType || 'saved';
+
+      if (!isZeroPower && !overridePrescriptionId) {
         if (powerSubmissionMethod === 'later') {
-          prescriptionData = { type: 'later' };
-        } else if (powerSubmissionMethod === 'upload') {
-          // Auto-save upload to profile in background
-          if (uploadedFile) {
-            const formData = new FormData();
-            formData.append('prescriptionImage', uploadedFile);
-            formData.append('type', 'upload');
-            formData.append('name', 'Checkout Prescription - ' + new Date().toLocaleDateString());
-            supabase.auth.getSession().then(({ data }) => {
-              const token = data.session?.access_token;
-              const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5000/api/v1';
-              fetch(`${BASE_URL}/profile/prescription/upload`, {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${token}` },
-                body: formData
-              }).catch(console.error);
-            });
-          }
-          // Mock upload: in real life, upload to storage bucket and get URL
-          prescriptionData = { type: 'upload', fileName: uploadedFile?.name || 'prescription.pdf' };
+          finalPrescriptionType = 'later';
+          finalPrescriptionId = null;
         } else if (powerSubmissionMethod === 'saved') {
-          const selected = savedPrescriptions.find(p => p.id === selectedSavedPrescriptionId);
-          if (selected) {
-            prescriptionData = {
-              type: selected.type,
-              ...(selected.type === 'manual' ? {
-                rightSph: selected.details?.odSph || '',
-                rightCyl: selected.details?.odCyl || '',
-                rightAxis: selected.details?.odAxis || '',
-                leftSph: selected.details?.osSph || '',
-                leftCyl: selected.details?.osCyl || '',
-                leftAxis: selected.details?.osAxis || '',
-                patientName: user?.fullName || 'Saved User',
-                patientPhone: 'N/A'
-              } : { fileName: selected.imageUrl }),
-              savedPrescriptionId: selected.id
-            };
-          }
-        } else {
-          // Auto-save manual to profile in background
-          apiClient.post('/profile/prescription', { 
+          finalPrescriptionType = 'saved';
+          finalPrescriptionId = selectedSavedPrescriptionId;
+        } else if (powerSubmissionMethod === 'manual') {
+          // POST manual data to save it in profile
+          const res: any = await apiClient.post('/prescriptions', { 
             type: 'manual', 
-            name: 'Checkout Prescription - ' + new Date().toLocaleDateString(),
+            name: 'Checkout Manual - ' + new Date().toLocaleDateString(),
             details: {
               odSph: prescription.rightSph, odCyl: prescription.rightCyl, odAxis: prescription.rightAxis, odAdd: '',
               osSph: prescription.leftSph, osCyl: prescription.leftCyl, osAxis: prescription.leftAxis, osAdd: '',
               pd: ''
             }
-          }).catch(console.error);
-
-          prescriptionData = {
-            type: 'manual',
-            rightSph: prescription.rightSph,
-            rightCyl: prescription.rightCyl,
-            rightAxis: prescription.rightAxis,
-            leftSph: prescription.leftSph,
-            leftCyl: prescription.leftCyl,
-            leftAxis: prescription.leftAxis,
-            patientName: prescription.patientName,
-            patientPhone: prescription.patientPhone,
-          };
+          });
+          finalPrescriptionType = 'saved';
+          finalPrescriptionId = res.id;
         }
+      } else if (isZeroPower) {
+        finalPrescriptionType = 'none';
+        finalPrescriptionId = null;
       }
 
+      const cleanLensTypeId = selectedLensOption?.id && String(selectedLensOption.id).trim() !== '' ? selectedLensOption.id : null;
+      const cleanLensPackageId = selectedPackage?.id && String(selectedPackage.id).trim() !== '' ? selectedPackage.id : null;
+      const cleanPrescriptionId = finalPrescriptionId && String(finalPrescriptionId).trim() !== '' ? finalPrescriptionId : null;
+
       if (editCartItemId) {
-        // Edit mode: update the existing cart row
-        const { error } = await supabase.from('cart').update({
-          lens_type_id: selectedLensOption?.id || null,
-          lens_package_id: selectedPackage?.id || null,
-          prescription: prescriptionData,
-        }).eq('id', editCartItemId);
-        if (error) throw error;
+        // Edit mode: update existing cart item via backend API
+        await apiClient.put(`/cart/${editCartItemId}`, {
+          lensTypeId: cleanLensTypeId,
+          lensPackageId: cleanLensPackageId,
+          prescriptionType: finalPrescriptionType || undefined,
+          prescriptionId: cleanPrescriptionId,
+        });
         queryClient.invalidateQueries({ queryKey: ['cart-items'] });
         toast.success('Lens details updated!');
         onClose();
       } else {
-        const { error } = await supabase.from('cart').insert({
-          user_id: user.id,
-          variant_id: variant.id,
-          lens_type_id: selectedLensOption?.id || null,
-          lens_package_id: selectedPackage?.id || null,
-          prescription: prescriptionData,
+        // Add new cart item via backend API
+        await apiClient.post('/cart', {
+          variantId: variant.id,
+          lensTypeId: cleanLensTypeId,
+          lensPackageId: cleanLensPackageId,
+          prescriptionId: cleanPrescriptionId,
+          prescriptionType: finalPrescriptionType || undefined,
           quantity: 1,
         });
-        if (error) throw error;
         queryClient.invalidateQueries({ queryKey: ['cart-items'] });
         toast.success('Added to cart with lens configuration!');
         onClose();
@@ -236,12 +203,12 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
     if (step === 1) return !!selectedPackage;
     if (step === 2) {
       if (powerSubmissionMethod === 'later') return true;
-      if (powerSubmissionMethod === 'upload') return !!uploadedFile;
+      if (powerSubmissionMethod === 'upload') return false; // Handled by uploader internal confirm
       if (powerSubmissionMethod === 'saved') return !!selectedSavedPrescriptionId;
       if (powerSubmissionMethod === 'manual') {
         return prescription.patientName.trim() !== '' && prescription.patientPhone.trim() !== '';
       }
-      return false; // null method
+      return false; 
     }
     return false;
   };
@@ -431,25 +398,55 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                   <div className="flex items-center justify-between">
                     <div>
                       <h3 className="text-sm font-bold text-neutral-900">Upload Prescription</h3>
-                      <p className="text-xs text-neutral-500 mt-1">Supported formats: JPG, PNG, PDF</p>
+                      <p className="text-xs text-neutral-500 mt-1">Our AI will automatically extract the values.</p>
                     </div>
                     <button onClick={() => setPowerSubmissionMethod(null)} className="text-xs font-bold text-primary hover:underline">Change</button>
                   </div>
-                  <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-gray-200 border-dashed rounded-xl cursor-pointer bg-gray-50 hover:bg-gray-50 transition-colors">
-                    <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                      <UploadCloud className="w-8 h-8 mb-3 text-neutral-400" />
-                      {uploadedFile ? (
-                        <p className="mb-2 text-sm font-bold text-primary">{uploadedFile.name}</p>
-                      ) : (
-                        <p className="mb-2 text-sm text-neutral-500"><span className="font-semibold">Click to upload</span> or drag and drop</p>
-                      )}
-                    </div>
-                    <input type="file" className="hidden" accept="image/*,.pdf" onChange={(e) => {
-                      if (e.target.files && e.target.files[0]) {
-                        setUploadedFile(e.target.files[0]);
+                  <PrescriptionOcrUploader 
+                    onVerified={async (extractedData, file) => {
+                      setIsSubmitting(true);
+                      try {
+                        const { supabase } = await import('../../lib/supabase');
+                        const fileExt = file.name.split('.').pop();
+                        const fileName = `${Math.random().toString(36).substring(7)}_${Date.now()}.${fileExt}`;
+                        const filePath = `user_uploads/${fileName}`;
+
+                        const { error: uploadError } = await supabase.storage
+                          .from('prescriptions')
+                          .upload(filePath, file);
+
+                        if (uploadError) throw uploadError;
+
+                        const { data: { publicUrl } } = supabase.storage
+                          .from('prescriptions')
+                          .getPublicUrl(filePath);
+
+                        const res: any = await apiClient.post('/prescriptions', {
+                          name: `Checkout Upload - ${new Date().toLocaleDateString()}`,
+                          type: 'upload',
+                          imageUrl: publicUrl,
+                          details: {
+                            odSph: extractedData.odSph?.toString() || '',
+                            odCyl: extractedData.odCyl?.toString() || '',
+                            odAxis: extractedData.odAxis?.toString() || '',
+                            odAdd: extractedData.odAdd?.toString() || '',
+                            osSph: extractedData.osSph?.toString() || '',
+                            osCyl: extractedData.osCyl?.toString() || '',
+                            osAxis: extractedData.osAxis?.toString() || '',
+                            osAdd: extractedData.osAdd?.toString() || '',
+                            pd: extractedData.pd?.toString() || '',
+                          }
+                        });
+                        
+                        toast.success('Prescription verified and saved!');
+                        await handleAddToCart(res.id, 'saved');
+                      } catch (err: any) {
+                        console.error(err);
+                        toast.error(err.message || 'Failed to process prescription upload');
+                        setIsSubmitting(false); // only reset if error, success navigates away
                       }
-                    }} />
-                  </label>
+                    }} 
+                  />
                 </div>
               ) : powerSubmissionMethod === 'manual' ? (
                 <>
@@ -571,9 +568,25 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                         }`}
                       >
                         <div className="flex items-center gap-4">
-                          <div className="h-12 w-12 bg-gray-50 rounded-lg flex items-center justify-center shrink-0 border border-gray-100 overflow-hidden">
+                          <div className="h-12 w-12 shrink-0 rounded bg-gray-100 flex items-center justify-center overflow-hidden border border-gray-200">
                             {p.type === 'upload' ? (
-                              p.imageUrl ? <img src={p.imageUrl} alt="Prescription" className="h-full w-full object-cover" /> : <ClipboardList className="h-5 w-5 text-gray-400" />
+                              p.imageUrl?.toLowerCase().endsWith('.pdf') ? (
+                                <FileText className="w-6 h-6 text-red-500" />
+                              ) : p.imageUrl ? (
+                                <img 
+                                  src={p.imageUrl} 
+                                  alt="Prescription" 
+                                  className="h-full w-full object-cover"
+                                  onError={(e) => {
+                                    e.currentTarget.style.display = 'none';
+                                    if (e.currentTarget.parentElement) {
+                                      e.currentTarget.parentElement.innerHTML = '<svg class="w-6 h-6 text-gray-400" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>';
+                                    }
+                                  }}
+                                />
+                              ) : (
+                                <ClipboardList className="h-5 w-5 text-gray-400" />
+                              )
                             ) : (
                               <Edit3 className="h-5 w-5 text-gray-400" />
                             )}
@@ -582,9 +595,9 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                             <h4 className="font-bold text-sm text-neutral-900">{p.name || 'Unnamed Prescription'}</h4>
                             <p className="text-xs text-gray-500 font-medium uppercase tracking-wider mt-1">{p.type === 'upload' ? 'Uploaded PDF' : 'Manual Entry'}</p>
                             <p className="text-xs text-neutral-400 mt-1">Added on {new Date(p.createdAt).toLocaleDateString()}</p>
-                            {p.type === 'manual' && p.details && (
-                              <p className="text-xs text-neutral-700 mt-2 font-medium">OD: {p.details.odSph || '0'} | OS: {p.details.osSph || '0'}</p>
-                            )}
+                            <div className="text-sm font-medium text-gray-900 mt-1">
+                              OD: {p.od_sph || p.details?.odSph || 0} | OS: {p.os_sph || p.details?.osSph || 0}
+                            </div>
                           </div>
                         </div>
                       </button>

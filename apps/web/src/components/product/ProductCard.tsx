@@ -66,9 +66,21 @@ export default function ProductCard({ product, view = 'grid', isWishlistedProp =
   const [isAdding, setIsAdding] = useState(false);
 
   const currentVariantId = product.defaultVariantId;
+  const currentVariant = product._raw?.variants?.find((v: any) => v.id === currentVariantId)
+    || product._raw?.product_variants?.find((v: any) => v.id === currentVariantId)
+    || product._raw?.variants?.[0]
+    || product._raw?.product_variants?.[0];
+
+  const stock = (currentVariant as any)?.stock_quantity ?? (currentVariant as any)?.stockQuantity ?? (currentVariant as any)?.total_inventory;
+  const isOutOfStock = stock !== undefined ? stock <= 0 : false;
+
   const cartItem = items.find((item) => item.variantId === currentVariantId);
-  const isInCart = !!cartItem;
+  const isInCart = !isInCartHelper(isOutOfStock) && !!cartItem;
   const isCompared = selectedProducts.some(p => p.id === product.id);
+
+  function isInCartHelper(outOfStock: boolean) {
+    return outOfStock;
+  }
 
   // Use global state
   const isWishlisted = wishlistIds.some((item: any) => item.variant_id === currentVariantId) || isWishlistedProp;
@@ -77,7 +89,7 @@ export default function ProductCard({ product, view = 'grid', isWishlistedProp =
     e.preventDefault();
     e.stopPropagation();
 
-    if (!currentVariantId) {
+    if (!currentVariantId || isOutOfStock) {
       toast.error('Product is out of stock.');
       return;
     }
@@ -212,11 +224,12 @@ export default function ProductCard({ product, view = 'grid', isWishlistedProp =
         {/* Add to Cart Overlay (Bottom Right on Image) */}
         <button
           onClick={handleCartToggle}
-          className={`absolute bottom-3 right-3 z-10 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-all duration-300 ${isAdding
-            ? 'bg-white text-[#3D0324] ring-2 ring-[#3D0324] scale-110' // STATE 2: Animating Pop
-            : isInCart
-              ? 'bg-[#3D0324] text-white hover:bg-white hover:text-[#3D0324] hover:ring-2 hover:ring-[#3D0324]' // STATE 3: In Cart
-              : 'bg-white text-[#3D0324] hover:bg-[#3D0324] hover:text-white' // STATE 1: Default
+          className={`absolute bottom-3 right-3 z-10 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-all duration-300 ${
+            isAdding
+              ? 'bg-white text-[#3D0324] ring-2 ring-[#3D0324] scale-110' // STATE 2: Animating Pop
+              : isInCart
+                ? 'bg-[#3D0324] text-white hover:bg-white hover:text-[#3D0324] hover:ring-2 hover:ring-[#3D0324]' // STATE 3: In Cart
+                : 'bg-white text-[#3D0324] hover:bg-[#3D0324] hover:text-white' // STATE 1: Default
             }`}
           title={isInCart ? 'Remove from cart' : 'Add to Cart'}
         >
@@ -236,7 +249,9 @@ export default function ProductCard({ product, view = 'grid', isWishlistedProp =
 
       {/* Details Area - Soft Beige */}
       <div className="p-4 flex flex-col flex-1 bg-transparent">
-        <p className="text-xs font-bold text-yellow-600 uppercase tracking-wider mb-1">{product.shape}</p>
+        <div className="flex items-center justify-between mb-1">
+          <p className="text-xs font-bold text-yellow-600 uppercase tracking-wider">{product.shape}</p>
+        </div>
         <h3 className="font-display text-base text-neutral-800 truncate">{product.name}</h3>
 
         <div className="flex items-center gap-1 text-xs text-neutral-600 mb-2 mt-1">

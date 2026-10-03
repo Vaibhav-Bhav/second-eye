@@ -95,6 +95,16 @@ export default function Cart() {
                                 {item.lensPackage && item.lensPackage.price > 0 && (
                                   <p className="text-sm text-neutral-600">Package: {item.lensPackage.name}</p>
                                 )}
+                                {item.prescriptionType === 'later' && (
+                                  <p className="text-sm text-gray-500 mt-0.5">
+                                    Prescription: <span className="font-medium text-amber-600">To be provided later</span>
+                                  </p>
+                                )}
+                                {['upload', 'manual', 'saved'].includes(item.prescriptionType || '') && item.prescriptions && (
+                                  <p className="text-sm text-gray-500 mt-0.5">
+                                    Prescription: <span className="font-medium text-gray-900">OD: {item.prescriptions.details?.odSph || item.prescriptions.od_sph || 0} | OS: {item.prescriptions.details?.osSph || item.prescriptions.os_sph || 0}</span>
+                                  </p>
+                                )}
                                 <p className="text-xs font-medium text-neutral-500 mt-1">
                                   Frame: {formatCurrencyINR(price)} {totalUpgradeCost > 0 && `| Lens Upgrade: ${formatCurrencyINR(totalUpgradeCost)}`}
                                 </p>

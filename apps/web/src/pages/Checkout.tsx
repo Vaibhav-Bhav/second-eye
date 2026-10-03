@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ShieldCheck, MapPin, CreditCard, Trash2, Plus, ChevronRight, Loader2, Check, Home, Briefcase, Map } from 'lucide-react';
+import { ShieldCheck, MapPin, CreditCard, Trash2, Plus, ChevronRight, Loader2, Check, Home, Briefcase, Map, Glasses } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
 import { supabase } from '../lib/supabase';
@@ -56,10 +56,31 @@ interface CartItemJoined {
   lens_packages: { id: string; name: string; price: number } | null;
 }
 
+const ProductImageWithFallback = ({ src, alt, className = "w-12 h-12" }: { src?: string; alt?: string; className?: string }) => {
+  const [imgError, setImgError] = useState(false);
+
+  if (!src || imgError) {
+    return (
+      <div className={`${className} rounded-lg bg-rose-50 border border-rose-100 flex items-center justify-center text-[#3B0B24] shrink-0`}>
+        <Glasses className="w-6 h-6 opacity-60" />
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt || 'Product'}
+      className={`${className} rounded-lg object-cover border border-gray-100 shrink-0`}
+      onError={() => setImgError(true)}
+    />
+  );
+};
+
 export default function Checkout() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { items: cartItems, isLoading: cartLoading, removeItem, inclusiveTotal, baseTotal, gstAmount } = useCart();
+  const { items: cartItems, isLoading: cartLoading, removeItem, clearCart, inclusiveTotal, baseTotal, gstAmount } = useCart();
   const queryClient = useQueryClient();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -170,7 +191,7 @@ export default function Checkout() {
           email: user?.email,
           contact: user?.phone || '',
         },
-        image: '/logo.png',
+        image: `${window.location.origin}/logo2.jpg`,
         theme: { color: '#5A0A2B' },
         handler: async (response: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
           try {
@@ -199,7 +220,13 @@ export default function Checkout() {
       const rzp = new window.Razorpay(options);
       rzp.open();
     } catch (err: any) {
-      toast.error(err.message || 'Failed to initiate payment.');
+      console.error('Razorpay order init error:', err);
+      if (err.message?.includes('Cart is empty') || err.error?.code === 'EMPTY_CART' || err.status === 400) {
+        clearCart();
+        toast.error('Your cart is empty or out of sync. Please add items again.');
+      } else {
+        toast.error(err.message || 'Failed to initiate payment.');
+      }
     } finally {
       setIsPaying(false);
     }
@@ -267,9 +294,7 @@ export default function Checkout() {
 
                       return (
                         <div key={item.id} className="flex gap-4 rounded-xl border border-gray-200 p-4">
-                          <div className="h-20 w-24 shrink-0 rounded-lg bg-gray-50 border border-gray-200 p-1">
-                            {primaryImg ? <img src={primaryImg} alt="" className="h-full w-full object-contain" /> : <div className="flex h-full items-center justify-center text-xs text-neutral-400">No img</div>}
-                          </div>
+                          <ProductImageWithFallback src={primaryImg} alt={item.variant?.productName} className="h-20 w-24" />
                           <div className="flex-1 min-w-0">
                             <p className="font-bold text-primary truncate">{item.variant?.productName || 'Product'}</p>
                             <p className="text-xs text-neutral-500 mt-0.5">{item.variant?.color} • Qty: {item.quantity}</p>
@@ -446,9 +471,7 @@ export default function Checkout() {
 
                 return (
                   <div key={item.id} className="flex gap-3 items-center">
-                    <div className="h-12 w-12 shrink-0 rounded-lg bg-gray-50 border border-gray-200 p-0.5">
-                      {primaryImg && <img src={primaryImg} alt="" className="h-full w-full object-contain" />}
-                    </div>
+                    <ProductImageWithFallback src={primaryImg} alt={item.variant?.productName} className="h-12 w-12" />
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold text-primary truncate">{item.variant?.productName}</p>
                       <p className="text-[10px] text-neutral-500">Qty: {item.quantity}</p>

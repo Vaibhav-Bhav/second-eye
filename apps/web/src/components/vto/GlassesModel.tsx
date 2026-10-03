@@ -59,23 +59,26 @@ export function GlassesModel({ modelUrl, trackingRef }: GlassesModelProps) {
         }
     });
 
+    const Group = 'group' as any;
+    const Primitive = 'primitive' as any;
+
     return (
-        <group ref={groupRef} visible={false}>
+        <Group ref={groupRef} visible={false}>
 
             {/* APPLY NUDGES HERE: This group is outside <Center>, so it actually moves! */}
             {/* [X: Left/Right, Y: Up/Down, Z: Forward/Backward] */}
-            <group position={[0, 0, -0.5]}>
+            <Group position={[0, 0, -0.5]}>
 
                 <Center>
                     {/* I noticed in your screenshot Claude changed this back to [0, 0, 0]. 
               Keep whatever rotation is currently keeping the glasses upright! */}
-                    <group rotation={[0, 0, 0]}>
-                        <primitive object={scene} position={[0, -1.5, -3.6]} scale={[1, 1, 1.5]} />
-                    </group>
+                    <Group rotation={[0, 0, 0]}>
+                        <Primitive object={scene} position={[0, -1.5, -3.6]} scale={[1, 1, 1.5]} />
+                    </Group>
                 </Center>
 
-            </group>
+            </Group>
 
-        </group>
+        </Group>
     );
 }

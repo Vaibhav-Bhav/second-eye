@@ -13,7 +13,7 @@ export function PrescriptionValuePicker({ isOpen, onClose, onSelect, title, type
   const { positiveValues, negativeValues, axisValues, addValues } = useMemo(() => {
     const pos = [];
     const neg = [];
-    for (let i = 0; i <= 8.00; i += 0.25) {
+    for (let i = 0; i <= 14.00; i += 0.25) {
       pos.push(i === 0 ? '+0.00' : `+${i.toFixed(2)}`);
       neg.push(i === 0 ? '0.00' : `-${i.toFixed(2)}`);
     }

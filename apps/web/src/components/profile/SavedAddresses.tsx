@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { addressSchema } from '@secondeye/validation';
 import type { z } from 'zod';
-import { MapPin, Plus, Edit2, Trash2, Home, Briefcase, Map } from 'lucide-react';
+import { MapPin, Plus, Edit2, Trash2, Home, Briefcase, Map, ArrowLeft } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from 'sonner';
@@ -30,6 +30,7 @@ export function SavedAddresses() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [isAdding, setIsAdding] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const {
     register,
@@ -136,8 +137,53 @@ export function SavedAddresses() {
     },
   });
 
+  const updateMutation = useMutation({
+    mutationFn: async (values: AddressFormValues) => {
+      if (!user || !editingId) throw new Error('Not authenticated or no address selected');
+      
+      const shouldBeDefault = values.isDefault;
+      if (shouldBeDefault) {
+        await supabase.from('addresses').update({ is_default: false }).eq('user_id', user.id);
+      }
+
+      const { data, error } = await supabase
+        .from('addresses')
+        .update({
+          full_name: values.fullName,
+          phone: values.phone,
+          address_line1: values.addressLine1,
+          address_line2: values.addressLine2 || null,
+          city: values.city,
+          state: values.state,
+          pincode: values.pincode,
+          address_type: values.addressType,
+          is_default: shouldBeDefault,
+        })
+        .eq('id', editingId)
+        .select()
+        .single();
+
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['addresses', user?.id] });
+      setIsAdding(false);
+      setEditingId(null);
+      reset();
+      toast.success('Address updated successfully!');
+    },
+    onError: (error) => {
+      toast.error(error.message || 'Failed to update address');
+    },
+  });
+
   const onSubmit = (values: AddressFormValues) => {
-    addMutation.mutate(values);
+    if (editingId) {
+      updateMutation.mutate(values);
+    } else {
+      addMutation.mutate(values);
+    }
   };
 
   const getIcon = (type: string) => {
@@ -167,15 +213,25 @@ export function SavedAddresses() {
       </div>
 
       {isAdding && (
-        <div className="bg-cream-surface rounded-xl p-6 border border-cream-border shadow-sm animate-in fade-in slide-in-from-top-4">
-          <h3 className="font-bold text-lg mb-4 text-neutral-900">Add New Address</h3>
+        <div className="animate-in fade-in slide-in-from-top-4">
+          <div className="mb-6">
+            <button 
+              onClick={() => { setIsAdding(false); setEditingId(null); reset(); }}
+              className="flex items-center gap-2 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back to list</span>
+            </button>
+          </div>
+          <div className="bg-white border border-gray-200 rounded-lg shadow-sm p-6">
+            <h3 className="font-bold text-lg text-neutral-900 mb-6">{editingId ? 'Edit Address' : 'Add New Address'}</h3>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-neutral-700 mb-1">Full Name</label>
                 <input 
                   {...register('fullName')} 
-                  className="w-full rounded-md border border-cream-border bg-cream-input p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
+                  className="w-full bg-white border border-gray-300 rounded-md p-2.5 text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none" 
                   placeholder="John Doe"
                 />
                 {errors.fullName && <p className="text-xs text-error mt-1">{errors.fullName.message}</p>}
@@ -184,7 +240,7 @@ export function SavedAddresses() {
                 <label className="block text-sm font-medium text-neutral-700 mb-1">Phone Number</label>
                 <input 
                   {...register('phone')} 
-                  className="w-full rounded-md border border-cream-border bg-cream-input p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
+                  className="w-full bg-white border border-gray-300 rounded-md p-2.5 text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none" 
                   placeholder="9876543210"
                 />
                 {errors.phone && <p className="text-xs text-error mt-1">{errors.phone.message}</p>}
@@ -195,7 +251,7 @@ export function SavedAddresses() {
               <label className="block text-sm font-medium text-neutral-700 mb-1">Address Line 1</label>
               <input 
                 {...register('addressLine1')} 
-                className="w-full rounded-md border border-cream-border bg-cream-input p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
+                className="w-full bg-white border border-gray-300 rounded-md p-2.5 text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none" 
                 placeholder="Flat/House No, Building, Street"
               />
               {errors.addressLine1 && <p className="text-xs text-error mt-1">{errors.addressLine1.message}</p>}
@@ -205,7 +261,7 @@ export function SavedAddresses() {
               <label className="block text-sm font-medium text-neutral-700 mb-1">Address Line 2 (Optional)</label>
               <input 
                 {...register('addressLine2')} 
-                className="w-full rounded-md border border-cream-border bg-cream-input p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
+                className="w-full bg-white border border-gray-300 rounded-md p-2.5 text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none" 
                 placeholder="Landmark, Area, etc."
               />
             </div>
@@ -215,7 +271,7 @@ export function SavedAddresses() {
                 <label className="block text-sm font-medium text-neutral-700 mb-1">City</label>
                 <input 
                   {...register('city')} 
-                  className="w-full rounded-md border border-cream-border bg-cream-input p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
+                  className="w-full bg-white border border-gray-300 rounded-md p-2.5 text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none" 
                 />
                 {errors.city && <p className="text-xs text-error mt-1">{errors.city.message}</p>}
               </div>
@@ -223,7 +279,7 @@ export function SavedAddresses() {
                 <label className="block text-sm font-medium text-neutral-700 mb-1">State</label>
                 <input 
                   {...register('state')} 
-                  className="w-full rounded-md border border-cream-border bg-cream-input p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
+                  className="w-full bg-white border border-gray-300 rounded-md p-2.5 text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none" 
                 />
                 {errors.state && <p className="text-xs text-error mt-1">{errors.state.message}</p>}
               </div>
@@ -231,7 +287,7 @@ export function SavedAddresses() {
                 <label className="block text-sm font-medium text-neutral-700 mb-1">Pincode</label>
                 <input 
                   {...register('pincode')} 
-                  className="w-full rounded-md border border-cream-border bg-cream-input p-2.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none" 
+                  className="w-full bg-white border border-gray-300 rounded-md p-2.5 text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none" 
                 />
                 {errors.pincode && <p className="text-xs text-error mt-1">{errors.pincode.message}</p>}
               </div>
@@ -257,7 +313,7 @@ export function SavedAddresses() {
             <div className="flex justify-end gap-3 pt-4 border-t border-cream-border">
               <button 
                 type="button" 
-                onClick={() => { setIsAdding(false); reset(); }}
+                onClick={() => { setIsAdding(false); setEditingId(null); reset(); }}
                 className="px-6 py-2.5 text-sm font-bold text-neutral-600 hover:bg-neutral-200 rounded-lg transition-colors"
               >
                 Cancel
@@ -271,6 +327,7 @@ export function SavedAddresses() {
               </button>
             </div>
           </form>
+          </div>
         </div>
       )}
 
@@ -298,11 +355,11 @@ export function SavedAddresses() {
                 </span>
               )}
               <div className="flex items-center gap-2 mb-3">
-                <div className="p-1.5 bg-cream-light rounded-md text-neutral-600">
+                <div className="p-1.5 bg-gray-100 text-gray-600 rounded-md">
                   {getIcon(address.address_type)}
                 </div>
                 <h3 className="font-bold text-neutral-900">{address.full_name}</h3>
-                <span className="text-xs font-medium text-neutral-500 ml-1 py-0.5 px-2 bg-cream-light rounded-full">{address.address_type}</span>
+                <span className="px-2.5 py-0.5 bg-gray-100 text-gray-700 text-xs font-medium rounded-md ml-1">{address.address_type}</span>
               </div>
               <div className="text-sm text-neutral-600 space-y-1 mb-4">
                 <p>{address.address_line1}</p>
@@ -313,7 +370,21 @@ export function SavedAddresses() {
               
               <div className="flex items-center gap-4 pt-4 border-t border-cream-border mt-auto">
                 <button 
-                  onClick={() => {/* TODO: Edit */}}
+                  onClick={() => {
+                    setEditingId(address.id);
+                    reset({
+                      fullName: address.full_name,
+                      phone: address.phone,
+                      addressLine1: address.address_line1,
+                      addressLine2: address.address_line2 || '',
+                      city: address.city,
+                      state: address.state,
+                      pincode: address.pincode,
+                      addressType: address.address_type as 'Home' | 'Office' | 'Other',
+                      isDefault: address.is_default,
+                    });
+                    setIsAdding(true);
+                  }}
                   className="flex items-center gap-1.5 text-xs font-bold text-neutral-500 hover:text-primary transition-colors"
                 >
                   <Edit2 className="h-3.5 w-3.5" /> Edit

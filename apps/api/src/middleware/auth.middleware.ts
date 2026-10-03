@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import { supabaseAdmin } from '../config/supabase';
 import { ApiError } from './error.middleware';
+import { verifyToken } from '../utils/jwt.util';
 
 export interface AuthedUser {
   id: string;
@@ -17,8 +18,7 @@ declare global {
   }
 }
 
-// Verifies the Supabase JWT, then resolves role/branch via a DB lookup
-// (see docs/schema-decisions.md item 9 for why — not JWT custom claims).
+// Verifies either the backend JWT or Supabase JWT, then resolves role/branch via DB lookup
 export async function requireAuth(req: Request, _res: Response, next: NextFunction) {
   try {
     const header = req.headers.authorization;
@@ -27,15 +27,28 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
     }
     const token = header.slice('Bearer '.length);
 
-    const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(token);
-    if (authError || !authData.user) {
+    let userId: string | null = null;
+
+    // 1. Try verifying backend JWT
+    const decoded = verifyToken(token);
+    if (decoded && decoded.id) {
+      userId = decoded.id;
+    } else {
+      // 2. Fallback to Supabase getUser
+      const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(token);
+      if (!authError && authData.user) {
+        userId = authData.user.id;
+      }
+    }
+
+    if (!userId) {
       throw new ApiError(401, 'UNAUTHORIZED', 'Invalid or expired token.');
     }
 
     const { data: profile, error: profileError } = await supabaseAdmin
       .from('users')
       .select('id, branch_id, is_active, roles!fk_users_roles(role_name)')
-      .eq('id', authData.user.id)
+      .eq('id', userId)
       .single();
 
     if (profileError) {

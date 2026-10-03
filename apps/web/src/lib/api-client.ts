@@ -24,9 +24,12 @@ export class ApiRequestError extends Error {
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  // Dynamically read the token from the active Supabase session
-  const { data: sessionData } = await supabase.auth.getSession();
-  const token = sessionData?.session?.access_token ?? null;
+  // Dynamically read token from localStorage (unified backend token) or Supabase session
+  let token = localStorage.getItem('accessToken');
+  if (!token) {
+    const { data: sessionData } = await supabase.auth.getSession();
+    token = sessionData?.session?.access_token ?? null;
+  }
 
   const res = await fetch(`${BASE_URL}${path}`, {
     ...options,

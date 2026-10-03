@@ -25,10 +25,10 @@ export function BranchProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function useBranch() {
+export const useBranch = () => {
   const context = useContext(BranchContext);
-  if (context === undefined) {
-    throw new Error('useBranch must be used within a BranchProvider');
+  if (context === undefined || context === null) {
+    throw new Error("useBranch must be used within a BranchProvider");
   }
   return context;
-}
+};

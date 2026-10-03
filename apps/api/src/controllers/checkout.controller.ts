@@ -3,6 +3,9 @@ import Razorpay from 'razorpay';
 import crypto from 'crypto';
 import { supabaseAdmin } from '../config/supabase';
 import { env } from '../config/env';
+import { NotificationService } from '../services/notification.service';
+
+const notifier = new NotificationService();
 
 const razorpay = new Razorpay({
   key_id: env.RAZORPAY_KEY_ID,
@@ -22,12 +25,32 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
     const { data: cartItems, error: cartError } = await supabaseAdmin
       .from('cart')
       .select(`
-        id, variant_id, lens_type_id, lens_package_id, prescription, quantity,
-        product_variants ( selling_price ),
-        lens_options ( additional_price ),
-        lens_packages ( price )
+        id,
+        user_id,
+        variant_id,
+        lens_type_id,
+        lens_package_id,
+        prescription_id,
+        prescription_type,
+        quantity,
+        product_variants (
+          id,
+          selling_price,
+          products ( id, name:product_name )
+        ),
+        lens_options ( id, name:lens_name, additional_price ),
+        lens_packages ( id, name, price ),
+        prescriptions:prescription_id (
+          id,
+          prescription_name:name,
+          prescription_type,
+          details,
+          image_url
+        )
       `)
       .eq('user_id', userId);
+
+    console.log('Razorpay Order Init - User ID:', userId, 'Found Items:', cartItems?.length);
 
     if (cartError) throw cartError;
     if (!cartItems || cartItems.length === 0) {
@@ -36,6 +59,37 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
         message: 'Cart is empty.',
         error: { code: 'EMPTY_CART' },
       });
+    }
+
+    // Check variant inventory before creating order
+    const variantIds = cartItems.map((ci) => ci.variant_id).filter(Boolean);
+    if (variantIds.length > 0) {
+      const { data: invRecords, error: invError } = await supabaseAdmin
+        .from('branch_inventory')
+        .select('variant_id, available_quantity')
+        .in('variant_id', variantIds);
+
+      if (invError) {
+        console.error('Inventory check error:', invError);
+      }
+
+      for (const item of cartItems) {
+        if (!item.variant_id) continue;
+        const variant = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
+        const product = variant?.products ? (Array.isArray(variant.products) ? variant.products[0] : variant.products) : null;
+        const variantName = (product as any)?.name || (product as any)?.product_name || 'Frame';
+
+        const matchingInv = (invRecords || []).filter((r: any) => r.variant_id === item.variant_id);
+        const totalStock = matchingInv.reduce((sum: number, r: any) => sum + (Number(r.available_quantity) || 0), 0);
+
+        if (matchingInv.length === 0 || totalStock <= 0 || totalStock < item.quantity) {
+          return res.status(400).json({
+            success: false,
+            message: `"${variantName}" is out of stock. Please remove it from your cart to proceed.`,
+            error: { code: 'OUT_OF_STOCK' },
+          });
+        }
+      }
     }
 
     // Calculate subtotal from DB data
@@ -123,10 +177,29 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
     const { data: cartItems, error: cartError } = await supabaseAdmin
       .from('cart')
       .select(`
-        id, variant_id, lens_type_id, lens_package_id, prescription, quantity,
-        product_variants ( selling_price ),
-        lens_options ( additional_price ),
-        lens_packages ( price )
+        id,
+        user_id,
+        variant_id,
+        lens_type_id,
+        lens_package_id,
+        prescription_id,
+        prescription_type,
+        quantity,
+        product_variants (
+          id,
+          selling_price,
+          products ( id, name:product_name ),
+          product_images ( image_url )
+        ),
+        lens_options ( id, name:lens_name, additional_price ),
+        lens_packages ( id, name, price ),
+        prescriptions:prescription_id (
+          id,
+          prescription_name:name,
+          prescription_type,
+          details,
+          image_url
+        )
       `)
       .eq('user_id', userId);
 
@@ -139,7 +212,7 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
       });
     }
 
-    // 3. Recalculate totals
+    // 3. Recalculate totals and determine prescription status per item
     let subtotal = 0;
     const orderItemsData: any[] = [];
 
@@ -161,16 +234,35 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
       const totalPrice = unitPrice * item.quantity;
       subtotal += totalPrice;
 
+      // Determine item prescription status
+      const presc = (item as any).prescriptions;
+      const pType = item.prescription_type || presc?.prescription_type;
+      const itemPrescriptionStatus = pType === 'later'
+        ? 'Pending Submission'
+        : (item.prescription_id || pType === 'upload' || pType === 'manual' || pType === 'saved' || presc)
+        ? 'Pending Review'
+        : 'Not Applicable';
+
       orderItemsData.push({
         variant_id: item.variant_id,
         lens_type_id: item.lens_type_id,
         lens_package_id: item.lens_package_id,
-        prescription: item.prescription,
+        prescription_id: item.prescription_id,
+        prescription: presc?.details || null,
+        prescription_status: itemPrescriptionStatus,
         quantity: item.quantity,
         unit_price: unitPrice,
         total_price: totalPrice,
       });
     }
+
+    // Determine overall order prescription status
+    const itemStatuses = orderItemsData.map((i) => i.prescription_status);
+    const overallPrescriptionStatus = itemStatuses.includes('Pending Submission')
+      ? 'Pending Submission'
+      : itemStatuses.includes('Pending Review')
+      ? 'Pending Review'
+      : 'Not Applicable';
 
     // Prices are GST-inclusive — back-calculate the GST component to store it
     const gstRate = 0.18; // GST_DEFAULT_RATE_PERCENT / 100  
@@ -196,52 +288,257 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
       });
     }
 
-    // 5. Insert order
-    const { data: order, error: orderError } = await supabaseAdmin
+    // 5. Insert order (with resilient prescription_status handling)
+    const orderPayload: any = {
+      order_number: orderNumber,
+      user_id: userId,
+      branch_id: branchId,
+      address_id: address_id,
+      subtotal,
+      discount: 0,
+      gst,
+      delivery_charge: 0,
+      grand_total: grandTotal,
+      order_status: 'Confirmed',
+      payment_status: 'Success',
+      razorpay_order_id,
+      razorpay_payment_id,
+      prescription_status: overallPrescriptionStatus,
+    };
+
+    let { data: order, error: orderError } = await supabaseAdmin
       .from('orders')
-      .insert({
-        order_number: orderNumber,
-        user_id: userId,
-        branch_id: branchId,
-        address_id: address_id,
-        subtotal,
-        discount: 0,
-        gst,
-        delivery_charge: 0,
-        grand_total: grandTotal,
-        order_status: 'Confirmed',
-        payment_status: 'Success',
-        razorpay_order_id,
-        razorpay_payment_id,
-      })
+      .insert(orderPayload)
       .select('id')
       .single();
 
-    if (orderError) throw orderError;
+    if (orderError && orderError.message?.includes('prescription_status')) {
+      delete orderPayload.prescription_status;
+      const retry = await supabaseAdmin.from('orders').insert(orderPayload).select('id').single();
+      order = retry.data;
+      orderError = retry.error;
+    }
 
-    // 6. Insert order items
+    if (orderError) throw orderError;
+    if (!order) throw new Error('Failed to create order record.');
+
+    // 6. Insert order items (with resilient prescription_status handling)
     const items = orderItemsData.map((item) => ({
       ...item,
       order_id: order.id,
     }));
 
-    const { error: itemsError } = await supabaseAdmin.from('order_items').insert(items);
+    let { error: itemsError } = await supabaseAdmin.from('order_items').insert(items);
+    if (itemsError && itemsError.message?.includes('prescription_status')) {
+      const itemsWithoutStatus = items.map(({ prescription_status, ...rest }) => rest);
+      const retry = await supabaseAdmin.from('order_items').insert(itemsWithoutStatus);
+      itemsError = retry.error;
+    }
     if (itemsError) throw itemsError;
 
+    // 6.5 Deduct Inventory
+    try {
+      // Extract variant_ids from cartItems
+      const variantIds = cartItems.map((item) => item.variant_id).filter(Boolean);
+
+      if (variantIds.length > 0) {
+        // Query branch_inventory for matching branchId and variant_ids
+        const { data: inventoryRecords, error: inventoryFetchError } = await supabaseAdmin
+          .from('branch_inventory')
+          .select('id, variant_id')
+          .eq('branch_id', branchId)
+          .in('variant_id', variantIds);
+
+        if (inventoryFetchError) {
+          console.error('Failed to fetch branch inventory for deduction:', inventoryFetchError);
+        } else if (inventoryRecords && inventoryRecords.length > 0) {
+          // Construct transaction objects
+          const transactionsToInsert = [];
+
+          for (const item of cartItems) {
+            if (!item.variant_id || item.quantity <= 0) continue;
+
+            const inventoryRecord = inventoryRecords.find(r => r.variant_id === item.variant_id);
+            
+            if (inventoryRecord) {
+              transactionsToInsert.push({
+                branch_inventory_id: inventoryRecord.id,
+                transaction_type: 'ONLINE_SALE',
+                quantity: item.quantity,
+                reference_id: order.id,
+                remarks: 'Automated deduction via online checkout',
+                performed_by: userId
+              });
+            } else {
+              console.warn(`No branch_inventory found for branch ${branchId}, variant ${item.variant_id}`);
+            }
+          }
+
+          if (transactionsToInsert.length > 0) {
+            const { error: deductionError } = await supabaseAdmin
+              .from('inventory_transactions')
+              .insert(transactionsToInsert);
+
+            if (deductionError) {
+              console.error('Failed to insert inventory_transactions:', deductionError);
+            }
+          }
+        }
+      }
+    } catch (invError) {
+      console.error('INVENTORY DEDUCTION CRASH:', invError);
+    }
+
     // 7. Insert payment transaction
+    let exactMethod = 'Online';
+    try {
+      // Force initialize Razorpay here to guarantee it doesn't crash
+      const Razorpay = require('razorpay');
+      const rzp = new Razorpay({
+        key_id: process.env.RAZORPAY_KEY_ID,
+        key_secret: process.env.RAZORPAY_KEY_SECRET
+      });
+      
+      const paymentDetails = await rzp.payments.fetch(razorpay_payment_id);
+      exactMethod = paymentDetails.method || 'Online';
+    } catch (e: any) {
+      console.error('Failed to fetch Razorpay details:', e.message);
+    }
+
     const { error: paymentError } = await supabaseAdmin.from('payment_transactions').insert({
       order_id: order.id,
-      payment_method: 'razorpay',
+      payment_method: exactMethod, // <-- This forces the real method (upi, card, etc.) into the DB
       transaction_id: razorpay_payment_id,
       amount: grandTotal,
       payment_status: 'Success',
-      paid_at: new Date().toISOString(),
+      paid_at: new Date().toISOString()
+      // gateway_response removed to fix the PGRST204 schema error
     });
+    
     if (paymentError) console.error('Payment transaction insert warning:', paymentError);
 
     // 8. Clear user's cart
     const { error: clearError } = await supabaseAdmin.from('cart').delete().eq('user_id', userId);
     if (clearError) console.error('Cart clear warning:', clearError);
+
+    // 9. Send Notifications
+    try {
+      // Fetch all columns to avoid strict schema mismatch failures
+      const { data: userRecord, error: userErr } = await supabaseAdmin.from('users').select('*').eq('id', userId).single();
+      const { data: addressRecord, error: addrErr } = await supabaseAdmin.from('addresses').select('*').eq('id', address_id).single();
+
+      // Explicitly log if Supabase fails to find the records
+      if (userErr) console.error('Supabase User Fetch Error:', userErr.message);
+      if (addrErr) console.error('Supabase Address Fetch Error:', addrErr.message);
+
+      if (userRecord && addressRecord) {
+        // Safely fallback depending on what the column is actually named in the DB
+        const customerName = userRecord.full_name || userRecord.name || userRecord.first_name || 'Customer';
+
+        const emailItems = cartItems.map((item: any) => {
+          const variant = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
+          const product = variant?.products ? (Array.isArray(variant.products) ? variant.products[0] : variant.products) : null;
+          const framePrice = variant?.selling_price ?? 0;
+          const lensOptPrice = item.lens_options ? (Array.isArray(item.lens_options) ? item.lens_options[0].additional_price : item.lens_options.additional_price) : 0;
+          const lensPkgPrice = item.lens_packages ? (Array.isArray(item.lens_packages) ? item.lens_packages[0].price : item.lens_packages.price) : 0;
+          
+          const imagesArray = variant?.product_images ? (Array.isArray(variant.product_images) ? variant.product_images : [variant.product_images]) : [];
+          const imageUrl = imagesArray.length > 0 ? imagesArray[0].image_url : '';
+
+          const prescObj = Array.isArray(item.prescriptions) ? item.prescriptions[0] : item.prescriptions;
+          const pType = item.prescription_type || prescObj?.prescription_type;
+          const prescriptionMode = pType === 'later'
+            ? 'Submit Power Later'
+            : pType === 'manual'
+            ? 'Manual Entry'
+            : pType === 'upload'
+            ? 'Uploaded File'
+            : pType === 'saved'
+            ? 'Saved Vault'
+            : 'Standard';
+
+          return {
+            name: product?.product_name || 'Eyewear Product',
+            imageUrl: imageUrl,
+            quantity: item.quantity,
+            price: framePrice + lensOptPrice + lensPkgPrice,
+            prescription_id: item.prescription_id,
+            prescription_type: item.prescription_type,
+            prescriptionMode: prescriptionMode,
+            prescriptionDetails: prescObj?.details || null,
+            prescription: prescObj || null,
+            lensPackage: item.lens_packages ? (Array.isArray(item.lens_packages) ? item.lens_packages[0].name : item.lens_packages.name) : 'Frame Only',
+            lensOption: item.lens_options ? (Array.isArray(item.lens_options) ? item.lens_options[0].lens_name : item.lens_options.lens_name) : '',
+          };
+        });
+
+        // 9a. Send Customer Email Receipt
+        notifier.sendOrderEmail(userRecord.email, {
+          customerName: customerName,
+          orderId: orderNumber,
+          items: emailItems,
+          subtotal: subtotal,
+          shipping: 0,
+          total: grandTotal,
+          shippingAddress: {
+            street: addressRecord.street || addressRecord.address_line_1 || '',
+            city: addressRecord.city || '',
+            state: addressRecord.state || '',
+            zipCode: addressRecord.zip_code || addressRecord.pincode || '',
+            country: addressRecord.country || ''
+          }
+        }).catch(err => console.error('Background Email failed:', err));
+
+        // 9b. Send Customer WhatsApp Confirmation
+        if (userRecord.phone) {
+          // Automatically format the Indian phone number
+          let formattedPhone = userRecord.phone.replace(/\D/g, '');
+          if (formattedPhone.length === 10) {
+            formattedPhone = `91${formattedPhone}`;
+          }
+          
+          notifier.sendWhatsAppConfirmation(
+            formattedPhone, 
+            orderNumber, 
+            customerName
+          ).catch(err => console.error('Background WhatsApp failed:', err));
+        } else {
+          console.log('Notice: User has no phone number. WhatsApp skipped.');
+        }
+
+        // 9c. Send Owner WhatsApp Order Alert
+        let primaryPrescriptionMode = 'No Prescription / Zero Power';
+        if (itemStatuses.includes('Pending Submission')) {
+          primaryPrescriptionMode = 'Submit Power Later';
+        } else if (itemStatuses.includes('Pending Review')) {
+          const modeItem: any = cartItems.find((i: any) => i.prescription_type || i.prescription_id || i.prescriptions);
+          const prescObj: any = Array.isArray(modeItem?.prescriptions) ? modeItem.prescriptions[0] : modeItem?.prescriptions;
+          const pType = modeItem?.prescription_type || prescObj?.prescription_type;
+          if (pType === 'manual') primaryPrescriptionMode = 'Manual Entry';
+          else if (pType === 'upload') primaryPrescriptionMode = 'Uploaded File';
+          else if (pType === 'saved') primaryPrescriptionMode = 'Saved Vault';
+          else primaryPrescriptionMode = 'Pending Review';
+        }
+
+        const adminPhone = process.env.ADMIN_WHATSAPP_PHONE || process.env.OWNER_WHATSAPP_PHONE;
+        if (adminPhone) {
+          notifier.sendOwnerOrderAlert(adminPhone, {
+            orderNumber,
+            customerName,
+            customerPhone: userRecord.phone || addressRecord.phone || '',
+            items: emailItems,
+            prescriptionMode: primaryPrescriptionMode,
+            grandTotal,
+          }).catch(err => console.error('Owner WhatsApp Alert failed:', err));
+        } else {
+          console.log('Notice: ADMIN_WHATSAPP_PHONE not configured in environment.');
+        }
+      } else {
+        console.log('Notice: Skipping notifications because userRecord or addressRecord is null.');
+      }
+    } catch (notifErr) {
+      console.error('Failed to trigger notifications:', notifErr);
+    }
 
     res.json({
       success: true,

@@ -21,6 +21,9 @@ import settingsRoutes from './settings.routes';
 import uploadRoutes from './uploads.routes';
 import eyeTestRoutes from './eyeTest.routes';
 import webhookRoutes from './webhooks.routes';
+import prescriptionRoutes from './prescription.routes';
+import testRoutes from './test.routes';
+import shippingRoutes from './shipping.routes';
 
 const router = Router();
 
@@ -45,5 +48,8 @@ router.use('/settings', settingsRoutes);
 router.use('/uploads', uploadRoutes);
 router.use('/eye-test-request', eyeTestRoutes);
 router.use('/webhooks', webhookRoutes);
+router.use('/prescriptions', prescriptionRoutes);
+router.use('/test', testRoutes);
+router.use('/shipping', shippingRoutes);
 
 export default router;

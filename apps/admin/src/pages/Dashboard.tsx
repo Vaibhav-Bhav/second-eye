@@ -196,6 +196,52 @@ export default function Dashboard() {
             <EmptyState message="All stock levels are healthy." />
           )}
         </div>
+
+        {/* Top Selling Products */}
+        <div className="card p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-sm font-semibold text-neutral-900 flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-[#3B0B24]" />
+              Top Selling Products
+            </h3>
+            <span className="text-[11px] text-neutral-500 font-medium bg-neutral-100 px-2 py-0.5 rounded">
+              By Units Sold
+            </span>
+          </div>
+
+          {(kpis.topSellingProducts && kpis.topSellingProducts.length > 0) ? (
+            <div className="space-y-2.5 max-h-[260px] overflow-y-auto scrollbar-thin pr-1">
+              {kpis.topSellingProducts.map((prod, idx) => (
+                <div
+                  key={prod.productId || idx}
+                  className="flex items-center justify-between rounded-lg bg-neutral-50/70 border border-neutral-200/60 p-2.5 hover:bg-neutral-100/70 transition-all"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="flex items-center justify-center w-5 h-5 rounded-full bg-rose-100 text-[#3B0B24] font-bold text-xs shrink-0">
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-neutral-900 truncate">
+                        {prod.productName}
+                      </p>
+                      <p className="text-xs text-neutral-600 mt-0.5">
+                        <span className="font-semibold text-[#3B0B24]">{prod.totalUnitsSold}</span> units sold
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0 ml-3">
+                    <span className="text-sm font-semibold text-neutral-900 font-mono">
+                      {formatCurrencyINR(prod.totalRevenue)}
+                    </span>
+                    <span className="block text-[10px] text-neutral-400">Revenue</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState message="No sales data recorded yet." />
+          )}
+        </div>
       </div>
 
       {/* Recent Orders Table */}
