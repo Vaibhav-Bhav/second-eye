@@ -13,6 +13,7 @@ export async function generateInvoice(
   subtotal: number,
   gstRatePercent: number,
   isIntraState: boolean,
+  paymentMethod?: string,
 ): Promise<{
   invoiceId: string;
   invoiceNumber: string;
@@ -33,17 +34,33 @@ export async function generateInvoice(
   const gst = calculateGstSplit(subtotal, gstRatePercent, isIntraState);
 
   // Insert invoice
-  const { data: invoice, error } = await supabaseAdmin
+  const invoicePayload: any = {
+    order_id: orderId,
+    invoice_number: invoiceNumber,
+    cgst: gst.cgst,
+    sgst: gst.sgst,
+    igst: gst.igst,
+  };
+  if (paymentMethod) {
+    invoicePayload.payment_method = paymentMethod;
+  }
+
+  let { data: invoice, error } = await supabaseAdmin
     .from('invoices')
-    .insert({
-      order_id: orderId,
-      invoice_number: invoiceNumber,
-      cgst: gst.cgst,
-      sgst: gst.sgst,
-      igst: gst.igst,
-    })
+    .insert(invoicePayload)
     .select()
     .single();
+
+  if (error && error.message?.includes('payment_method')) {
+    delete invoicePayload.payment_method;
+    const retry = await supabaseAdmin
+      .from('invoices')
+      .insert(invoicePayload)
+      .select()
+      .single();
+    invoice = retry.data;
+    error = retry.error;
+  }
 
   if (error) {
     throw new ApiError(500, 'INVOICE_ERROR', error.message);

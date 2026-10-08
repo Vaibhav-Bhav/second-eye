@@ -1,9 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
 import { supabaseAdmin } from '../config/supabase';
 import { ApiError } from '../middleware/error.middleware';
+import { StorageService } from '../services/storage.service';
 import multer from 'multer';
 
-// Use memory storage for processing uploads before sending to Supabase Storage
+// Use memory storage for processing uploads before sending to Cloudflare R2
 const upload = multer({ storage: multer.memoryStorage() });
 
 export const uploadPrescription = [
@@ -19,26 +20,21 @@ export const uploadPrescription = [
         throw new ApiError(400, 'BAD_REQUEST', 'No image provided.');
       }
 
-      // 1. Upload to Supabase Storage (Assumes a bucket named 'prescriptions' exists)
-      const fileName = `${userId}-${Date.now()}-${req.file.originalname}`;
-      const { data: storageData, error: storageError } = await supabaseAdmin
-        .storage
-        .from('prescriptions')
-        .upload(fileName, req.file.buffer, {
-          contentType: req.file.mimetype,
-        });
-
-      if (storageError) {
+      // 1. Upload to Cloudflare R2 ('prescriptions' folder)
+      let publicUrl: string;
+      try {
+        publicUrl = await StorageService.uploadBuffer(
+          'prescriptions',
+          `${userId}-${req.file.originalname}`,
+          req.file.buffer,
+          req.file.mimetype
+        );
+      } catch (uploadError) {
+        console.error('Prescription upload to R2 failed:', uploadError);
         throw new ApiError(500, 'UPLOAD_FAILED', 'Failed to upload prescription image.');
       }
 
-      const { data: publicUrlData } = supabaseAdmin
-        .storage
-        .from('prescriptions')
-        .getPublicUrl(fileName);
-
       // 2. Save reference to PostgreSQL table
-      // Note: You must run a DB migration to create the 'prescriptions' table
       const { data: newPresc, error: dbError } = await supabaseAdmin
         .from('prescriptions')
         .insert({
@@ -46,7 +42,7 @@ export const uploadPrescription = [
           name: req.body?.name || `Upload - ${new Date().toLocaleDateString()}`,
           prescription_type: 'upload',
           details: null,
-          image_url: publicUrlData.publicUrl,
+          image_url: publicUrl,
         })
         .select()
         .single();
@@ -56,7 +52,16 @@ export const uploadPrescription = [
         throw new ApiError(500, 'DB_ERROR', dbError?.message || 'Database error occurred.');
       }
 
-      res.status(200).json({ success: true, message: 'Prescription uploaded.', data: {} });
+      res.status(200).json({
+        success: true,
+        message: 'Prescription uploaded.',
+        data: {
+          id: newPresc.id,
+          imageUrl: publicUrl,
+          image_url: publicUrl,
+          ...newPresc,
+        },
+      });
     } catch (err) {
       next(err);
     }

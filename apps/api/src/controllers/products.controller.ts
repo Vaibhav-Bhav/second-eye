@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import { supabaseAdmin } from '../config/supabase';
 import { ApiError } from '../middleware/error.middleware';
 import { calculateFitSize } from '../utils/fitSize.util';
+import { StorageService } from '../services/storage.service';
 
 /* ------------------------------------------------------------------ */
 /* Row → API shape transforms (snake_case DB → camelCase per            */
@@ -477,19 +478,16 @@ export async function createProduct(req: Request, res: Response, next: NextFunct
 
           if (matchedFile) {
              const cleanFileName = matchedFile.originalname.replace(/^variant_\d+_image_\d+_/, '');
-             const storagePath = `products/${productId}/${v.id}/${cleanFileName}`;
-             const { error: uploadError } = await supabaseAdmin.storage
-               .from('product-images')
-               .upload(storagePath, matchedFile.buffer, { contentType: matchedFile.mimetype, upsert: true });
-
-             if (uploadError) {
+             try {
+               finalUrl = await StorageService.uploadBuffer(
+                 'products',
+                 `${productId}-${v.id}-${cleanFileName}`,
+                 matchedFile.buffer,
+                 matchedFile.mimetype
+               );
+             } catch (uploadError) {
                console.error('Image upload failed:', uploadError);
                throw new ApiError(500, 'UPLOAD_ERROR', `Failed to upload image: ${cleanFileName}`);
-             }
-
-             const { data: urlData } = supabaseAdmin.storage.from('product-images').getPublicUrl(storagePath);
-             if (urlData?.publicUrl) {
-               finalUrl = urlData.publicUrl;
              }
           }
 
@@ -609,19 +607,16 @@ export async function updateProduct(req: Request, res: Response, next: NextFunct
 
             if (matchedFile) {
                const cleanFileName = matchedFile.originalname.replace(/^variant_\d+_image_\d+_/, '');
-               const storagePath = `products/${id}/${v.id}/${cleanFileName}`;
-               const { error: uploadError } = await supabaseAdmin.storage
-                 .from('product-images')
-                 .upload(storagePath, matchedFile.buffer, { contentType: matchedFile.mimetype, upsert: true });
-
-               if (uploadError) {
+               try {
+                 img.imageUrl = await StorageService.uploadBuffer(
+                   'products',
+                   `${id}-${v.id}-${cleanFileName}`,
+                   matchedFile.buffer,
+                   matchedFile.mimetype
+                 );
+               } catch (uploadError) {
                  console.error('Image upload failed:', uploadError);
                  throw new ApiError(500, 'UPLOAD_ERROR', `Failed to upload image: ${cleanFileName}`);
-               }
-
-               const { data: urlData } = supabaseAdmin.storage.from('product-images').getPublicUrl(storagePath);
-               if (urlData?.publicUrl) {
-                 img.imageUrl = urlData.publicUrl; // Update in place so DB phase uses correct URL
                }
             }
           }
@@ -692,6 +687,13 @@ export async function updateProduct(req: Request, res: Response, next: NextFunct
 
           // Smart Delete: Delete only the rows that are missing
           if (missingIds.length > 0) {
+            for (const mi of missingImages) {
+              if (mi.image_url) {
+                StorageService.deleteFile(mi.image_url).catch((err) =>
+                  console.warn('Failed to delete removed product image from R2:', err)
+                );
+              }
+            }
             const { error: delErr } = await supabaseAdmin.from('product_images').delete().in('id', missingIds);
             if (delErr) {
               console.error('Image delete error:', delErr);

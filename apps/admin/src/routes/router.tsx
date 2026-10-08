@@ -14,6 +14,7 @@ const ProductForm = lazy(() => import('../pages/ProductForm'));
 const Inventory = lazy(() => import('../pages/Inventory'));
 const StockTransfers = lazy(() => import('../pages/StockTransfers'));
 const OfflineBilling = lazy(() => import('../pages/OfflineBilling'));
+const EyeCheckup = lazy(() => import('../pages/EyeCheckup'));
 const Orders = lazy(() => import('../pages/Orders'));
 const Prescriptions = lazy(() => import('../pages/Prescriptions'));
 const Reports = lazy(() => import('../pages/Reports'));
@@ -44,6 +45,7 @@ export const router = createBrowserRouter([
           { path: '/inventory', element: <Inventory /> },
           { path: '/inventory/transfers', element: <StockTransfers /> },
           { path: '/billing/offline-sale', element: <OfflineBilling /> },
+          { path: '/eye-checkup', element: <EyeCheckup /> },
           { path: '/orders', element: <Orders /> },
           { path: '/prescriptions', element: <Prescriptions /> },
           { path: '/offers', element: <Offers /> },

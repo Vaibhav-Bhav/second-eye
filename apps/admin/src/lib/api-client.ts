@@ -22,7 +22,11 @@ export class ApiRequestError extends Error {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+export interface RequestOptions extends RequestInit {
+  responseType?: 'blob' | 'json' | 'text';
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const token = localStorage.getItem('secondeye_access_token');
 
   const isFormData = options.body instanceof FormData;
@@ -31,7 +35,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     ...options.headers,
   };
 
-  if (!isFormData && !(headers as Record<string, string>)['Content-Type']) {
+  if (!isFormData && !(headers as Record<string, string>)['Content-Type'] && options.responseType !== 'blob') {
     (headers as Record<string, string>)['Content-Type'] = 'application/json';
   }
 
@@ -39,6 +43,14 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     ...options,
     headers,
   });
+
+  if (options.responseType === 'blob') {
+    if (!res.ok) {
+      throw new ApiRequestError(`Request failed with status ${res.status}`);
+    }
+    const blobData = await res.blob();
+    return { data: blobData } as unknown as T;
+  }
 
   const body = (await res.json()) as ApiSuccess<T> | ApiErrorBody;
 
@@ -50,12 +62,12 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const apiClient = {
-  get: <T>(path: string, options?: RequestInit) => request<T>(path, { method: 'GET', ...options }),
-  post: <T>(path: string, data?: unknown) =>
-    request<T>(path, { method: 'POST', body: data instanceof FormData ? data : (data ? JSON.stringify(data) : undefined) }),
-  put: <T>(path: string, data?: unknown) =>
-    request<T>(path, { method: 'PUT', body: data instanceof FormData ? data : (data ? JSON.stringify(data) : undefined) }),
-  patch: <T>(path: string, data?: unknown) =>
-    request<T>(path, { method: 'PATCH', body: data instanceof FormData ? data : (data ? JSON.stringify(data) : undefined) }),
-  delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+  get: <T>(path: string, options?: RequestOptions) => request<T>(path, { method: 'GET', ...options }),
+  post: <T>(path: string, data?: unknown, options?: RequestOptions) =>
+    request<T>(path, { method: 'POST', body: data instanceof FormData ? data : (data ? JSON.stringify(data) : undefined), ...options }),
+  put: <T>(path: string, data?: unknown, options?: RequestOptions) =>
+    request<T>(path, { method: 'PUT', body: data instanceof FormData ? data : (data ? JSON.stringify(data) : undefined), ...options }),
+  patch: <T>(path: string, data?: unknown, options?: RequestOptions) =>
+    request<T>(path, { method: 'PATCH', body: data instanceof FormData ? data : (data ? JSON.stringify(data) : undefined), ...options }),
+  delete: <T>(path: string, options?: RequestOptions) => request<T>(path, { method: 'DELETE', ...options }),
 };

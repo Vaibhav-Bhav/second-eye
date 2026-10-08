@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router';
+import { createBrowserRouter, Navigate } from 'react-router';
 import SiteLayout from '../components/layout/SiteLayout';
 import ProtectedRoute from '../components/auth/ProtectedRoute';
 import Home from '../pages/Home';
@@ -20,6 +20,9 @@ import EyeTestRequest from '../pages/EyeTestRequest';
 import StoreLocator from '../pages/StoreLocator';
 import NotFound from '../pages/NotFound';
 import VirtualTryOn from '../pages/VirtualTryOn';
+import PrivacyPolicy from '../pages/PrivacyPolicy';
+import TermsConditions from '../pages/TermsConditions';
+import Disclaimer from '../pages/Disclaimer';
 
 export const router = createBrowserRouter([
   // Auth pages — no SiteLayout (full-screen)
@@ -40,6 +43,13 @@ export const router = createBrowserRouter([
       { path: '/stores', element: <StoreLocator /> },
       { path: '/eye-test-request', element: <EyeTestRequest /> },
       { path: '/cart', element: <Cart /> },
+
+      // Legal & Policy pages
+      { path: '/privacy-policy', element: <PrivacyPolicy /> },
+      { path: '/privacy', element: <Navigate to="/privacy-policy" replace /> },
+      { path: '/terms-conditions', element: <TermsConditions /> },
+      { path: '/terms', element: <Navigate to="/terms-conditions" replace /> },
+      { path: '/disclaimer', element: <Disclaimer /> },
 
       // Protected routes — require customer login
       {

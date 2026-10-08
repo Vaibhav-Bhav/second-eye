@@ -87,6 +87,7 @@ export default function Checkout() {
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<'online' | 'cod'>('online');
 
   useEffect(() => {
     const scriptSrc = 'https://checkout.razorpay.com/v1/checkout.js';
@@ -183,7 +184,7 @@ export default function Checkout() {
         key: import.meta.env.VITE_RAZORPAY_KEY_ID,
         amount: orderData.amount,
         currency: orderData.currency,
-        name: 'SecondEye Opticals',
+        name: 'SecondEye Optical',
         description: 'Eyewear Purchase',
         order_id: orderData.razorpayOrderId,
         prefill: {
@@ -191,7 +192,7 @@ export default function Checkout() {
           email: user?.email,
           contact: user?.phone || '',
         },
-        image: `${window.location.origin}/logo2.jpg`,
+        image: `${window.location.origin}/logo.png`,
         theme: { color: '#5A0A2B' },
         handler: async (response: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
           try {
@@ -229,6 +230,39 @@ export default function Checkout() {
       }
     } finally {
       setIsPaying(false);
+    }
+  };
+
+  // ── Unified Place Order Handler (Razorpay Online vs Cash on Delivery) ──
+  const handlePlaceOrder = async () => {
+    if (!selectedAddressId) {
+      toast.error('Please select a delivery address.');
+      return;
+    }
+    if (cartItems.length === 0) {
+      toast.error('Your cart is empty.');
+      return;
+    }
+
+    if (paymentMethod === 'online') {
+      handlePayment();
+    } else {
+      setIsPaying(true);
+      try {
+        const res: any = await apiClient.post('/payments/cod/order', {
+          address_id: selectedAddressId,
+        });
+
+        clearCart();
+        queryClient.invalidateQueries({ queryKey: ['cart-items'] });
+        toast.success('Order placed successfully with Cash on Delivery!');
+        navigate(`/order-success/${res.orderId || res.data?.orderId}`);
+      } catch (err: any) {
+        console.error('COD Order Placement error:', err);
+        toast.error(err.message || 'Failed to place COD order.');
+      } finally {
+        setIsPaying(false);
+      }
     }
   };
 
@@ -440,20 +474,67 @@ export default function Checkout() {
 
             {step === 3 && (
               <div className="p-6 space-y-6">
-                <div className="rounded-xl border border-gray-200 p-4 bg-gray-50">
-                  <label className="flex items-center gap-3 cursor-pointer">
-                    <input type="radio" name="payment" defaultChecked className="h-4 w-4 text-primary focus:ring-primary border-neutral-300" />
-                    <span className="font-medium text-neutral-900">Pay Online via Razorpay</span>
-                  </label>
-                  <p className="mt-2 ml-7 text-xs text-neutral-500">Supports UPI, Credit/Debit Cards, and Net Banking.</p>
+                <div className="space-y-3">
+                  {/* Option 1: Razorpay Online */}
+                  <div
+                    onClick={() => setPaymentMethod('online')}
+                    className={`rounded-xl border p-4 cursor-pointer transition-all ${
+                      paymentMethod === 'online'
+                        ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                        : 'border-gray-200 bg-white hover:border-neutral-300'
+                    }`}
+                  >
+                    <label className="flex items-center gap-3 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="payment"
+                        value="online"
+                        checked={paymentMethod === 'online'}
+                        onChange={() => setPaymentMethod('online')}
+                        className="h-4 w-4 text-primary focus:ring-primary border-neutral-300"
+                      />
+                      <span className="font-bold text-neutral-900">Pay Online via Razorpay</span>
+                      <span className="ml-auto text-[10px] font-bold uppercase tracking-wider bg-success/10 text-success px-2 py-0.5 rounded-full">Recommended</span>
+                    </label>
+                    <p className="mt-1.5 ml-7 text-xs text-neutral-500">Supports UPI, Credit/Debit Cards, Net Banking & Wallets.</p>
+                  </div>
+
+                  {/* Option 2: Cash on Delivery (COD) */}
+                  <div
+                    onClick={() => setPaymentMethod('cod')}
+                    className={`rounded-xl border p-4 cursor-pointer transition-all ${
+                      paymentMethod === 'cod'
+                        ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                        : 'border-gray-200 bg-white hover:border-neutral-300'
+                    }`}
+                  >
+                    <label className="flex items-center gap-3 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="payment"
+                        value="cod"
+                        checked={paymentMethod === 'cod'}
+                        onChange={() => setPaymentMethod('cod')}
+                        className="h-4 w-4 text-primary focus:ring-primary border-neutral-300"
+                      />
+                      <span className="font-bold text-neutral-900">Cash on Delivery (COD)</span>
+                    </label>
+                    <p className="mt-1.5 ml-7 text-xs text-neutral-500">Pay cash or UPI to delivery agent when order arrives at your doorstep.</p>
+                  </div>
                 </div>
 
                 <button
-                  onClick={handlePayment}
+                  onClick={handlePlaceOrder}
                   disabled={isPaying}
                   className="w-full rounded-lg bg-primary py-4 text-sm font-bold text-white transition-colors hover:bg-primary-hover disabled:opacity-50 shadow-sm flex items-center justify-center gap-2"
                 >
-                  {isPaying ? <><Loader2 className="h-4 w-4 animate-spin" /> Processing...</> : <>PAY {formatCurrencyINR(inclusiveTotal)}</>}
+                  {isPaying ? (
+                    <><Loader2 className="h-4 w-4 animate-spin" /> Processing Order...</>
+                  ) : paymentMethod === 'online' ? (
+                    <>PAY {formatCurrencyINR(inclusiveTotal)}</>
+                  ) : (
+                    <>PLACE COD ORDER ({formatCurrencyINR(inclusiveTotal)})</>
+                  )}
                 </button>
               </div>
             )}

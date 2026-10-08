@@ -12,6 +12,7 @@ import {
   approveReview,
   getAdminPrescriptions,
   updatePrescriptionStatus,
+  updateOrderStatus,
 } from '../controllers/admin.controller';
 
 const router = Router();
@@ -28,5 +29,9 @@ router.patch('/reviews/:id/approve', requireRole('Owner'), approveReview);
 // Lab & Prescriptions Verification
 router.get('/prescriptions', requireRole('Owner', 'Branch Manager'), getAdminPrescriptions);
 router.patch('/prescriptions/:orderId/verify', requireRole('Owner', 'Branch Manager'), updatePrescriptionStatus);
+
+// Order Status & Dispatching
+router.patch('/orders/:orderId/status', requireRole('Owner', 'Branch Manager'), updateOrderStatus);
+router.patch('/orders/:id/status', requireRole('Owner', 'Branch Manager'), updateOrderStatus);
 
 export default router;

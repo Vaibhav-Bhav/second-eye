@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import { Link, useParams } from 'react-router';
-import { ArrowLeft, Download, MapPin, Package, CreditCard, AlertCircle, Loader2 } from 'lucide-react';
+import { ArrowLeft, Download, MapPin, Package, CreditCard, AlertCircle, Loader2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
+import { apiClient } from '../lib/api-client';
 import { formatCurrencyINR } from '@secondeye/utils';
-import { OrderTrackingTimeline } from '../components/OrderTrackingTimeline';
+import { OrderTrackingTimeline, TrackingEvent } from '../components/OrderTrackingTimeline';
 
 export default function OrderDetail() {
   const { id } = useParams<{ id: string }>();
@@ -12,6 +13,40 @@ export default function OrderDetail() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<any>(null);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [trackingEvents, setTrackingEvents] = useState<TrackingEvent[]>([]);
+  const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
+
+  const fetchOrderDetails = async () => {
+    if (!id) return;
+    try {
+      const { data, error: supabaseError } = await supabase
+        .from('orders')
+        .select(`
+          id, order_number, subtotal, discount, gst, delivery_charge, grand_total, order_status, payment_status, created_at, awb_code,
+          addresses (*),
+          payment_transactions (*),
+          order_items (
+            id, quantity, unit_price, total_price, prescription, prescription_id, prescription_status,
+            product_variants (
+              id, color, sku,
+              products ( product_name ),
+              product_images ( image_url, is_primary )
+            ),
+            lens_options ( lens_name ),
+            lens_packages ( name, price ),
+            prescriptions:prescription_id ( id, prescription_type, details, image_url )
+          )
+        `)
+        .eq('id', id)
+        .single();
+
+      if (supabaseError) throw supabaseError;
+      if (data) setOrder(data);
+    } catch (err) {
+      console.error('Error refreshing order details:', err);
+    }
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -105,10 +140,32 @@ export default function OrderDetail() {
 
     fetchOrderDetails();
 
+    const fetchTrackingDetails = async () => {
+      try {
+        const trackingData: any = await apiClient.get(`/shipping/track/${id}`);
+        if (trackingData?.activities && Array.isArray(trackingData.activities)) {
+          setTrackingEvents(trackingData.activities);
+        }
+      } catch (err) {
+        console.warn('Could not fetch real-time tracking events:', err);
+      }
+    };
+
+    fetchTrackingDetails();
+
     return () => {
       isMounted = false;
     };
   }, [id]);
+
+  const isCod = Boolean(
+    (Array.isArray(order?.payment_transactions) && order.payment_transactions.some((t: any) => t.payment_method?.toUpperCase() === 'COD')) ||
+    (order?.payment_transactions && !Array.isArray(order?.payment_transactions) && order?.payment_transactions?.payment_method?.toUpperCase() === 'COD') ||
+    order?.payment_method?.toUpperCase() === 'COD'
+  );
+
+  const isCodPending = (order?.payment_status === 'Pending' || isCod) && order?.order_status !== 'Delivered' && order?.payment_status !== 'Success';
+  const invoiceButtonLabel = isCodPending ? 'Order Receipt' : 'Download Tax Invoice';
 
   const handleDownloadInvoice = async () => {
     try {
@@ -117,7 +174,7 @@ export default function OrderDetail() {
       const token = data.session?.access_token;
       
       const res = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5000/api/v1'}/orders/${id}/invoice`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}) }
       });
       
       if (!res.ok) throw new Error('Failed to download invoice');
@@ -126,7 +183,7 @@ export default function OrderDetail() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `Invoice-${order?.order_number || id}.pdf`;
+      a.download = `${isCodPending ? 'Receipt' : 'Tax-Invoice'}-${order?.order_number || id}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -182,44 +239,127 @@ export default function OrderDetail() {
   const gstAmount = Number(order.gst) || (subtotal > 0 ? subtotal - (subtotal / 1.18) : 0);
   const baseTotal = subtotal > 0 ? subtotal - gstAmount : 0;
 
+  const orderAgeHours = order?.created_at
+    ? (Date.now() - new Date(order.createdAt || order.created_at).getTime()) / (1000 * 60 * 60)
+    : 999;
+  const canCancel =
+    orderAgeHours <= 24 &&
+    ['Pending', 'Confirmed', 'Processing'].includes(order?.orderStatus || order?.order_status);
+  const isCancelled = (order?.orderStatus || order?.order_status) === 'Cancelled';
+
+  const handleCancelOrder = async () => {
+    try {
+      setIsCancelling(true);
+      await apiClient.post(`/orders/${id}/cancel`);
+      toast.success('Order has been cancelled successfully.');
+      setIsCancelModalOpen(false);
+      await fetchOrderDetails();
+    } catch (err: any) {
+      console.error('Cancellation error:', err);
+      toast.error(err?.response?.data?.message || err?.message || 'Failed to cancel order.');
+    } finally {
+      setIsCancelling(false);
+    }
+  };
+
+  const hoursRemaining = Math.max(0, Math.floor(24 - orderAgeHours));
+
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-8 lg:px-8 bg-gray-50 min-h-screen">
       <div className="mb-6">
-        <Link to="/orders" className="inline-flex items-center gap-2 text-sm font-bold text-secondary-dark hover:text-primary transition-colors mb-6">
-          <ArrowLeft className="h-4 w-4" /> Back to Orders
-        </Link>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-6 border-b border-neutral-200">
+          {/* Left: Order Info */}
           <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-primary mb-1">
-              Order #{order.order_number}
+            <Link className="inline-flex items-center gap-1.5 text-xs text-neutral-500 hover:text-primary transition-colors mb-2" to="/profile?tab=orders">
+              ← Back to Orders
+            </Link>
+            <h1 className="text-2xl font-bold text-neutral-900 font-display">
+              Order #{order.orderNumber || order.order_number}
             </h1>
-            <p className="text-sm text-neutral-500">
-              Placed on {new Date(order.created_at).toLocaleDateString('en-IN', {
-                year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit'
+            <p className="text-xs text-neutral-500 mt-1">
+              Placed on {new Date(order.createdAt || order.created_at).toLocaleDateString('en-IN', {
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
               })}
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide ${getStatusColor(order.order_status)}`}>
-              {order.order_status}
-            </span>
-            <button 
-              onClick={handleDownloadInvoice}
-              disabled={isDownloading}
-              className="flex items-center gap-2 rounded-md border border-neutral-300 bg-white px-4 py-2 text-sm font-bold text-primary hover:bg-neutral-50 transition-colors disabled:opacity-50"
-            >
-              {isDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} 
-              {isDownloading ? 'DOWNLOADING...' : 'INVOICE'}
-            </button>
+
+          {/* Right: Status Badge & Actions */}
+          <div className="flex flex-col items-start md:items-end gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className={`px-2.5 py-1 rounded-md text-xs font-semibold tracking-wide uppercase ${
+                (order.order_status === 'Cancelled' || order.orderStatus === 'Cancelled') ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-neutral-100 text-neutral-800'
+              }`}>
+                {order.orderStatus || order.order_status}
+              </span>
+
+              {/* Invoice / Receipt Button */}
+              <button
+                onClick={handleDownloadInvoice}
+                disabled={isDownloading}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-300 text-xs font-medium text-neutral-700 hover:bg-neutral-50 transition-colors shadow-sm disabled:opacity-50"
+              >
+                {isDownloading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                  </svg>
+                )}
+                <span>{isDownloading ? 'Downloading...' : (isCodPending ? 'Order Receipt' : 'Download Tax Invoice')}</span>
+              </button>
+
+              {/* Cancel Order Button (if eligible) */}
+              {canCancel && (
+                <button
+                  onClick={() => setIsCancelModalOpen(true)}
+                  className="px-3 py-1.5 rounded-lg border border-red-300 text-xs font-medium text-red-600 hover:bg-red-50 hover:border-red-400 transition-colors shadow-sm"
+                >
+                  Cancel Order
+                </button>
+              )}
+            </div>
+
+            {/* Subtle Eligibility Helper text placed neatly underneath */}
+            {canCancel && (
+              <span className="text-[11px] text-neutral-400 font-medium">
+                Eligible for instant cancellation for next {hoursRemaining}h
+              </span>
+            )}
           </div>
         </div>
       </div>
+
+      {/* Prominent Cancelled Banner */}
+      {isCancelled && (
+        <div className="mb-6 rounded-2xl border border-rose-200 bg-rose-50/70 p-5 text-[#3B0B24] shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-rose-100 flex items-center justify-center shrink-0 text-rose-700">
+              <XCircle className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="font-bold text-base text-gray-900">This Order Has Been Cancelled</h3>
+              <p className="text-xs sm:text-sm text-gray-600 mt-0.5">
+                {isCod
+                  ? 'Your COD order was cancelled immediately with zero charges.'
+                  : `A full refund of ${formatCurrencyINR(Number(order.grand_total) || 0)} will be credited back to your original payment source within 5–7 working days.`}
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-rose-200 text-rose-900 shrink-0">
+            Payment: {order.payment_status === 'Refunded' ? 'Refunded' : isCod ? 'Cancelled' : 'Refund Initiated'}
+          </span>
+        </div>
+      )}
 
       <div className="mb-8">
         <OrderTrackingTimeline 
           orderStatus={order.order_status} 
           awbCode={order.awb_code} 
-          trackingEvents={[]} 
+          trackingEvents={trackingEvents} 
         />
       </div>
 
@@ -377,10 +517,73 @@ export default function OrderDetail() {
                 <span className="font-bold text-neutral-900">Grand Total</span>
                 <span className="text-lg font-bold text-primary">{formatCurrencyINR(Number(order.grand_total) || 0)}</span>
               </div>
+              {isCodPending && (
+                <div className="flex justify-between items-center text-xs font-semibold text-rose-700 bg-rose-50 px-2.5 py-1.5 rounded-lg border border-rose-100">
+                  <span>Balance Due on Delivery</span>
+                  <span>{formatCurrencyINR(Number(order.grand_total) || 0)}</span>
+                </div>
+              )}
             </div>
           </div>
         </div>
       </div>
+
+      {/* Cancellation Confirmation Modal */}
+      {isCancelModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 animate-in fade-in zoom-in duration-150">
+            <div className="flex items-center gap-3 text-rose-700 mb-4">
+              <div className="w-10 h-10 rounded-full bg-rose-100 flex items-center justify-center shrink-0">
+                <AlertCircle className="w-6 h-6 text-rose-700" />
+              </div>
+              <div>
+                <h3 className="font-bold text-lg text-gray-900">Cancel Order #{order.order_number}?</h3>
+                <p className="text-xs text-gray-500">This action cannot be undone.</p>
+              </div>
+            </div>
+
+            <div className="bg-rose-50/50 rounded-xl p-4 border border-rose-100 mb-6 text-sm text-gray-700 space-y-2">
+              {isCod ? (
+                <p className="font-medium text-gray-800">
+                  Your Cash on Delivery order will be cancelled immediately with zero charges.
+                </p>
+              ) : (
+                <div>
+                  <p className="font-semibold text-gray-900 mb-1">
+                    Full Refund: {formatCurrencyINR(Number(order.grand_total) || 0)}
+                  </p>
+                  <p className="text-xs text-gray-600 leading-relaxed">
+                    A full refund of {formatCurrencyINR(Number(order.grand_total) || 0)} will be credited back to your original payment source within 5–7 working days via Razorpay.
+                  </p>
+                </div>
+              )}
+              <p className="text-[11px] text-gray-500 pt-1">
+                Orders are eligible for self-cancellation within 24 hours of placement before dispatch.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-3">
+              <button
+                type="button"
+                disabled={isCancelling}
+                onClick={() => setIsCancelModalOpen(false)}
+                className="px-4 py-2 rounded-lg border border-gray-300 text-sm font-bold text-gray-700 hover:bg-gray-100 transition-colors"
+              >
+                Keep Order
+              </button>
+              <button
+                type="button"
+                disabled={isCancelling}
+                onClick={handleCancelOrder}
+                className="flex items-center gap-2 px-5 py-2 rounded-lg bg-rose-700 text-sm font-bold text-white hover:bg-rose-800 transition-colors disabled:opacity-50"
+              >
+                {isCancelling ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                {isCancelling ? 'Cancelling...' : 'Confirm Cancellation'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

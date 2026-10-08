@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { supabaseAdmin } from '../config/supabase';
 import { env } from '../config/env';
 import { NotificationService } from '../services/notification.service';
+import { ApiError } from '../middleware/error.middleware';
 
 const notifier = new NotificationService();
 
@@ -417,6 +418,19 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
     
     if (paymentError) console.error('Payment transaction insert warning:', paymentError);
 
+    // Save resolved method into orders if column exists
+    try {
+      const { error: ordMethodErr } = await supabaseAdmin
+        .from('orders')
+        .update({ payment_method: exactMethod })
+        .eq('id', order.id);
+      if (ordMethodErr && !ordMethodErr.message?.includes('payment_method')) {
+        console.warn('Orders payment_method update warning:', ordMethodErr.message);
+      }
+    } catch (ordErr) {
+      // payment_method column might not exist on orders table yet
+    }
+
     // 8. Clear user's cart
     const { error: clearError } = await supabaseAdmin.from('cart').delete().eq('user_id', userId);
     if (clearError) console.error('Cart clear warning:', clearError);
@@ -543,6 +557,276 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
     res.json({
       success: true,
       message: 'Payment verified and order created.',
+      data: {
+        orderId: order.id,
+        orderNumber,
+        grandTotal,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * POST /api/v1/payments/cod/order
+ * Places a Cash on Delivery (COD) order.
+ * Sets payment_status to 'Pending' so Shiprocket and OMS treat it as COD.
+ */
+export async function createCodOrder(req: Request, res: Response, next: NextFunction) {
+  try {
+    const userId = req.user!.id;
+    const { address_id } = req.body;
+
+    if (!address_id) {
+      throw new ApiError(400, 'BAD_REQUEST', 'Delivery address is required');
+    }
+
+    // 1. Resolve the Active Branch from branches
+    const { data: activeBranch, error: branchError } = await supabaseAdmin
+      .from('branches')
+      .select('id')
+      .eq('is_active', true)
+      .is('deleted_at', null)
+      .limit(1)
+      .single();
+
+    if (branchError || !activeBranch) {
+      throw new ApiError(500, 'NO_BRANCH', 'No active store branch found to fulfill the order');
+    }
+    const branchId = activeBranch.id;
+
+    // 2. Clean Cart Query (no branch_id joined on product_variants)
+    const { data: cartItems, error: cartError } = await supabaseAdmin
+      .from('cart')
+      .select(`
+        *,
+        product_variants (
+          id,
+          sku,
+          color,
+          selling_price,
+          mrp,
+          products ( id, name:product_name )
+        ),
+        lens_options (*),
+        lens_packages (*),
+        prescriptions:prescription_id (
+          id,
+          prescription_name:name,
+          prescription_type,
+          details,
+          image_url
+        )
+      `)
+      .eq('user_id', userId);
+
+    if (cartError) throw cartError;
+    if (!cartItems || cartItems.length === 0) {
+      throw new ApiError(400, 'EMPTY_CART', 'Cart is empty');
+    }
+
+    // 3. Pre-order Inventory Guard (Scoped to active branch)
+    const inventoryMap = new Map<string, string>(); // variant_id -> branch_inventory.id
+
+    for (const item of cartItems) {
+      const { data: inv } = await supabaseAdmin
+        .from('branch_inventory')
+        .select('id, available_quantity')
+        .eq('variant_id', item.variant_id)
+        .eq('branch_id', branchId)
+        .single();
+
+      const variant: any = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
+
+      if (!inv || inv.available_quantity < item.quantity) {
+        throw new ApiError(400, 'OUT_OF_STOCK', `Item out of stock: SKU ${variant?.sku || item.variant_id}`);
+      }
+
+      inventoryMap.set(item.variant_id, inv.id);
+    }
+
+    // 4. Calculate Totals (GST-inclusive, subtotal, grand total)
+    let subtotal = 0;
+    const orderItemsData = cartItems.map((item: any) => {
+      const variant = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
+      const lensOpt = Array.isArray(item.lens_options) ? item.lens_options[0] : item.lens_options;
+      const lensPkg = Array.isArray(item.lens_packages) ? item.lens_packages[0] : item.lens_packages;
+
+      const basePrice = Number(variant?.selling_price || 0);
+      const lensTypePrice = Number(lensOpt?.additional_price || 0);
+      const lensPkgPrice = Number(lensPkg?.price || 0);
+      const unitPrice = basePrice + lensTypePrice + lensPkgPrice;
+      const totalPrice = unitPrice * item.quantity;
+
+      subtotal += totalPrice;
+
+      const pType = item.prescription_type;
+      const rxStatus = pType === 'later'
+        ? 'Pending Submission'
+        : pType && pType !== 'none'
+        ? 'Pending Review'
+        : 'Not Applicable';
+
+      return {
+        variant_id: item.variant_id,
+        lens_type_id: item.lens_type_id || null,
+        lens_package_id: item.lens_package_id || null,
+        prescription_id: item.prescription_id || null,
+        quantity: item.quantity,
+        unit_price: unitPrice,
+        total_price: totalPrice,
+        prescription_status: rxStatus,
+      };
+    });
+
+    const itemStatuses = orderItemsData.map((i) => i.prescription_status);
+    const defaultStatus = itemStatuses.includes('Pending Submission')
+      ? 'Pending Submission'
+      : itemStatuses.includes('Pending Review')
+      ? 'Pending Review'
+      : 'Not Applicable';
+
+    const gstRate = 0.18;
+    const gst = Math.round((subtotal - subtotal / (1 + gstRate)) * 100) / 100;
+    const deliveryCharge = 0;
+    const grandTotal = subtotal;
+    const orderNumber = `SE-${Date.now()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+
+    // 5. Insert order with resolved branchId (payment_status stays 'Pending' for COD)
+    const orderPayload: any = {
+      order_number: orderNumber,
+      user_id: userId,
+      branch_id: branchId,
+      address_id,
+      subtotal,
+      discount: 0,
+      gst,
+      delivery_charge: deliveryCharge,
+      grand_total: grandTotal,
+      order_status: 'Confirmed',
+      payment_status: 'Pending', // <-- CRITICAL FOR COD
+      prescription_status: defaultStatus,
+    };
+
+    let { data: order, error: orderError } = await supabaseAdmin
+      .from('orders')
+      .insert(orderPayload)
+      .select('id')
+      .single();
+
+    if (orderError && orderError.message?.includes('prescription_status')) {
+      delete orderPayload.prescription_status;
+      const retry = await supabaseAdmin.from('orders').insert(orderPayload).select('id').single();
+      order = retry.data;
+      orderError = retry.error;
+    }
+
+    if (orderError || !order) {
+      throw new ApiError(500, 'ORDER_CREATION_FAILED', orderError?.message || 'Failed to create order record.');
+    }
+
+    // 6. Insert order items
+    const items = orderItemsData.map((item) => ({
+      ...item,
+      order_id: order.id,
+    }));
+
+    let { error: itemsError } = await supabaseAdmin.from('order_items').insert(items);
+    if (itemsError && itemsError.message?.includes('prescription_status')) {
+      const itemsWithoutStatus = items.map(({ prescription_status, ...rest }) => rest);
+      const retry = await supabaseAdmin.from('order_items').insert(itemsWithoutStatus);
+      itemsError = retry.error;
+    }
+    if (itemsError) throw itemsError;
+
+    // 7. Deduct Inventory (Link to inv.id from branch_inventory)
+    try {
+      const transactionsToInsert = [];
+      for (const item of cartItems) {
+        const branchInventoryId = inventoryMap.get(item.variant_id);
+        if (branchInventoryId) {
+          transactionsToInsert.push({
+            branch_inventory_id: branchInventoryId,
+            transaction_type: 'ONLINE_SALE',
+            quantity: item.quantity,
+            reference_id: order.id,
+            remarks: 'Order placed via COD',
+            performed_by: userId,
+          });
+        }
+      }
+
+      if (transactionsToInsert.length > 0) {
+        await supabaseAdmin.from('inventory_transactions').insert(transactionsToInsert);
+      }
+    } catch (invError) {
+      console.error('COD INVENTORY DEDUCTION WARNING:', invError);
+    }
+
+    // 8. Record Payment Transaction entry
+    await supabaseAdmin.from('payment_transactions').insert({
+      order_id: order.id,
+      payment_method: 'COD',
+      amount: grandTotal,
+      payment_status: 'Pending',
+    });
+
+    // 9. Clear user's cart
+    await supabaseAdmin.from('cart').delete().eq('user_id', userId);
+
+    // 10. Send Notifications (Async)
+    try {
+      const { data: userRecord } = await supabaseAdmin.from('users').select('*').eq('id', userId).single();
+      const { data: addressRecord } = await supabaseAdmin.from('addresses').select('*').eq('id', address_id).single();
+
+      if (userRecord && addressRecord) {
+        const customerName = userRecord.full_name || userRecord.name || 'Customer';
+
+        const emailItems = cartItems.map((item: any) => {
+          const variant = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
+          const product = variant?.products ? (Array.isArray(variant.products) ? variant.products[0] : variant.products) : null;
+          const framePrice = variant?.selling_price ?? 0;
+          const lensOptPrice = item.lens_options ? (Array.isArray(item.lens_options) ? item.lens_options[0].additional_price : item.lens_options.additional_price) : 0;
+          const lensPkgPrice = item.lens_packages ? (Array.isArray(item.lens_packages) ? item.lens_packages[0].price : item.lens_packages.price) : 0;
+
+          return {
+            name: product?.product_name || 'Eyewear Product',
+            quantity: item.quantity,
+            price: framePrice + lensOptPrice + lensPkgPrice,
+          };
+        });
+
+        notifier.sendOrderEmail(userRecord.email, {
+          customerName,
+          orderId: orderNumber,
+          items: emailItems,
+          subtotal,
+          shipping: deliveryCharge,
+          total: grandTotal,
+          paymentMethod: 'Cash on Delivery (COD)',
+          shippingAddress: {
+            fullName: addressRecord.full_name,
+            addressLine1: addressRecord.address_line1,
+            addressLine2: addressRecord.address_line2,
+            city: addressRecord.city,
+            state: addressRecord.state,
+            pincode: addressRecord.pincode,
+          },
+        }).catch(err => console.error('COD Order Email failed:', err));
+
+        if (userRecord.phone) {
+          notifier.sendWhatsAppConfirmation(userRecord.phone, orderNumber, customerName)
+            .catch(err => console.error('COD WhatsApp Confirmation failed:', err));
+        }
+      }
+    } catch (notifErr) {
+      console.error('COD Notification Warning:', notifErr);
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: 'COD Order placed successfully',
       data: {
         orderId: order.id,
         orderNumber,

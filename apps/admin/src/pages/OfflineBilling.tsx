@@ -1,34 +1,73 @@
-import { useState } from 'react';
-import { useForm, useFieldArray } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { offlineSaleSchema } from '@secondeye/validation';
+import { useState, useMemo } from 'react';
+import { useForm, useFieldArray, useWatch } from 'react-hook-form';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../lib/api-client';
 import { useAuth } from '../contexts/AuthContext';
-import { formatCurrencyINR, calculateGstSplit } from '@secondeye/utils';
-import { GST_DEFAULT_RATE_PERCENT } from '@secondeye/config';
-import type { z } from 'zod';
+import { formatCurrencyINR } from '@secondeye/utils';
 
-type SaleForm = z.infer<typeof offlineSaleSchema>;
+interface PrescriptionValues {
+  odSph?: string;
+  odCyl?: string;
+  odAxis?: string;
+  odAdd?: string;
+  osSph?: string;
+  osCyl?: string;
+  osAxis?: string;
+  osAdd?: string;
+  pd?: string;
+}
 
-interface SaleResult {
+interface ItemFormValue {
+  isCustom: boolean;
+  variantId?: string;
+  name?: string;
+  price?: number;
+  quantity: number;
+  hasPrescription: boolean;
+  prescription: PrescriptionValues;
+}
+
+interface OfflineBillingFormValues {
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  paymentMethod: 'Cash' | 'UPI' | 'Card';
+  branchId: string;
+  items: ItemFormValue[];
+}
+
+interface CompletedSale {
   orderId: string;
   orderNumber: string;
+  invoiceId?: string;
+  invoiceNumber?: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string;
   subtotal: number;
   gst: number;
   grandTotal: number;
-  invoice: {
-    invoiceNumber: string;
-    cgst: number;
-    sgst: number;
-    igst: number;
-  };
+}
+
+interface VariantOption {
+  id: string;
+  label: string;
+  price: number;
+  color?: string;
+  sku?: string;
+  productName?: string;
 }
 
 export default function OfflineBilling() {
   const { user } = useAuth();
-  const [result, setResult] = useState<SaleResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [saleResult, setSaleResult] = useState<CompletedSale | null>(null);
+  const completedSale = saleResult;
+  const [formError, setFormError] = useState<string | null>(null);
+  const [isPrinting, setIsPrinting] = useState(false);
+  const [sendingWhatsApp, setSendingWhatsApp] = useState(false);
+  const [sendingEmail, setSendingEmail] = useState(false);
+  const [whatsappSuccess, setWhatsappSuccess] = useState(false);
+  const [emailSuccess, setEmailSuccess] = useState(false);
 
   const {
     register,
@@ -36,16 +75,37 @@ export default function OfflineBilling() {
     handleSubmit,
     watch,
     reset,
-    formState: { errors, isSubmitting },
-  } = useForm<SaleForm>({
-    resolver: zodResolver(offlineSaleSchema),
+    setValue,
+    formState: { isSubmitting },
+  } = useForm<OfflineBillingFormValues>({
+    mode: 'onChange',
     defaultValues: {
       customerName: '',
       customerPhone: '',
       customerEmail: '',
-      items: [{ variantId: '', quantity: 1 }],
       paymentMethod: 'Cash',
       branchId: user?.branchId ?? '',
+      items: [
+        {
+          isCustom: false,
+          variantId: '',
+          name: '',
+          price: 0,
+          quantity: 1,
+          hasPrescription: false,
+          prescription: {
+            odSph: '',
+            odCyl: '',
+            odAxis: '',
+            odAdd: '',
+            osSph: '',
+            osCyl: '',
+            osAxis: '',
+            osAdd: '',
+            pd: '',
+          },
+        },
+      ],
     },
   });
 
@@ -54,234 +114,876 @@ export default function OfflineBilling() {
     name: 'items',
   });
 
-  const mutation = useMutation({
-    mutationFn: (data: SaleForm) => apiClient.post<SaleResult>('/billing/offline-sale', data),
-    onSuccess: (data) => {
-      setResult(data);
-      setError(null);
-    },
-    onError: (err) => setError(err instanceof Error ? err.message : 'Sale failed.'),
-  });
+  // Watch fields for live summary calculations with deep array subscription
+  const watchedItems = useWatch({ control, name: 'items' });
+  const items = watchedItems || [];
+  const watchedBranchId = watch('branchId');
 
+  // 1. Fetch branches
   const { data: branches } = useQuery({
     queryKey: ['branches-list'],
     queryFn: () => apiClient.get<{ id: string; branch_name: string }[]>('/settings/branches'),
     staleTime: 300_000,
   });
 
-  const { data: variants } = useQuery({
-    queryKey: ['variants-list'],
-    queryFn: () => apiClient.get<{ id: string; sku: string; products: { product_name: string } }[]>('/products/variants?active=true'),
-    staleTime: 300_000,
+  // 2. Fetch catalog products (Task 3A)
+  const { data: productsData, isLoading: isLoadingProducts } = useQuery({
+    queryKey: ['products-list-billing'],
+    queryFn: () => apiClient.get<any>('/products?limit=100'),
+    staleTime: 60_000,
   });
 
-  const onSubmit = (data: SaleForm) => {
-    setError(null);
-    setResult(null);
-    mutation.mutate(data);
+  const productsList = useMemo(() => {
+    if (!productsData) return [];
+    if (Array.isArray(productsData)) return productsData;
+    return productsData?.products ?? productsData?.data?.products ?? [];
+  }, [productsData]);
+
+  // Flatten all variants from the products into a clean dropdown list (Task 3A)
+  const variantOptions: VariantOption[] = useMemo(() => {
+    return productsList.flatMap((p: any): VariantOption[] =>
+      (p.product_variants || p.variants || []).map((v: any): VariantOption => ({
+        id: v.id,
+        label: `${p.product_name || p.name || p.productName || 'Frame'} (${v.color || 'Standard'}) — ₹${v.selling_price ?? v.sellingPrice ?? 0} [SKU: ${v.sku || 'N/A'}]`,
+        price: Number(v.selling_price ?? v.sellingPrice ?? 0),
+        color: v.color,
+        sku: v.sku,
+        productName: p.product_name || p.name || p.productName,
+      }))
+    );
+  }, [productsList]);
+
+  // Variant price lookup map
+  const variantPriceMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const v of variantOptions) {
+      map.set(v.id, v.price);
+    }
+    return map;
+  }, [variantOptions]);
+
+  // Live order calculations using useMemo (Fix for multi-row calculation)
+  const { totalPayable, totalQty, gstAmount } = useMemo(() => {
+    let payable = 0;
+    let qty = 0;
+
+    items.forEach((item) => {
+      const itemQty = Number(item.quantity) || 1;
+      qty += itemQty;
+
+      let itemUnitPrice = 0;
+      if (item.isCustom) {
+        itemUnitPrice = Number(item.price) || 0;
+      } else if (item.variantId) {
+        // Find variant in loaded catalog options
+        const found = variantOptions.find((v: any) => v.id === item.variantId);
+        itemUnitPrice = found ? Number(found.price) : 0;
+      }
+
+      payable += itemUnitPrice * itemQty;
+    });
+
+    // 18% GST inclusive calculation: Amount - (Amount / 1.18)
+    const gst = payable > 0 ? Math.round((payable - payable / 1.18) * 100) / 100 : 0;
+
+    return { totalPayable: payable, totalQty: qty, gstAmount: gst };
+  }, [items, variantOptions]);
+
+  // 3. Offline sale mutation
+  const mutation = useMutation({
+    mutationFn: (payload: any) => apiClient.post<any>('/billing/offline-sale', payload),
+    onSuccess: (res, variables) => {
+      setFormError(null);
+      setSaleResult({
+        orderId: res.orderId,
+        orderNumber: res.orderNumber,
+        invoiceId: res.invoiceId,
+        invoiceNumber: res.invoice?.invoiceNumber,
+        customerName: variables.customerName,
+        customerPhone: variables.customerPhone,
+        customerEmail: variables.customerEmail,
+        subtotal: res.subtotal,
+        gst: res.gst,
+        grandTotal: res.grandTotal,
+      });
+      setSendingWhatsApp(false);
+      setSendingEmail(false);
+      setWhatsappSuccess(false);
+      setEmailSuccess(false);
+    },
+    onError: (err: any) => {
+      setFormError(err instanceof Error ? err.message : 'Failed to complete sale. Check inputs and branch.');
+    },
+  });
+
+  const onSubmit = (formData: OfflineBillingFormValues) => {
+    setFormError(null);
+
+    // Form validations
+    if (!formData.customerName.trim()) {
+      setFormError('Customer name is required.');
+      return;
+    }
+    if (!formData.customerPhone.trim() || formData.customerPhone.trim().length < 10) {
+      setFormError('Please enter a valid 10-digit customer phone number.');
+      return;
+    }
+
+    const branch = formData.branchId || user?.branchId;
+    if (!branch) {
+      setFormError('Please select a fulfilling store branch.');
+      return;
+    }
+
+    if (!formData.items || formData.items.length === 0) {
+      setFormError('At least one item is required.');
+      return;
+    }
+
+    for (let i = 0; i < formData.items.length; i++) {
+      const itm = formData.items[i];
+      if (itm.isCustom) {
+        if (!itm.name?.trim()) {
+          setFormError(`Item #${i + 1}: Please enter the custom item name or model description.`);
+          return;
+        }
+        if (itm.price === undefined || Number(itm.price) < 0) {
+          setFormError(`Item #${i + 1}: Please enter a valid price for ${itm.name || 'custom item'}.`);
+          return;
+        }
+      } else {
+        if (!itm.variantId) {
+          setFormError(`Item #${i + 1}: Please select a catalog product variant.`);
+          return;
+        }
+      }
+    }
+
+    // Prepare payload
+    const payload = {
+      customerName: formData.customerName.trim(),
+      customerPhone: formData.customerPhone.trim(),
+      customerEmail: formData.customerEmail?.trim() || undefined,
+      paymentMethod: formData.paymentMethod,
+      branchId: branch,
+      items: formData.items.map((item) => {
+        const qty = Math.max(1, Number(item.quantity || 1));
+        const rx = item.hasPrescription ? item.prescription : undefined;
+        if (item.isCustom) {
+          return {
+            is_custom: true,
+            name: item.name?.trim() || 'Custom In-Shop Item',
+            price: Number(item.price || 0),
+            quantity: qty,
+            prescription: rx,
+          };
+        } else {
+          return {
+            is_custom: false,
+            variant_id: item.variantId,
+            quantity: qty,
+            prescription: rx,
+          };
+        }
+      }),
+    };
+
+    mutation.mutate(payload);
   };
 
   const handleNewSale = () => {
-    setResult(null);
-    setError(null);
+    setSaleResult(null);
+    setFormError(null);
+    setSendingWhatsApp(false);
+    setSendingEmail(false);
+    setWhatsappSuccess(false);
+    setEmailSuccess(false);
     reset({
       customerName: '',
       customerPhone: '',
       customerEmail: '',
-      items: [{ variantId: '', quantity: 1 }],
       paymentMethod: 'Cash',
       branchId: user?.branchId ?? '',
+      items: [
+        {
+          isCustom: false,
+          variantId: '',
+          name: '',
+          price: 0,
+          quantity: 1,
+          hasPrescription: false,
+          prescription: {
+            odSph: '',
+            odCyl: '',
+            odAxis: '',
+            odAdd: '',
+            osSph: '',
+            osCyl: '',
+            osAxis: '',
+            osAdd: '',
+            pd: '',
+          },
+        },
+      ],
     });
   };
 
-  // Show result screen after successful sale
-  if (result) {
-    return (
-      <div className="max-w-2xl mx-auto space-y-6">
-        <div className="card p-8 text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-success-light">
-            <span className="text-3xl">✅</span>
-          </div>
-          <h2 className="text-2xl font-bold text-neutral-900 font-display">Sale Completed!</h2>
-          <p className="mt-2 text-neutral-600">Order #{result.orderNumber}</p>
-        </div>
+  // Modal print handler
+  const handlePrintInvoice = async () => {
+    if (!saleResult) return;
+    try {
+      setIsPrinting(true);
+      const token = localStorage.getItem('secondeye_access_token');
+      const baseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5000/api/v1';
+      const res = await fetch(`${baseUrl}/orders/${saleResult.orderId}/invoice?format=html`, {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
 
-        <div className="card p-6 space-y-4">
-          <h3 className="text-sm font-semibold text-neutral-900">Invoice Summary</h3>
-          <div className="space-y-2 text-sm">
-            <div className="flex justify-between">
-              <span className="text-neutral-600">Invoice #</span>
-              <span className="font-medium">{result.invoice.invoiceNumber}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-neutral-600">Subtotal (pre-tax)</span>
-              <span>{formatCurrencyINR(result.subtotal)}</span>
-            </div>
-            {result.invoice.cgst > 0 && (
-              <div className="flex justify-between">
-                <span className="text-neutral-600">CGST</span>
-                <span>{formatCurrencyINR(result.invoice.cgst)}</span>
-              </div>
-            )}
-            {result.invoice.sgst > 0 && (
-              <div className="flex justify-between">
-                <span className="text-neutral-600">SGST</span>
-                <span>{formatCurrencyINR(result.invoice.sgst)}</span>
-              </div>
-            )}
-            {result.invoice.igst > 0 && (
-              <div className="flex justify-between">
-                <span className="text-neutral-600">IGST</span>
-                <span>{formatCurrencyINR(result.invoice.igst)}</span>
-              </div>
-            )}
-            <div className="border-t border-neutral-300/40 pt-2 flex justify-between font-semibold text-base">
-              <span>Grand Total</span>
-              <span className="text-primary">{formatCurrencyINR(result.grandTotal)}</span>
-            </div>
-          </div>
-        </div>
+      if (!res.ok) throw new Error('Could not fetch invoice');
+      const htmlContent = await res.text();
+      const printWindow = window.open('', '_blank');
+      if (printWindow) {
+        printWindow.document.open();
+        printWindow.document.write(htmlContent);
+        printWindow.document.close();
+        printWindow.onload = () => printWindow.print();
+        setTimeout(() => {
+          try {
+            printWindow.print();
+          } catch (_) {}
+        }, 500);
+      }
+    } catch (err) {
+      console.error('Invoice print failed:', err);
+      alert('Could not open tax invoice for printing.');
+    } finally {
+      setIsPrinting(false);
+    }
+  };
 
-        <div className="flex gap-3">
-          <button className="btn-primary flex-1" onClick={handleNewSale}>
-            New Sale
-          </button>
-          <button className="btn-secondary flex-1" onClick={() => window.print()}>
-            Print Invoice
-          </button>
-        </div>
-      </div>
+  // Wire "Send to WhatsApp"
+  const handleSendWhatsApp = async () => {
+    if (!saleResult) return;
+    try {
+      setSendingWhatsApp(true);
+      await apiClient.post(`/billing/invoices/${saleResult.orderId}/share`, { channel: 'whatsapp' });
+      setWhatsappSuccess(true);
+    } catch (err: any) {
+      console.error('Failed to send WhatsApp invoice:', err);
+      alert(err.response?.data?.message || 'Failed to send WhatsApp message via server API. Please use "Open WhatsApp Direct".');
+    } finally {
+      setSendingWhatsApp(false);
+    }
+  };
+
+  // Wire "Send via Email"
+  const handleSendEmail = async () => {
+    if (!saleResult?.customerEmail) {
+      alert('No email was provided for this customer.');
+      return;
+    }
+    try {
+      setSendingEmail(true);
+      await apiClient.post(`/billing/invoices/${saleResult.orderId}/share`, { channel: 'email' });
+      setEmailSuccess(true);
+    } catch (err: any) {
+      console.error('Failed to send Email invoice:', err);
+      alert(err.response?.data?.message || 'Failed to send invoice email.');
+    } finally {
+      setSendingEmail(false);
+    }
+  };
+
+  // WhatsApp fallback link
+  const waFallbackUrl = useMemo(() => {
+    if (!saleResult) return '';
+    const cleanPhone = (saleResult.customerPhone || '').replace(/\D/g, '').slice(-10);
+    const summaryMsg = encodeURIComponent(
+      `Hello ${saleResult.customerName},\nThank you for choosing SecondEye Optical!\n\n` +
+      `🧾 Invoice / Order #${saleResult.orderNumber}\n` +
+      `💰 Grand Total: ${formatCurrencyINR(saleResult.grandTotal)}\n` +
+      `✅ Status: Paid & Completed in Store\n\n` +
+      `We appreciate your business! Feel free to contact us for your eyewear aftercare.`
     );
-  }
+    return `https://wa.me/91${cleanPhone}?text=${summaryMsg}`;
+  }, [saleResult]);
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
-      <h2 className="text-xl font-bold text-neutral-900 font-display">New Walk-in Sale</h2>
+    <div className="max-w-4xl mx-auto space-y-6 pb-12">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-neutral-200 pb-4">
+        <div>
+          <h2 className="text-2xl font-bold text-neutral-900 font-display">Point of Sale (POS) Billing</h2>
+          <p className="text-sm text-neutral-500">Record in-store walk-in sales, attach lens powers, and issue instant GST invoices.</p>
+        </div>
+        <div className="text-xs bg-rose-50 text-[#3B0B24] border border-rose-200 px-3 py-1.5 rounded-lg font-semibold self-start sm:self-auto">
+          Offline Store Checkout
+        </div>
+      </div>
 
-      {error && (
-        <div className="rounded-lg bg-error-light border border-error/20 px-4 py-3">
-          <p className="text-sm text-error">{error}</p>
+      {formError && (
+        <div className="rounded-xl bg-error-light border border-error/30 p-4 flex items-start gap-3">
+          <span className="text-error text-lg">⚠️</span>
+          <div>
+            <p className="text-sm font-semibold text-error">Check Billing Details</p>
+            <p className="text-xs text-error/90 mt-0.5">{formError}</p>
+          </div>
         </div>
       )}
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-        {/* Customer Info */}
+        {/* Customer Information Card */}
         <div className="card p-5 space-y-4">
-          <h3 className="text-sm font-semibold text-neutral-900">Customer Information</h3>
+          <div className="flex items-center gap-2 border-b border-neutral-100 pb-3">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#3B0B24]/10 text-[#3B0B24] font-bold text-xs">
+              1
+            </span>
+            <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">Customer Information</h3>
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-sm font-medium mb-1.5">Customer Name *</label>
-              <input className={`input ${errors.customerName ? 'border-error' : ''}`} {...register('customerName')} placeholder="Walk-in customer name" />
-              {errors.customerName && <p className="text-xs text-error mt-1">{errors.customerName.message}</p>}
+              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
+                Customer Name <span className="text-error">*</span>
+              </label>
+              <input
+                className="input"
+                {...register('customerName')}
+                placeholder="e.g. Ramesh Patel"
+                required
+              />
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1.5">Phone *</label>
-              <input className={`input ${errors.customerPhone ? 'border-error' : ''}`} {...register('customerPhone')} placeholder="10-digit mobile" />
-              {errors.customerPhone && <p className="text-xs text-error mt-1">{errors.customerPhone.message}</p>}
+              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
+                Mobile Number <span className="text-error">*</span>
+              </label>
+              <input
+                className="input"
+                {...register('customerPhone')}
+                placeholder="10-digit mobile number"
+                type="tel"
+                required
+              />
             </div>
           </div>
           <div>
-            <label className="block text-sm font-medium mb-1.5">Email (optional)</label>
-            <input className="input" {...register('customerEmail')} placeholder="customer@email.com" />
+            <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
+              Email Address <span className="text-neutral-400 font-normal">(Optional for E-Invoice)</span>
+            </label>
+            <input
+              className="input"
+              {...register('customerEmail')}
+              placeholder="customer@example.com"
+              type="email"
+            />
           </div>
         </div>
 
-        {/* Items */}
-        <div className="card p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-neutral-900">
-              Items <span className="text-neutral-600 font-normal">({fields.length})</span>
-            </h3>
-            <button type="button" className="btn-secondary text-xs" onClick={() => append({ variantId: '', quantity: 1 })}>
-              + Add Item
+        {/* Order Items Section */}
+        <div className="card p-5 space-y-5">
+          <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#3B0B24]/10 text-[#3B0B24] font-bold text-xs">
+                2
+              </span>
+              <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">
+                Order Items ({fields.length})
+              </h3>
+            </div>
+            <button
+              type="button"
+              className="btn-secondary text-xs !py-1.5 inline-flex items-center gap-1"
+              onClick={() =>
+                append({
+                  isCustom: false,
+                  variantId: '',
+                  name: '',
+                  price: 0,
+                  quantity: 1,
+                  hasPrescription: false,
+                  prescription: {
+                    odSph: '',
+                    odCyl: '',
+                    odAxis: '',
+                    odAdd: '',
+                    osSph: '',
+                    osCyl: '',
+                    osAxis: '',
+                    osAdd: '',
+                    pd: '',
+                  },
+                })
+              }
+            >
+              <span>+ Add Item</span>
             </button>
           </div>
 
-          <div className="rounded-lg bg-warning-light/50 border border-warning/20 px-4 py-2.5">
-            <p className="text-xs text-warning font-medium">
-              💡 Prices are GST-inclusive.
-            </p>
-          </div>
+          <div className="space-y-4">
+            {fields.map((field, index) => {
+              const isCustom = Boolean(items[index]?.isCustom);
+              const selectedVarId = items[index]?.variantId || '';
+              let currentPrice = 0;
+              if (isCustom) {
+                currentPrice = Number(items[index]?.price || 0);
+              } else if (selectedVarId) {
+                const found = variantOptions.find((v: VariantOption) => v.id === selectedVarId);
+                currentPrice = found ? Number(found.price) : 0;
+              }
+              const currentQty = Math.max(1, Number(items[index]?.quantity || 1));
+              const rowTotal = currentPrice * currentQty;
+              const hasPrescription = Boolean(items[index]?.hasPrescription);
 
-          <div className="space-y-3">
-            {fields.map((field, index) => (
-              <div key={field.id} className="flex items-end gap-3 rounded-lg border border-neutral-300/50 p-3">
-                <div className="flex-1">
-                  <label className="block text-xs font-medium text-neutral-600 mb-1">Variant *</label>
-                  <select
-                    className={`input text-sm ${errors.items?.[index]?.variantId ? 'border-error' : ''}`}
-                    {...register(`items.${index}.variantId`)}
-                  >
-                    <option value="">Select variant</option>
-                    {variants?.map((v: any) => (
-                      <option key={v.id} value={v.id}>{v.sku} - {v.products?.product_name}</option>
-                    ))}
-                  </select>
+              return (
+                <div
+                  key={field.id}
+                  className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm space-y-3.5 transition-all"
+                >
+                  {/* Row Header: Item Type Toggle & Delete */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 pb-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-neutral-500">#{index + 1}</span>
+                      <div className="inline-flex rounded-lg border border-neutral-300 p-0.5 bg-neutral-100 text-xs font-medium">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setValue(`items.${index}.isCustom`, false, { shouldDirty: true, shouldTouch: true, shouldValidate: true });
+                          }}
+                          className={`px-3 py-1 rounded-md transition-all ${
+                            !isCustom
+                              ? 'bg-white text-[#3B0B24] font-bold shadow-sm'
+                              : 'text-neutral-600 hover:text-neutral-900'
+                          }`}
+                        >
+                          Catalog Product
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setValue(`items.${index}.isCustom`, true, { shouldDirty: true, shouldTouch: true, shouldValidate: true });
+                          }}
+                          className={`px-3 py-1 rounded-md transition-all ${
+                            isCustom
+                              ? 'bg-[#3B0B24] text-white font-bold shadow-sm'
+                              : 'text-neutral-600 hover:text-neutral-900'
+                          }`}
+                        >
+                          Custom In-Shop Item
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs font-bold text-neutral-900">
+                        Row Total: <span className="text-primary">{formatCurrencyINR(rowTotal)}</span>
+                      </span>
+                      {fields.length > 1 && (
+                        <button
+                          type="button"
+                          className="btn-ghost !p-1 text-neutral-400 hover:text-error transition-colors"
+                          onClick={() => remove(index)}
+                          title="Remove item"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Item Inputs */}
+                  {!isCustom ? (
+                    /* Catalog Variant Selection */
+                    <div className="grid gap-3 sm:grid-cols-4 items-end">
+                      <div className="sm:col-span-3">
+                        <label className="block text-xs font-medium text-neutral-600 mb-1">
+                          Select Product Variant *
+                        </label>
+                        <select
+                          className="input text-sm"
+                          {...register(`items.${index}.variantId`, {
+                            onChange: (e) => {
+                              setValue(`items.${index}.variantId`, e.target.value, { shouldDirty: true, shouldTouch: true, shouldValidate: true });
+                            },
+                          })}
+                          disabled={isLoadingProducts}
+                        >
+                          <option value="">
+                            {isLoadingProducts ? 'Loading catalog variants...' : '-- Select Frame Variant --'}
+                          </option>
+                          {variantOptions.map((v: VariantOption) => (
+                            <option key={v.id} value={v.id}>
+                              {v.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-neutral-600 mb-1">Qty *</label>
+                        <input
+                          type="number"
+                          className="input text-sm"
+                          {...register(`items.${index}.quantity`, {
+                            valueAsNumber: true,
+                            onChange: (e) => {
+                              const val = Math.max(1, parseInt(e.target.value, 10) || 1);
+                              setValue(`items.${index}.quantity`, val, { shouldDirty: true, shouldTouch: true, shouldValidate: true });
+                            },
+                          })}
+                          min={1}
+                          defaultValue={1}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    /* Custom In-Shop Item Inputs */
+                    <div className="grid gap-3 sm:grid-cols-6 items-end">
+                      <div className="sm:col-span-3">
+                        <label className="block text-xs font-medium text-neutral-600 mb-1">
+                          Item Name / Model / Service Description *
+                        </label>
+                        <input
+                          type="text"
+                          className="input text-sm"
+                          {...register(`items.${index}.name`)}
+                          placeholder="e.g. Lens Replacement / Walk-in Ray-Ban Repair"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-medium text-neutral-600 mb-1">
+                          Price (₹, GST-inclusive) *
+                        </label>
+                        <input
+                          type="number"
+                          className="input text-sm"
+                          {...register(`items.${index}.price`, {
+                            valueAsNumber: true,
+                            onChange: (e) => {
+                              const val = e.target.value === '' ? 0 : Number(e.target.value);
+                              setValue(`items.${index}.price`, val, { shouldDirty: true, shouldTouch: true, shouldValidate: true });
+                            },
+                          })}
+                          placeholder="0.00"
+                          min={0}
+                          step="1"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-neutral-600 mb-1">Qty *</label>
+                        <input
+                          type="number"
+                          className="input text-sm"
+                          {...register(`items.${index}.quantity`, {
+                            valueAsNumber: true,
+                            onChange: (e) => {
+                              const val = Math.max(1, parseInt(e.target.value, 10) || 1);
+                              setValue(`items.${index}.quantity`, val, { shouldDirty: true, shouldTouch: true, shouldValidate: true });
+                            },
+                          })}
+                          min={1}
+                          defaultValue={1}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Prescription Checkbox Toggle */}
+                  <div className="pt-2 border-t border-neutral-100">
+                    <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-neutral-700 hover:text-primary transition-colors">
+                      <input
+                        type="checkbox"
+                        className="rounded border-neutral-300 text-primary focus:ring-primary h-4 w-4"
+                        {...register(`items.${index}.hasPrescription`, {
+                          onChange: (e) => {
+                            setValue(`items.${index}.hasPrescription`, e.target.checked, { shouldDirty: true, shouldTouch: true, shouldValidate: true });
+                          },
+                        })}
+                      />
+                      <span>Attach Prescription (OD / OS Powers)</span>
+                    </label>
+
+                    {/* Prescription Compact Grid */}
+                    {hasPrescription && (
+                      <div className="mt-3 rounded-lg bg-neutral-50 p-3.5 border border-neutral-200 space-y-2">
+                        <div className="text-[11px] font-bold text-[#3B0B24] uppercase tracking-wider">
+                          Optical Power Grid
+                        </div>
+                        <div className="grid grid-cols-5 gap-2 text-center text-xs">
+                          <div className="font-bold text-neutral-500 text-left self-center">EYE</div>
+                          <div className="font-semibold text-neutral-600">SPH</div>
+                          <div className="font-semibold text-neutral-600">CYL</div>
+                          <div className="font-semibold text-neutral-600">AXIS</div>
+                          <div className="font-semibold text-neutral-600">ADD</div>
+
+                          {/* OD */}
+                          <div className="font-bold text-neutral-800 text-left self-center">OD (Right)</div>
+                          <div>
+                            <input
+                              className="input !py-1 !px-1.5 text-center text-xs font-mono"
+                              placeholder="0.00"
+                              {...register(`items.${index}.prescription.odSph`)}
+                            />
+                          </div>
+                          <div>
+                            <input
+                              className="input !py-1 !px-1.5 text-center text-xs font-mono"
+                              placeholder="0.00"
+                              {...register(`items.${index}.prescription.odCyl`)}
+                            />
+                          </div>
+                          <div>
+                            <input
+                              className="input !py-1 !px-1.5 text-center text-xs font-mono"
+                              placeholder="0°"
+                              {...register(`items.${index}.prescription.odAxis`)}
+                            />
+                          </div>
+                          <div>
+                            <input
+                              className="input !py-1 !px-1.5 text-center text-xs font-mono"
+                              placeholder="+0.00"
+                              {...register(`items.${index}.prescription.odAdd`)}
+                            />
+                          </div>
+
+                          {/* OS */}
+                          <div className="font-bold text-neutral-800 text-left self-center">OS (Left)</div>
+                          <div>
+                            <input
+                              className="input !py-1 !px-1.5 text-center text-xs font-mono"
+                              placeholder="0.00"
+                              {...register(`items.${index}.prescription.osSph`)}
+                            />
+                          </div>
+                          <div>
+                            <input
+                              className="input !py-1 !px-1.5 text-center text-xs font-mono"
+                              placeholder="0.00"
+                              {...register(`items.${index}.prescription.osCyl`)}
+                            />
+                          </div>
+                          <div>
+                            <input
+                              className="input !py-1 !px-1.5 text-center text-xs font-mono"
+                              placeholder="0°"
+                              {...register(`items.${index}.prescription.osAxis`)}
+                            />
+                          </div>
+                          <div>
+                            <input
+                              className="input !py-1 !px-1.5 text-center text-xs font-mono"
+                              placeholder="+0.00"
+                              {...register(`items.${index}.prescription.osAdd`)}
+                            />
+                          </div>
+                        </div>
+
+                        {/* PD Field */}
+                        <div className="pt-2 border-t border-neutral-200/80 flex items-center justify-end gap-2">
+                          <label className="text-xs font-medium text-neutral-600">Pupillary Distance (PD):</label>
+                          <input
+                            className="input !py-1 !px-2 w-24 text-center text-xs font-mono"
+                            placeholder="e.g. 64 mm"
+                            {...register(`items.${index}.prescription.pd`)}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
-                <div className="w-24">
-                  <label className="block text-xs font-medium text-neutral-600 mb-1">Qty *</label>
-                  <input
-                    type="number"
-                    className="input text-sm"
-                    {...register(`items.${index}.quantity`, { valueAsNumber: true })}
-                    min={1}
-                  />
-                </div>
-                {fields.length > 1 && (
-                  <button
-                    type="button"
-                    className="btn-ghost !p-2 text-error"
-                    onClick={() => remove(index)}
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
-        {/* Payment */}
+        {/* Payment & Branch Configuration */}
         <div className="card p-5 space-y-4">
-          <h3 className="text-sm font-semibold text-neutral-900">Payment</h3>
+          <div className="flex items-center gap-2 border-b border-neutral-100 pb-3">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#3B0B24]/10 text-[#3B0B24] font-bold text-xs">
+              3
+            </span>
+            <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">Payment & Branch</h3>
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-sm font-medium mb-1.5">Payment Method *</label>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Payment Method *</label>
               <select className="input" {...register('paymentMethod')}>
                 <option value="Cash">Cash</option>
                 <option value="UPI">UPI</option>
-                <option value="Card">Card</option>
+                <option value="Card">Debit / Credit Card</option>
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1.5">Branch *</label>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Fulfilling Store Branch *</label>
               <select
-                className={`input ${errors.branchId ? 'border-error' : ''}`}
+                className="input"
                 {...register('branchId')}
-                disabled={user?.role === 'Branch Manager'}
+                disabled={user?.role === 'Branch Manager' && Boolean(user?.branchId)}
               >
-                <option value="">Select branch</option>
+                <option value="">-- Select Store Branch --</option>
                 {branches?.map((b: any) => (
-                  <option key={b.id} value={b.id}>{b.branch_name}</option>
+                  <option key={b.id} value={b.id}>
+                    {b.branch_name}
+                  </option>
                 ))}
               </select>
-              {errors.branchId && <p className="text-xs text-error mt-1">{errors.branchId.message}</p>}
             </div>
           </div>
         </div>
 
-        {/* Submit */}
-        <div className="flex justify-end">
-          <button type="submit" className="btn-primary" disabled={isSubmitting || mutation.isPending}>
-            {isSubmitting || mutation.isPending ? (
-              <span className="flex items-center gap-2">
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                Processing…
+        {/* Live Calculation Summary & Submit Button */}
+        <div className="card p-5 bg-gradient-to-r from-neutral-50 to-rose-50/40 border border-neutral-200 space-y-4">
+          <div className="space-y-1.5 text-sm">
+            <div className="flex justify-between text-neutral-600 text-xs">
+              <span>Total Quantity:</span>
+              <span className="font-semibold text-neutral-800">{totalQty} pcs</span>
+            </div>
+            <div className="flex justify-between text-neutral-600 text-xs">
+              <span>Extracted GST Component (18% inclusive):</span>
+              <span className="font-semibold text-neutral-800">{formatCurrencyINR(gstAmount)}</span>
+            </div>
+            <div className="border-t border-neutral-300/60 pt-2 flex justify-between items-center">
+              <span className="text-base font-bold text-neutral-900">Total Payable (GST-inclusive):</span>
+              <span className="text-2xl font-black text-primary font-display">
+                {formatCurrencyINR(totalPayable)}
               </span>
-            ) : 'Complete Sale'}
-          </button>
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-2">
+            <button
+              type="submit"
+              disabled={isSubmitting || mutation.isPending || totalPayable <= 0}
+              className="btn-primary !bg-[#3B0B24] hover:!bg-[#2A081A] px-8 py-3 text-sm font-bold shadow-md transition-all disabled:opacity-50"
+            >
+              {isSubmitting || mutation.isPending
+                ? 'Processing Sale & Invoice...'
+                : `Complete Sale & Print (${formatCurrencyINR(totalPayable)})`}
+            </button>
+          </div>
         </div>
       </form>
+
+      {/* Post-Sale Success Modal (Task 3C) */}
+      {saleResult && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 animate-in fade-in zoom-in-95 duration-150">
+            {/* Header */}
+            <div className="text-center mb-5">
+              <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+                <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
+                </svg>
+              </div>
+              <h3 className="text-xl font-bold text-neutral-900 font-display">Sale Completed Successfully!</h3>
+              <p className="text-xs text-neutral-500 mt-1">Official GST Tax Invoice has been generated.</p>
+            </div>
+
+            {/* Order Details Grid */}
+            <div className="bg-neutral-50 rounded-xl p-4 border border-neutral-200/80 mb-5 space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-neutral-500 text-xs">Order Number</span>
+                <span className="font-mono font-bold text-neutral-900 text-xs">#{saleResult.orderNumber}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-neutral-500 text-xs">Customer Name</span>
+                <span className="font-semibold text-neutral-900 text-xs">{saleResult.customerName}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-neutral-500 text-xs">Contact Phone</span>
+                <span className="font-mono text-neutral-900 text-xs">{saleResult.customerPhone}</span>
+              </div>
+              {saleResult.customerEmail && (
+                <div className="flex justify-between">
+                  <span className="text-neutral-500 text-xs">Customer Email</span>
+                  <span className="text-neutral-900 text-xs">{saleResult.customerEmail}</span>
+                </div>
+              )}
+              {saleResult.invoiceNumber && (
+                <div className="flex justify-between">
+                  <span className="text-neutral-500 text-xs">Invoice Number</span>
+                  <span className="font-mono text-neutral-900 text-xs">{saleResult.invoiceNumber}</span>
+                </div>
+              )}
+              <div className="border-t border-neutral-200 pt-2 flex justify-between items-center">
+                <span className="font-bold text-neutral-900 text-sm">Grand Total (Paid)</span>
+                <span className="font-bold text-primary text-base">{formatCurrencyINR(saleResult.grandTotal)}</span>
+              </div>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="space-y-3">
+              {/* Print Tax Invoice Button */}
+              <button
+                type="button"
+                onClick={handlePrintInvoice}
+                disabled={isPrinting}
+                className="w-full flex items-center justify-center gap-2 bg-[#3B0B24] hover:bg-[#2A081A] text-white py-2.5 px-4 rounded-lg font-medium text-sm transition-colors shadow-sm disabled:opacity-50"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                </svg>
+                <span>{isPrinting ? 'Opening Tax Invoice...' : 'Print Tax Invoice'}</span>
+              </button>
+
+              {/* WhatsApp Sharing Buttons */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleSendWhatsApp}
+                  disabled={sendingWhatsApp || whatsappSuccess}
+                  className="flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white py-2 px-3 rounded-lg font-medium text-xs transition-colors shadow-sm disabled:opacity-50"
+                >
+                  <span>
+                    {sendingWhatsApp
+                      ? 'Sending...'
+                      : whatsappSuccess
+                      ? '✓ Sent to WhatsApp'
+                      : 'Send to WhatsApp'}
+                  </span>
+                </button>
+                <a
+                  href={waFallbackUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-center gap-1.5 border border-emerald-600 text-emerald-700 hover:bg-emerald-50 py-2 px-3 rounded-lg font-medium text-xs transition-colors text-center"
+                >
+                  <span>Open WhatsApp Direct ↗</span>
+                </a>
+              </div>
+
+              {/* Send via Email Button */}
+              <button
+                type="button"
+                onClick={handleSendEmail}
+                disabled={!saleResult.customerEmail || sendingEmail}
+                className="w-full flex items-center justify-center gap-2 border border-neutral-300 text-neutral-700 hover:bg-neutral-50 py-2 px-4 rounded-lg font-medium text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                title={!saleResult.customerEmail ? 'No email entered for customer' : 'Send invoice via email'}
+              >
+                <span>
+                  {sendingEmail
+                    ? 'Sending...'
+                    : emailSuccess
+                    ? '✓ Email Sent'
+                    : `Send via Email (${saleResult.customerEmail})`}
+                </span>
+              </button>
+
+              {/* Start New Sale Button */}
+              <div className="pt-2 border-t border-neutral-200">
+                <button
+                  type="button"
+                  onClick={handleNewSale}
+                  className="w-full btn-secondary py-2 text-sm font-semibold"
+                >
+                  Start New Sale
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

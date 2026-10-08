@@ -369,16 +369,29 @@ export default function SiteLayout() {
               </ul>
             </div>
             <div>
-              <h3 className="mb-4 text-sm font-bold tracking-wider text-white uppercase">Support</h3>
+              <h3 className="mb-4 text-sm font-bold tracking-wider text-white uppercase">Policies & Support</h3>
               <ul className="space-y-2 text-sm text-gray-300">
-                <li><Link to="#" className="hover:text-white transition-colors">Contact Us</Link></li>
-                <li><Link to="#" className="hover:text-white transition-colors">FAQs</Link></li>
-                <li><Link to="#" className="hover:text-white transition-colors">Returns & Exchanges</Link></li>
+                <li><Link to="/terms-conditions#shipping-returns" className="hover:text-white transition-colors">Shipping & Returns</Link></li>
+                <li><Link to="/terms-conditions" className="hover:text-white transition-colors">Terms & Conditions</Link></li>
+                <li><Link to="/privacy-policy" className="hover:text-white transition-colors">Privacy Policy</Link></li>
+                <li><Link to="/disclaimer" className="hover:text-white transition-colors">Legal & Medical Disclaimer</Link></li>
+                <li><a href="mailto:secondeye.co@gmail.com" className="hover:text-white transition-colors">Contact Us</a></li>
               </ul>
             </div>
           </div>
-          <div className="mt-12 border-t border-white/10 pt-8 text-center text-sm text-gray-400">
-            © {new Date().getFullYear()} SecondEye Opticals. All rights reserved.
+          <div className="mt-12 border-t border-white/10 pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-400">
+            <div>
+              © {new Date().getFullYear()} SecondEye Opticals. All rights reserved.
+            </div>
+            <div className="flex flex-wrap items-center gap-4 text-gray-300">
+              <Link to="/privacy-policy" className="hover:text-white transition-colors">Privacy Policy</Link>
+              <span>•</span>
+              <Link to="/terms-conditions" className="hover:text-white transition-colors">Terms & Conditions</Link>
+              <span>•</span>
+              <Link to="/disclaimer" className="hover:text-white transition-colors">Disclaimer</Link>
+              <span>•</span>
+              <Link to="/terms-conditions#shipping-returns" className="hover:text-white transition-colors">Shipping & Returns</Link>
+            </div>
           </div>
         </div>
       </footer>

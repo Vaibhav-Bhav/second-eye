@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 import { supabaseAdmin } from '../config/supabase';
 import { ApiError } from '../middleware/error.middleware';
 import { calculateFitSize } from '../utils/fitSize.util';
+import { StorageService } from '../services/storage.service';
 
 
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -226,19 +227,19 @@ export async function importProducts(req: Request, res: Response, next: NextFunc
                 console.log(`[DEBUG] ✅ MATCH: Uploading ${imgName}...`);
                 const ext = file.originalname.toLowerCase().match(/\.[^/.]+$/)?.[0] || '';
                 const baseName = stripExt(imgName);
-                const storagePath = `products/${productId}/${variantId}/${baseName}${ext}`;
-                const { error: uploadError } = await supabaseAdmin.storage
-                  .from('product-images')
-                  .upload(storagePath, file.buffer, { contentType: file.mimetype, upsert: true });
-
-                if (uploadError) {
-                  console.error(`[DEBUG] ❌ SUPABASE ERROR for ${imgName}:`, uploadError);
-              } else {
-                console.log(`[DEBUG] ✅ SUCCESS: Uploaded ${imgName}`);
-                const { data: urlData } = supabaseAdmin.storage.from('product-images').getPublicUrl(storagePath);
-                if (urlData?.publicUrl) uploadedUrls.push(urlData.publicUrl);
+                try {
+                  const publicUrl = await StorageService.uploadBuffer(
+                    'products',
+                    `${productId}-${variantId}-${baseName}${ext}`,
+                    file.buffer,
+                    file.mimetype
+                  );
+                  console.log(`[DEBUG] ✅ SUCCESS: Uploaded ${imgName} to R2: ${publicUrl}`);
+                  uploadedUrls.push(publicUrl);
+                } catch (uploadError) {
+                  console.error(`[DEBUG] ❌ R2 UPLOAD ERROR for ${imgName}:`, uploadError);
+                }
               }
-            }
 
             if (uploadedUrls.length > 0) {
               console.log(`[DEBUG] 💾 Saving ${uploadedUrls.length} URLs to database...`);

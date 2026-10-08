@@ -93,17 +93,21 @@ export const OrderTrackingTimeline: React.FC<OrderTrackingTimelineProps> = ({
               {isCancelled ? 'Order was Cancelled' : 'Your Eyewear is On the Way!'}
             </h2>
             <p className="text-rose-200/80 text-sm mt-1">
-              Estimated Delivery: <span className="text-white font-semibold">{estimatedDelivery}</span>
+              {isCancelled ? (
+                <span>Delivery stopped — order was cancelled within the allowed window.</span>
+              ) : (
+                <>Estimated Delivery: <span className="text-white font-semibold">{estimatedDelivery}</span></>
+              )}
             </p>
           </div>
 
           {/* AWB Card */}
-          {awbCode && (
+          {awbCode ? (
             <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-4 flex flex-col gap-2 min-w-[240px]">
               <div className="flex items-center justify-between text-xs text-rose-200/80">
                 <span>Tracking ID (AWB)</span>
                 <span className="flex items-center gap-1 text-[11px] text-rose-300 font-medium">
-                  <ShieldCheck className="w-3.5 h-3.5" /> Verified
+                  <ShieldCheck className="w-3.5 h-3.5" /> {isCancelled ? 'Cancelled' : 'Verified'}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -120,8 +124,14 @@ export const OrderTrackingTimeline: React.FC<OrderTrackingTimelineProps> = ({
                 </button>
               </div>
               <div className="text-[11px] text-rose-200/70 truncate">
-                Carrier: {carrierName}
+                {isCancelled ? 'Status: Dispatch Cancelled' : `Carrier: ${carrierName}`}
               </div>
+            </div>
+          ) : (
+            <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-4 flex flex-col gap-1 min-w-[240px]">
+              <span className="text-[11px] text-rose-200/80 uppercase tracking-wider font-semibold">Courier Status</span>
+              <span className="text-sm font-semibold text-rose-50">{isCancelled ? 'Pickup Cancelled' : 'Shipment Registered'}</span>
+              <span className="text-xs text-rose-200/70">{isCancelled ? 'Order cancelled in Shiprocket' : 'Awaiting Courier Assignment'}</span>
             </div>
           )}
         </div>
@@ -146,7 +156,19 @@ export const OrderTrackingTimeline: React.FC<OrderTrackingTimelineProps> = ({
 
       {/* Main Stage Tracker */}
       <div className="p-6 sm:p-10 bg-[#FCF9F9]">
-        <div className="relative">
+        {isCancelled ? (
+          <div className="rounded-2xl border border-rose-200 bg-rose-50/50 p-6 flex flex-col items-center text-center max-w-lg mx-auto">
+            <div className="w-12 h-12 rounded-full bg-rose-100 text-[#3B0B24] flex items-center justify-center mb-3">
+              <XCircle className="w-7 h-7 text-rose-700" />
+            </div>
+            <h3 className="text-lg font-bold text-gray-900 mb-1">Order Cancelled</h3>
+            <p className="text-sm text-gray-600">
+              This order was cancelled. Physical fulfillment and courier dispatch have been stopped.
+            </p>
+          </div>
+        ) : (
+          <div className="relative">
+
           {/* Vertical Connecting Track */}
           <div className="absolute left-[23px] top-6 bottom-6 w-1 bg-rose-100 rounded-full"></div>
 
@@ -234,6 +256,7 @@ export const OrderTrackingTimeline: React.FC<OrderTrackingTimelineProps> = ({
             })}
           </div>
         </div>
+        )}
 
         {/* Bottom Action Footer */}
         {awbCode && (

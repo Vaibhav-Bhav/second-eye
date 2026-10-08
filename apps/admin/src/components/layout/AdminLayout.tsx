@@ -35,6 +35,8 @@ const icons = {
     'M15.75 10.5V6a3.75 3.75 0 10-7.5 0v4.5m11.356-1.993l1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 01-1.12-1.243l1.264-12A1.125 1.125 0 015.513 7.5h12.974c.576 0 1.059.435 1.119 1.007zM8.625 10.5a.375.375 0 11-.75 0 .375.375 0 01.75 0zm7.5 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z',
   prescriptions:
     'M2.25 12c0-2.071 1.679-3.75 3.75-3.75 1.764 0 3.242 1.218 3.644 2.857a2.25 2.25 0 014.712 0c.402-1.639 1.88-2.857 3.644-2.857 2.071 0 3.75 1.679 3.75 3.75s-1.679 3.75-3.75 3.75c-1.936 0-3.528-1.467-3.727-3.353a3.75 3.75 0 00-4.546 0c-.199 1.886-1.791 3.353-3.727 3.353-2.071 0-3.75-1.679-3.75-3.75z',
+  eye:
+    'M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z M15 12a3 3 0 11-6 0 3 3 0 016 0z',
   offers:
     'M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 005.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 009.568 3z M6 6h.008v.008H6V6z',
   reviews:
@@ -72,6 +74,7 @@ const navItems: NavItem[] = [
   { label: 'Inventory', to: '/inventory', icon: 'inventory' },
   { label: 'Stock Transfers', to: '/inventory/transfers', icon: 'transfers' },
   { label: 'Offline Billing', to: '/billing/offline-sale', icon: 'billing' },
+  { label: 'Eye Checkup', to: '/eye-checkup', icon: 'eye' },
   { label: 'Orders', to: '/orders', icon: 'orders' },
   { label: 'Lab & Prescriptions', to: '/prescriptions', icon: 'prescriptions' },
   { label: 'Offers', to: '/offers', icon: 'offers' },
@@ -80,6 +83,7 @@ const navItems: NavItem[] = [
   { label: 'Settings', to: '/settings', icon: 'settings', ownerOnly: true },
   { label: 'Managers', to: '/managers', icon: 'managers', ownerOnly: true },
 ];
+
 
 /* ------------------------------------------------------------------ */
 /* Layout                                                              */

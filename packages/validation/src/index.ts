@@ -139,9 +139,17 @@ export const branchSchema = z.object({
 });
 
 export const offlineSaleItemSchema = z.object({
-  variantId: z.string().uuid(),
-  lensTypeId: z.string().uuid().optional(),
-  quantity: z.number().int().positive(),
+  variantId: z.string().optional().nullable(),
+  variant_id: z.string().optional().nullable(),
+  lensTypeId: z.string().optional().nullable(),
+  lens_type_id: z.string().optional().nullable(),
+  quantity: z.number().int().positive().default(1),
+  is_custom: z.boolean().optional(),
+  isCustom: z.boolean().optional(),
+  name: z.string().optional(),
+  custom_item_name: z.string().optional(),
+  price: z.number().optional(),
+  prescription: z.record(z.any()).optional().nullable(),
 });
 
 export const offlineSaleSchema = z.object({

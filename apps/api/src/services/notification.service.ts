@@ -1,9 +1,55 @@
 import { Resend } from 'resend';
 
 // Initialize Resend
-const resend = new Resend(process.env.RESEND_API_KEY || 're_mock_key');
+export const resend = new Resend(process.env.RESEND_API_KEY || 're_mock_key');
 
 export class NotificationService {
+  /**
+   * Send WhatsApp plain text message via WhatsApp Cloud API
+   */
+  public static async sendTextMessage(phone: string, message: string) {
+    const token = process.env.WHATSAPP_CLOUD_API_TOKEN;
+    const phoneId = process.env.WHATSAPP_CLOUD_API_PHONE_ID;
+
+    let formattedPhone = phone.replace(/\D/g, '');
+    if (formattedPhone.length === 10) {
+      formattedPhone = `91${formattedPhone}`;
+    }
+
+    if (!token || !phoneId) {
+      console.log('Notice: WhatsApp API credentials missing. Offline invoice message preview:\n', message);
+      return;
+    }
+
+    try {
+      const response = await fetch(`https://graph.facebook.com/v25.0/${phoneId}/messages`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to: formattedPhone,
+          type: 'text',
+          text: {
+            preview_url: false,
+            body: message,
+          },
+        }),
+      });
+
+      const data = await response.json();
+      console.log('WhatsApp Meta Graph API Response:', data);
+    } catch (error) {
+      console.error('Error sending WhatsApp message:', error);
+    }
+  }
+
+  public async sendTextMessage(phone: string, message: string) {
+    return NotificationService.sendTextMessage(phone, message);
+  }
+
   /**
    * Send WhatsApp Confirmation using WhatsApp Cloud API
    */

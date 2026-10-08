@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { supabaseAdmin } from '../config/supabase';
 import { ApiError } from '../middleware/error.middleware';
+import { ShiprocketService } from '../services/shiprocket.service';
 
 // ── GET /admin/dashboard ─────────────────────────────────────────────
 // Returns KPIs, recent orders, and low-stock items.
@@ -527,6 +528,97 @@ export async function updatePrescriptionStatus(req: Request, res: Response, next
       success: true,
       message: `Prescription status updated to ${status}.`,
       data: { orderId, status },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ── PATCH /admin/orders/:orderId/status ──────────────────────────────
+export async function updateOrderStatus(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { orderId, id } = req.params;
+    const targetOrderId = orderId || id;
+    const { status, order_status } = req.body;
+    const newStatus = status || order_status;
+
+    if (!targetOrderId) {
+      throw new ApiError(400, 'BAD_REQUEST', 'orderId parameter is required.');
+    }
+    if (!newStatus) {
+      throw new ApiError(400, 'BAD_REQUEST', 'order_status is required.');
+    }
+
+    let shiprocketData = null;
+
+    if (newStatus === 'Ready for Dispatch') {
+      // Fetch full order details including relations (users, addresses, order_items)
+      const { data: fullOrder, error: fetchErr } = await supabaseAdmin
+        .from('orders')
+        .select(`
+          *,
+          users(email, full_name, phone),
+          addresses(*),
+          order_items(
+            *,
+            product_variants(
+              sku,
+              color,
+              products(product_name)
+            )
+          )
+        `)
+        .eq('id', targetOrderId)
+        .single();
+
+      if (fetchErr) {
+        console.error('Failed to fetch full order for Shiprocket:', fetchErr);
+      }
+
+      if (fullOrder) {
+        try {
+          // Blast it off to Shiprocket
+          shiprocketData = await ShiprocketService.createOrder(
+            fullOrder,
+            fullOrder.addresses,
+            fullOrder.order_items
+          );
+
+          // Save Shiprocket's tracking AWB or internal shipment_id back to orders table
+          if (shiprocketData?.shipment_id) {
+            await supabaseAdmin
+              .from('orders')
+              .update({ 
+                shipment_id: String(shiprocketData.shipment_id),
+                awb_code: shiprocketData.awb_code || null 
+              })
+              .eq('id', targetOrderId);
+          }
+        } catch (shiprocketErr: any) {
+          console.error('Shiprocket order creation error:', shiprocketErr.message || shiprocketErr);
+        }
+      }
+    }
+
+    // Update order status in orders table
+    const { data: updatedOrder, error: statusErr } = await supabaseAdmin
+      .from('orders')
+      .update({ order_status: newStatus })
+      .eq('id', targetOrderId)
+      .select()
+      .single();
+
+    if (statusErr) {
+      throw new ApiError(500, 'UPDATE_ERROR', statusErr.message);
+    }
+
+    res.json({
+      success: true,
+      message: `Order status updated to ${newStatus}.`,
+      data: {
+        order: updatedOrder,
+        shiprocket: shiprocketData,
+      },
     });
   } catch (err) {
     next(err);

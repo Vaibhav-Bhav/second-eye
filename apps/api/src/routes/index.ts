@@ -24,6 +24,8 @@ import webhookRoutes from './webhooks.routes';
 import prescriptionRoutes from './prescription.routes';
 import testRoutes from './test.routes';
 import shippingRoutes from './shipping.routes';
+import appointmentsRoutes from './appointments.routes';
+import { listBranches } from '../controllers/settings.controller';
 
 const router = Router();
 
@@ -46,10 +48,12 @@ router.use('/reviews', reviewRoutes);
 router.use('/admin', adminRoutes);
 router.use('/settings', settingsRoutes);
 router.use('/uploads', uploadRoutes);
-router.use('/eye-test-request', eyeTestRoutes);
+router.use('/appointments', appointmentsRoutes);
+router.use('/eye-test-request', appointmentsRoutes);
 router.use('/webhooks', webhookRoutes);
 router.use('/prescriptions', prescriptionRoutes);
 router.use('/test', testRoutes);
 router.use('/shipping', shippingRoutes);
+router.get('/branches', listBranches);
 
 export default router;

@@ -1,9 +1,18 @@
 import { Request, Response, NextFunction } from 'express';
 import puppeteer from 'puppeteer';
-import fs from 'fs';
-import path from 'path';
+import Razorpay from 'razorpay';
 import { supabaseAdmin } from '../config/supabase';
+import { env } from '../config/env';
 import { ApiError } from '../middleware/error.middleware';
+import { renderTaxInvoiceHtml } from '../services/invoice-template.service';
+import { ShiprocketService } from '../services/shiprocket.service';
+import { NotificationService, resend } from '../services/notification.service';
+import { StorageService } from '../services/storage.service';
+
+const razorpay = new Razorpay({
+  key_id: env.RAZORPAY_KEY_ID,
+  key_secret: env.RAZORPAY_KEY_SECRET,
+});
 
 // ── GET /orders ───────────────────────────────────────────────────────
 // List orders. Customer: scoped to themselves. Manager: scoped to their branch. Owner: all.
@@ -17,7 +26,7 @@ export async function listOrders(req: Request, res: Response, next: NextFunction
 
     let query = supabaseAdmin
       .from('orders')
-      .select('*, addresses(*), users(full_name, email, phone)', { count: 'exact' });
+      .select('*, addresses(*), users(full_name, email, phone), order_items(*, product_variants(sku, color, products(product_name)), lens_packages(name), lens_options(lens_name), prescriptions(*))', { count: 'exact' });
 
     if (user.role === 'Customer') {
       query = query.eq('user_id', user.id);
@@ -40,6 +49,39 @@ export async function listOrders(req: Request, res: Response, next: NextFunction
       success: true,
       message: 'Orders retrieved.',
       data: { orders: data ?? [], total: count ?? 0, page, limit },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ── GET /orders/:id ───────────────────────────────────────────────────
+export async function getOrderById(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { id } = req.params;
+    const user = req.user!;
+
+    let query = supabaseAdmin
+      .from('orders')
+      .select('*, addresses(*), users(full_name, email, phone), payment_transactions(*), order_items(*, product_variants(sku, color, products(product_name)), lens_packages(name), lens_options(lens_name), prescriptions(*))')
+      .eq('id', id);
+
+    if (user.role === 'Customer') {
+      query = query.eq('user_id', user.id);
+    } else if (user.role === 'Branch Manager') {
+      if (!user.branchId) throw new ApiError(403, 'FORBIDDEN', 'Manager is not assigned to a branch.');
+      query = query.eq('branch_id', user.branchId);
+    }
+
+    const { data: order, error } = await query.single();
+    if (error || !order) {
+      throw new ApiError(404, 'NOT_FOUND', 'Order not found.');
+    }
+
+    res.json({
+      success: true,
+      message: 'Order retrieved.',
+      data: order,
     });
   } catch (err) {
     next(err);
@@ -74,300 +116,12 @@ export async function downloadInvoice(req: Request, res: Response, next: NextFun
     if (user.role === 'Customer' && order.user_id !== user.id) throw new ApiError(403, 'FORBIDDEN', 'Access denied.');
     if (user.role === 'Branch Manager' && order.branch_id !== user.branchId) throw new ApiError(403, 'FORBIDDEN', 'Access denied.');
 
-    const address = Array.isArray(order.addresses) ? order.addresses[0] : order.addresses;
-    const customerName = order.users?.full_name || 'Customer';
+    const htmlContent = renderTaxInvoiceHtml(order);
 
-    // Invoice Math
-    let totalCgst = 0;
-    let totalSgst = 0;
-    let grandTotal = 0;
-
-    let itemsHtml = '';
-    let prescriptionsHtml = '';
-    
-    (order.order_items || []).forEach((item: any) => {
-      const customizations = [item.lens_packages?.name || 'Standard', item.lens_options?.lens_name ? '+ ' + item.lens_options.lens_name : ''].filter(Boolean).join(' ');
-      const sku = item.product_variants?.sku || 'N/A';
-
-      const rate = Number(item.gst_rate || 18) === 5 ? 1.05 : 1.18;
-      const gstPercentage = Number(item.gst_rate || 18) === 5 ? 5 : 18;
-      const splitPercentage = gstPercentage / 2;
-
-      const totalPrice = Number(item.total_price);
-      grandTotal += totalPrice;
-
-      const basePrice = totalPrice / rate;
-      const totalTaxForLine = totalPrice - basePrice;
-      const cgst = totalTaxForLine / 2;
-      const sgst = totalTaxForLine / 2;
-      
-      totalCgst += cgst;
-      totalSgst += sgst;
-      
-      const itemName = item.product_variants?.products?.product_name || 'Optical Frame';
-
-      itemsHtml += `
-        <tr>
-          <td>
-            <strong>${itemName}</strong><br/>
-            <span style="font-size: 10px; color: #6b7280;">SKU: ${sku}</span>
-          </td>
-          <td>${customizations}</td>
-          <td class="center">${item.quantity}</td>
-          <td class="right">₹${basePrice.toFixed(2)}</td>
-          <td class="right">₹0.00</td>
-          <td class="right">₹${basePrice.toFixed(2)}</td>
-          <td class="right">₹${cgst.toFixed(2)}<br><small>(${splitPercentage}%)</small></td>
-          <td class="right">₹${sgst.toFixed(2)}<br><small>(${splitPercentage}%)</small></td>
-          <td class="right">₹${totalPrice.toFixed(2)}</td>
-        </tr>
-      `;
-
-      const rx = item.prescriptions?.details || item.prescription || null;
-      if (rx && Object.keys(rx).length > 0) {
-        const odSph = rx.odSph || rx.rightSph || '-';
-        const odCyl = rx.odCyl || rx.rightCyl || '-';
-        const odAxis = rx.odAxis || rx.rightAxis || '-';
-        const odAdd = rx.odAdd || rx.rightAdd || '-';
-        const odVa = rx.odVa || rx.rightVa || '-';
-        
-        const osSph = rx.osSph || rx.leftSph || '-';
-        const osCyl = rx.osCyl || rx.leftCyl || '-';
-        const osAxis = rx.osAxis || rx.leftAxis || '-';
-        const osAdd = rx.osAdd || rx.leftAdd || '-';
-        const osVa = rx.osVa || rx.leftVa || '-';
-
-        prescriptionsHtml += `
-          <div style="margin-bottom: 20px;">
-            <p style="font-weight: bold; color: #5A0A2B; margin-bottom: 5px;">Prescription For: ${itemName} (SKU: ${sku})</p>
-            <div style="display: flex; justify-content: space-between; gap: 20px; padding: 10px 15px; background: #fafafa; border: 1px solid #e5e7eb; border-radius: 4px;">
-              <table style="width: 48%; border-collapse: collapse; text-align: center; font-size: 11px;">
-                <thead>
-                  <tr><th colspan="4" style="background-color: #e5e7eb; color: #5A0A2B; font-weight: bold; border: 1px solid #d1d5db; padding: 4px; text-align: center;">Right (OD)</th></tr>
-                  <tr>
-                    <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">SPH</th>
-                    <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">CYL</th>
-                    <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">AXIS</th>
-                    <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">ADD</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">${odSph}</td>
-                    <td style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">${odCyl}</td>
-                    <td style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">${odAxis}</td>
-                    <td style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">${odAdd}</td>
-                  </tr>
-                </tbody>
-              </table>
-              <table style="width: 48%; border-collapse: collapse; text-align: center; font-size: 11px;">
-                <thead>
-                  <tr><th colspan="4" style="background-color: #e5e7eb; color: #5A0A2B; font-weight: bold; border: 1px solid #d1d5db; padding: 4px; text-align: center;">Left (OS)</th></tr>
-                  <tr>
-                    <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">SPH</th>
-                    <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">CYL</th>
-                    <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">AXIS</th>
-                    <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">ADD</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">${osSph}</td>
-                    <td style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">${osCyl}</td>
-                    <td style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">${osAxis}</td>
-                    <td style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">${osAdd}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        `;
-      }
-    });
-
-    // Format date/time
-    const orderDate = new Date(order.created_at);
-    const formattedDate = orderDate.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-    const formattedTime = orderDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
-
-    const txnId = order.payment_transactions?.[0]?.transaction_id || order.transaction_id || 'N/A';
-    
-    const pt = order.payment_transactions?.[0];
-    let rawMethod = null;
-
-    // 1. Check if the exact method is buried in a JSON column (gateway_response, raw_response, etc.)
-    if (pt) {
-      const rawJson = pt.gateway_response || pt.raw_response || pt.razorpay_response || {};
-      // Razorpay webhook structure: payload.payment.entity.method
-      rawMethod = rawJson?.payload?.payment?.entity?.method || rawJson?.method;
-
-      // 2. Fallback to the standard column if JSON doesn't have it
-      if (!rawMethod) {
-        rawMethod = pt.payment_method;
-      }
+    if (req.query.format === 'html') {
+      res.setHeader('Content-Type', 'text/html');
+      return res.send(htmlContent);
     }
-
-    // 3. Prevent "Razorpay" from showing up. If it still says Razorpay, fallback to Online.
-    if (!rawMethod || rawMethod.toLowerCase() === 'razorpay') {
-      rawMethod = 'Online';
-    }
-
-    const formatMethod = (m: string) => {
-      const map: Record<string, string> = { upi: 'UPI', card: 'Card', netbanking: 'Netbanking', wallet: 'Wallet', emi: 'EMI', cash: 'Cash' };
-      return map[m.toLowerCase()] || m.charAt(0).toUpperCase() + m.slice(1).toLowerCase();
-    };
-    const payMethod = formatMethod(rawMethod);
-
-    const getLogoBase64 = (filename: string, mimeType: string) => {
-      const possiblePaths = [
-        path.join(process.cwd(), 'apps', 'api', 'public', filename),
-        path.join(process.cwd(), 'public', filename),
-        path.join(__dirname, '..', '..', 'public', filename),
-        path.join(__dirname, '..', '..', '..', 'public', filename),
-        `D:/SecondEye/second-eye/secondeye-oms/apps/api/public/${filename}` // Fallback for local dev
-      ];
-
-      for (const p of possiblePaths) {
-        if (fs.existsSync(p)) {
-          return `data:${mimeType};base64,${fs.readFileSync(p).toString('base64')}`;
-        }
-      }
-      console.warn(`Logo not found: ${filename}`);
-      return '';
-    };
-
-    const headerLogoBase64 = getLogoBase64('logo2.jpg', 'image/jpeg');
-    const watermarkLogoBase64 = getLogoBase64('logo.png', 'image/png');
-
-    const htmlContent = `
-      <!DOCTYPE html>
-      <html lang="en">
-      <head>
-        <meta charset="UTF-8">
-        <style>
-          body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #333; margin: 0; padding: 40px; }
-          .header { display: flex; justify-content: space-between; border-bottom: 2px solid #000; border-top: 6px solid #5A0A2B; padding-top: 15px; padding-bottom: 20px; margin-bottom: 20px; }
-          .logo-section h1 { color: #000; margin: 0; font-size: 24px; font-weight: bold; }
-          .logo-section p { margin: 2px 0; font-size: 11px; color: #444; }
-          .invoice-title { text-align: right; }
-          .invoice-title h2 { margin: 0; color: #5A0A2B; font-size: 20px; letter-spacing: 1px; }
-          .invoice-title p { margin: 4px 0; font-size: 12px; font-weight: bold; }
-          
-          .details-section { display: flex; justify-content: space-between; margin-bottom: 20px; }
-          .details-box p { margin: 2px 0; font-size: 12px; }
-          
-          table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 20px; font-size: 11px; }
-          th { background-color: #5A0A2B; color: #ffffff; padding: 8px 4px; text-align: left; border-bottom: 1px solid #e5e7eb; font-weight: bold; white-space: normal; word-wrap: break-word; overflow-wrap: break-word; }
-          td { padding: 8px 4px; border-bottom: 1px solid #e5e7eb; white-space: normal; word-wrap: break-word; overflow-wrap: break-word; }
-          th.right, td.right { text-align: right; }
-          th.center, td.center { text-align: center; }
-          
-          .totals-section { width: 100%; text-align: right; font-size: 12px; }
-          .total-row { display: flex; justify-content: flex-end; gap: 40px; padding: 4px 0; }
-          .total-row.grand { font-size: 14px; font-weight: bold; padding-top: 10px; margin-top: 5px; border-top: 1px solid #e5e7eb; }
-          
-          .footer { margin-top: 40px; font-size: 10px; color: #000; }
-          .footer h4 { margin: 0 0 5px 0; text-decoration: underline; }
-          .footer p { margin: 2px 0; }
-        </style>
-      </head>
-      <body>
-        <div style="position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%); z-index: -1; opacity: 0.08; text-align: center; width: 100%; pointer-events: none;">
-          <img src="${watermarkLogoBase64}" alt="Watermark" style="width: 600px; max-width: 80%;" />
-        </div>
-        <div class="header">
-          <div class="logo-section">
-            ${headerLogoBase64 ? `
-              <div style="margin-bottom: 15px;">
-                <img src="${headerLogoBase64}" alt="Second Eye Logo" style="max-height: 60px;" />
-                <div style="color: #5A0A2B; font-size: 22px; font-weight: 900; margin-top: 5px; letter-spacing: 1px; font-family: sans-serif;">SECOND EYE</div>
-              </div>
-            ` : `<h1>SECOND EYE</h1>`}
-            <p>Proprietor: Mayur Namdev Durkar</p>
-            <p>Shop No. 3, Neco Garden Society - Tulip,</p>
-            <p>Viman Nagar, Pune, Maharashtra 411014</p>
-            <p>GST NO: 27GAFPD5620A1Z9</p>
-            <p>Mobile: 7719945915 | Email: secondeye.co@gmail.com</p>
-          </div>
-          <div class="invoice-title">
-            <h2>TAX INVOICE</h2>
-            <p>Invoice No: ${order.order_number || id}</p>
-            <p style="font-weight: normal;">Date: ${formattedDate} ${formattedTime}</p>
-          </div>
-        </div>
-
-        <div class="details-section">
-          <div class="details-box">
-            <p><strong>Billed To:</strong> ${customerName}</p>
-            <p>Mobile: ${order.users?.phone || ''}</p>
-            <p>${address?.address_line1 || ''}, ${address?.city || ''}</p>
-          </div>
-        </div>
-        ${prescriptionsHtml ? `
-          <div class="prescriptions-section" style="margin-bottom: 30px;">
-            <h3 style="color: #5A0A2B; border-bottom: 2px solid #5A0A2B; padding-bottom: 5px; margin-bottom: 15px;">Prescription Details</h3>
-            ${prescriptionsHtml}
-          </div>
-        ` : ''}
-
-        <table>
-          <thead>
-            <tr>
-              <th style="width: 22%;">Item / SKU</th>
-              <th style="width: 20%;">Customizations</th>
-              <th class="center" style="width: 6%;">Qty</th>
-              <th class="right" style="width: 10%;">Rate</th>
-              <th class="right" style="width: 8%;">Discount</th>
-              <th class="right" style="width: 10%;">SubTotal</th>
-              <th class="right" style="width: 12%;">CGST (Amt & %)</th>
-              <th class="right" style="width: 12%;">SGST (Amt & %)</th>
-              <th class="right" style="width: 10%;">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${itemsHtml}
-          </tbody>
-        </table>
-
-        <div style="display: flex; justify-content: flex-end; margin-top: 20px;">
-          <table style="width: 300px; text-align: right; font-size: 12px; border-collapse: collapse;">
-            <tr>
-              <td style="padding: 4px 0;">Subtotal:</td>
-              <td style="padding: 4px 0;">₹${(grandTotal - totalCgst - totalSgst).toFixed(2)}</td>
-            </tr>
-            <tr>
-              <td style="padding: 4px 0;">Total CGST:</td>
-              <td style="padding: 4px 0;">₹${totalCgst.toFixed(2)}</td>
-            </tr>
-            <tr>
-              <td style="padding: 4px 0;">Total SGST:</td>
-              <td style="padding: 4px 0;">₹${totalSgst.toFixed(2)}</td>
-            </tr>
-            <tr style="border-top: 2px solid #5A0A2B; color: #5A0A2B; font-weight: 800; font-size: 16px;">
-              <td style="padding: 8px 0;">Grand Total:</td>
-              <td style="padding: 8px 0;">₹${grandTotal.toFixed(2)}</td>
-            </tr>
-            <tr>
-              <td style="padding: 4px 0; color: #666;">Amount Paid:</td>
-              <td style="padding: 4px 0; color: #666;">₹${grandTotal.toFixed(2)}</td>
-            </tr>
-            <tr>
-              <td style="padding: 4px 0; color: #666;">Payment By:</td>
-              <td style="padding: 4px 0; color: #666;">
-                <span style="font-weight: 500;">${payMethod}</span>
-              </td>
-            </tr>
-          </table>
-        </div>
-
-        <div class="footer">
-          <h4>Terms & Conditions</h4>
-          <p>1. No Return once sold. No Cash Refund.</p>
-          <p>2. Free Computerized EYES Testing Facility Available.</p>
-        </div>
-      </body>
-      </html>
-    `;
 
     const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
     const page = await browser.newPage();
@@ -375,11 +129,304 @@ export async function downloadInvoice(req: Request, res: Response, next: NextFun
     const pdfBuffer = await page.pdf({ format: 'A4', printBackground: true });
     await browser.close();
 
+    const invoiceFileName = `Invoice-${order.order_number || id}.pdf`;
+    try {
+      const invoiceUrl = await StorageService.uploadBuffer(
+        'invoices',
+        invoiceFileName,
+        Buffer.from(pdfBuffer),
+        'application/pdf'
+      );
+      await supabaseAdmin
+        .from('invoices')
+        .update({ invoice_pdf_url: invoiceUrl })
+        .eq('order_id', order.id);
+    } catch (saveErr) {
+      console.warn('[OrdersController] Could not save invoice PDF to Cloudflare R2:', saveErr);
+    }
+
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="Invoice-${order.order_number || id}.pdf"`);
+    res.setHeader('Content-Disposition', `attachment; filename="${invoiceFileName}"`);
     res.send(Buffer.from(pdfBuffer));
   } catch (err) {
     next(err);
   }
 }
+
+// ── POST /orders/:id/cancel ───────────────────────────────────────────
+export async function cancelOrder(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { id } = req.params;
+    const user = req.user!;
+
+    // 1. Fetch order
+    const { data: order, error: orderError } = await supabaseAdmin
+      .from('orders')
+      .select('*, users(full_name, email, phone), addresses(*)')
+      .eq('id', id)
+      .single();
+
+    if (orderError || !order) {
+      throw new ApiError(404, 'NOT_FOUND', 'Order not found.');
+    }
+
+    // Verify user ownership (or admin staff role)
+    const isStaff = ['Owner', 'Branch Manager', 'Admin'].includes(user.role);
+    if (!isStaff && order.user_id !== user.id) {
+      throw new ApiError(403, 'FORBIDDEN', 'You do not have permission to cancel this order.');
+    }
+
+    // 24-Hour Guard (customers must be within 24h, staff can cancel on customer's behalf)
+    const orderAgeHours = (Date.now() - new Date(order.created_at).getTime()) / (1000 * 60 * 60);
+    if (!isStaff && orderAgeHours > 24) {
+      throw new ApiError(400, 'BAD_REQUEST', 'Orders can only be self-cancelled within 24 hours of placement. Please contact customer support.');
+    }
+
+    // Status Guard
+    if (['Shipped', 'Delivered', 'Cancelled'].includes(order.order_status)) {
+      throw new ApiError(400, 'BAD_REQUEST', `Order cannot be cancelled because it is already ${order.order_status}.`);
+    }
+
+    // 2. Shiprocket Sync
+    if (order.shipment_id) {
+      try {
+        await ShiprocketService.cancelOrder(order.shipment_id);
+        console.log('[Shiprocket] Order cancelled in Shiprocket for shipment ID:', order.shipment_id);
+      } catch (srErr) {
+        console.error('[Shiprocket Cancellation Error]:', srErr);
+      }
+    }
+
+    // 3. Payment & Razorpay Refund
+    let newPaymentStatus = 'Cancelled';
+    let refundId: string | null = null;
+
+    if (order.payment_status === 'Success' && order.razorpay_payment_id) {
+      try {
+        const refund = await razorpay.payments.refund(order.razorpay_payment_id, {
+          amount: Math.round(Number(order.grand_total) * 100), // in paise
+          notes: {
+            reason: isStaff ? 'Staff cancelled order' : 'Customer cancelled order within 24 hours',
+            order_number: order.order_number,
+          },
+        });
+        refundId = (refund as any)?.id || null;
+      } catch (refundErr) {
+        console.error('[Razorpay Refund Error]:', refundErr);
+      }
+
+      // Record in payment_transactions
+      const paymentTxnPayload = {
+        order_id: order.id,
+        payment_method: 'Razorpay Refund',
+        amount: order.grand_total,
+        payment_status: 'Refunded',
+        transaction_id: refundId,
+      };
+
+      const { error: txnErr } = await supabaseAdmin
+        .from('payment_transactions')
+        .insert(paymentTxnPayload);
+
+      if (txnErr && txnErr.code === '23514') {
+        // Fallback if check constraint doesn't accept 'Refunded'
+        await supabaseAdmin
+          .from('payment_transactions')
+          .insert({
+            ...paymentTxnPayload,
+            payment_status: 'Success',
+          });
+      }
+
+      newPaymentStatus = 'Refunded';
+    } else {
+      // If COD or other unpaid
+      newPaymentStatus = 'Cancelled';
+    }
+
+    // 4. Inventory Restocking
+    const { data: orderItems } = await supabaseAdmin
+      .from('order_items')
+      .select('*')
+      .eq('order_id', order.id);
+
+    if (orderItems && orderItems.length > 0) {
+      for (const item of orderItems) {
+        if (!item.variant_id) continue;
+
+        const { data: invRow } = await supabaseAdmin
+          .from('branch_inventory')
+          .select('id, available_quantity')
+          .eq('branch_id', order.branch_id)
+          .eq('variant_id', item.variant_id)
+          .maybeSingle();
+
+        if (invRow) {
+          // Attempt RETURN_RESTOCK first
+          const { error: invTxnErr } = await supabaseAdmin
+            .from('inventory_transactions')
+            .insert({
+              branch_inventory_id: invRow.id,
+              performed_by: user.id,
+              transaction_type: 'RETURN_RESTOCK',
+              quantity: item.quantity,
+              reference_id: order.id,
+              remarks: 'Auto restock: Order cancelled within 24h window',
+            });
+
+          if (invTxnErr) {
+            // Fallback to ADJUSTMENT_INCREASE (handled automatically by apply_inventory_transaction trigger)
+            const { error: adjErr } = await supabaseAdmin
+              .from('inventory_transactions')
+              .insert({
+                branch_inventory_id: invRow.id,
+                performed_by: user.id,
+                transaction_type: 'ADJUSTMENT_INCREASE',
+                quantity: item.quantity,
+                reference_id: order.id,
+                remarks: 'Auto restock: Order cancelled within 24h window (RETURN_RESTOCK)',
+              });
+
+            if (adjErr) {
+              console.error('[Inventory Restock Error]:', adjErr);
+              // Fallback manual increment if trigger couldn't run
+              await supabaseAdmin
+                .from('branch_inventory')
+                .update({ available_quantity: (invRow.available_quantity || 0) + item.quantity })
+                .eq('id', invRow.id);
+            }
+          }
+        }
+      }
+    }
+
+    // 5. Update Order Record
+    let { error: updateError } = await supabaseAdmin
+      .from('orders')
+      .update({
+        order_status: 'Cancelled',
+        payment_status: newPaymentStatus,
+      })
+      .eq('id', order.id);
+
+    if (updateError && updateError.code === '23514') {
+      // If payment_status constraint rejects 'Refunded' or 'Cancelled', fallback to updating only order_status
+      const { error: fallbackErr } = await supabaseAdmin
+        .from('orders')
+        .update({
+          order_status: 'Cancelled',
+        })
+        .eq('id', order.id);
+      if (fallbackErr) throw new ApiError(500, 'UPDATE_ERROR', fallbackErr.message);
+    } else if (updateError) {
+      throw new ApiError(500, 'UPDATE_ERROR', updateError.message);
+    }
+
+    // 6. Automated Multi-Channel Alerts
+    const customerName = order.users?.full_name || (Array.isArray(order.addresses) ? order.addresses[0]?.full_name : order.addresses?.full_name) || 'Valued Customer';
+    const customerPhone = order.users?.phone || (Array.isArray(order.addresses) ? order.addresses[0]?.phone : order.addresses?.phone) || '';
+    const customerEmail = order.users?.email || '';
+    const isPrepaid = newPaymentStatus === 'Refunded' || order.payment_status === 'Success';
+
+    // A. Customer WhatsApp Alert
+    if (customerPhone) {
+      const customerMsg = `Hello ${customerName}, your SecondEye order #${order.order_number} has been cancelled successfully. ${isPrepaid ? 'A full refund of ₹' + order.grand_total + ' has been initiated and will reflect in 5-7 working days.' : 'No charges will be collected.'}`;
+      try {
+        await NotificationService.sendTextMessage(customerPhone, customerMsg);
+      } catch (custWaErr) {
+        console.error('[Customer WhatsApp Cancellation Error]:', custWaErr);
+      }
+    }
+
+    // B. Customer Email Alert
+    if (customerEmail) {
+      try {
+        if (!process.env.RESEND_API_KEY || process.env.RESEND_API_KEY.includes('mock')) {
+          console.log(`[Email Preview] Customer cancellation email for order #${order.order_number} would be sent to ${customerEmail}`);
+        } else {
+          await resend.emails.send({
+            from: 'SecondEye Optical <orders@secondeye.co>',
+            to: customerEmail,
+            subject: `Order #${order.order_number} Cancelled - SecondEye Optical`,
+            html: `
+              <div style="font-family: Arial, sans-serif; color: #1a1a1a; max-width: 600px; margin: 0 auto; padding: 20px;">
+                <h2 style="color: #3B0B24;">Order #${order.order_number} Cancelled</h2>
+                <p>Hello ${customerName},</p>
+                <p>Your order #${order.order_number} placed on SecondEye Optical has been cancelled successfully.</p>
+                <p><strong>Total Amount:</strong> ₹${order.grand_total}</p>
+                <p>${isPrepaid ? 'A full refund has been initiated and will reflect in your account within 5–7 working days.' : 'As this was a Cash on Delivery order, no amount was charged.'}</p>
+                <p>If you have any questions, feel free to reply to this email or reach us on WhatsApp at +91 91722 94410.</p>
+                <p>Warm regards,<br><strong>SecondEye Optical Team</strong></p>
+              </div>
+            `,
+          });
+        }
+      } catch (custEmailErr) {
+        console.error('[Customer Email Cancellation Error]:', custEmailErr);
+      }
+    }
+
+    // C. Store Owner WhatsApp Alerts
+    const ownerMsg = 
+`⚠️ *ORDER CANCELLED BY CUSTOMER* ⚠️
+• Order #: ${order.order_number}
+• Customer: ${customerName} (${customerPhone || 'N/A'})
+• Amount: ₹${order.grand_total}
+• Stock: Automatically restored to inventory
+• Shiprocket: Cancelled in courier dashboard`;
+
+    const ownerNumbers = [
+      process.env.OWNER_WHATSAPP_NUMBER_1,
+      process.env.OWNER_WHATSAPP_NUMBER_2,
+    ].filter(Boolean) as string[];
+
+    for (const num of ownerNumbers) {
+      try {
+        await NotificationService.sendTextMessage(num, ownerMsg);
+      } catch (ownerWaErr) {
+        console.error(`[Owner WhatsApp Cancellation Error for ${num}]:`, ownerWaErr);
+      }
+    }
+
+    // D. Store Owner Email Alert
+    try {
+      if (!process.env.RESEND_API_KEY || process.env.RESEND_API_KEY.includes('mock')) {
+        console.log(`[Email Preview] Owner cancellation alert for order #${order.order_number} would be sent to secondeye.co@gmail.com`);
+      } else {
+        await resend.emails.send({
+          from: 'SecondEye System <alerts@secondeye.co>',
+          to: 'secondeye.co@gmail.com',
+          subject: `⚠️ Order #${order.order_number} Cancelled by Customer`,
+          html: `
+            <div style="font-family: Arial, sans-serif; color: #1a1a1a; max-width: 600px; margin: 0 auto; padding: 20px;">
+              <h2 style="color: #c53030;">⚠️ Order Cancelled by Customer</h2>
+              <p><strong>Order #:</strong> ${order.order_number}</p>
+              <p><strong>Customer:</strong> ${customerName} (${customerPhone || 'N/A'})</p>
+              <p><strong>Total Amount:</strong> ₹${order.grand_total}</p>
+              <p><strong>Payment Status:</strong> ${newPaymentStatus}</p>
+              <p><strong>Inventory:</strong> Restocked back to fulfilling branch.</p>
+              <p><strong>Shiprocket:</strong> ${order.shipment_id ? 'Cancelled in Shiprocket dashboard.' : 'No shipment created yet.'}</p>
+            </div>
+          `,
+        });
+      }
+    } catch (ownerEmailErr) {
+      console.error('[Owner Email Cancellation Error]:', ownerEmailErr);
+    }
+
+    res.json({
+      success: true,
+      message: 'Order has been cancelled successfully.',
+      data: {
+        orderId: order.id,
+        orderStatus: 'Cancelled',
+        paymentStatus: newPaymentStatus,
+        refundId,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 

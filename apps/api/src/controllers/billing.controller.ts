@@ -4,6 +4,8 @@ import { ApiError } from '../middleware/error.middleware';
 import { generateInvoice } from '../services/billing.service';
 import { generateOrderNumber } from '@secondeye/utils';
 import { GST_DEFAULT_RATE_PERCENT } from '@secondeye/config';
+import { NotificationService, resend } from '../services/notification.service';
+import { renderTaxInvoiceHtml } from '../services/invoice-template.service';
 
 // ── POST /billing/offline-sale ───────────────────────────────────────
 // Walk-in sale by Branch Manager or Owner.
@@ -15,7 +17,12 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     const customerName = req.body.customerName || req.body.name;
     const customerPhone = req.body.customerPhone || req.body.phone;
     const customerEmail = req.body.customerEmail || req.body.email;
-    const { items, paymentMethod, branchId } = req.body;
+    const { items, branchId } = req.body;
+    const rawPaymentMethod = req.body.payment_method || req.body.paymentMethod || 'Cash';
+    const formattedPaymentMethod =
+      rawPaymentMethod.toLowerCase() === 'card'
+        ? 'Debit / Credit Card'
+        : rawPaymentMethod;
 
     if (!customerName || !customerPhone) {
       throw new ApiError(400, 'BAD_REQUEST', 'Customer name and phone are required.');
@@ -159,58 +166,126 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     const orderItems: any[] = [];
 
     for (const item of items) {
-      const { data: variant } = await supabaseAdmin.from('product_variants').select('selling_price').eq('id', item.variantId).single();
-      if (!variant) throw new ApiError(404, 'NOT_FOUND', `Variant ${item.variantId} not found.`);
+      const isCustom = Boolean(item.is_custom || item.isCustom);
+      const quantity = Math.max(1, Number(item.quantity || item.qty || 1));
+      let unitPrice = 0;
 
-      const unitPrice = Number(variant.selling_price);
-      const totalPrice = unitPrice * item.quantity;
-      subtotal += totalPrice;
+      if (isCustom) {
+        unitPrice = Number(item.price || item.unit_price || 0);
+        const itemName = (item.name || item.custom_item_name || 'Custom In-Shop Item').trim();
+        const totalPrice = unitPrice * quantity;
+        subtotal += totalPrice;
 
-      orderItems.push({
-        variant_id: item.variantId,
-        lens_type_id: item.lensTypeId ?? null,
-        quantity: item.quantity,
-        unit_price: unitPrice,
-        total_price: totalPrice,
-      });
+        orderItems.push({
+          variant_id: null,
+          custom_item_name: itemName,
+          quantity,
+          unit_price: unitPrice,
+          total_price: totalPrice,
+          prescription: item.prescription || null,
+          prescription_status: item.prescription ? 'Attached' : 'Not Applicable',
+        });
+      } else {
+        const variantId = item.variant_id || item.variantId;
+        if (!variantId) {
+          throw new ApiError(400, 'BAD_REQUEST', 'Variant ID is required for catalog items.');
+        }
+
+        const { data: variant } = await supabaseAdmin
+          .from('product_variants')
+          .select('selling_price')
+          .eq('id', variantId)
+          .single();
+
+        if (!variant) throw new ApiError(404, 'NOT_FOUND', `Variant ${variantId} not found.`);
+
+        unitPrice = Number(variant.selling_price);
+        const totalPrice = unitPrice * quantity;
+        subtotal += totalPrice;
+
+        orderItems.push({
+          variant_id: variantId,
+          lens_type_id: item.lens_type_id ?? item.lensTypeId ?? null,
+          quantity,
+          unit_price: unitPrice,
+          total_price: totalPrice,
+          prescription: item.prescription || null,
+          prescription_status: item.prescription ? 'Attached' : 'Not Applicable',
+        });
+      }
     }
 
     const orderNumber = generateOrderNumber();
-    const { data: order, error: orderErr } = await supabaseAdmin
+    const orderPayload: any = {
+      order_number: orderNumber,
+      user_id: customerId,
+      branch_id: branchId, // Correctly tying the branch to the order, not the user
+      address_id: addressId,
+      subtotal,
+      discount: 0,
+      gst: 0,
+      delivery_charge: 0,
+      grand_total: subtotal,
+      order_status: 'Delivered',
+      payment_status: 'Success',
+      payment_method: formattedPaymentMethod,
+    };
+
+    let { data: order, error: orderErr } = await supabaseAdmin
       .from('orders')
-      .insert({
-        order_number: orderNumber,
-        user_id: customerId,
-        branch_id: branchId, // Correctly tying the branch to the order, not the user
-        address_id: addressId,
-        subtotal,
-        discount: 0,
-        gst: 0,
-        delivery_charge: 0,
-        grand_total: subtotal,
-        order_status: 'Delivered',
-        payment_status: 'Success',
-      })
+      .insert(orderPayload)
       .select()
       .single();
+
+    if (orderErr && orderErr.message?.includes('payment_method')) {
+      delete orderPayload.payment_method;
+      const retry = await supabaseAdmin
+        .from('orders')
+        .insert(orderPayload)
+        .select()
+        .single();
+      order = retry.data;
+      orderErr = retry.error;
+    }
 
     if (orderErr) throw new ApiError(500, 'ORDER_ERROR', orderErr.message);
 
     const itemsWithOrder = orderItems.map((oi) => ({ ...oi, order_id: order.id }));
-    await supabaseAdmin.from('order_items').insert(itemsWithOrder);
+    const { error: itemsInsertErr } = await supabaseAdmin.from('order_items').insert(itemsWithOrder);
+    if (itemsInsertErr) {
+      console.error('Failed to insert order items:', itemsInsertErr);
+      throw new ApiError(500, 'ORDER_ITEMS_ERROR', itemsInsertErr.message);
+    }
 
     // ── 4. Inventory Transactions ────────────────────────────────────────────
     for (const item of items) {
-      const { data: bi } = await supabaseAdmin.from('branch_inventory').select('id').eq('branch_id', branchId).eq('variant_id', item.variantId).single();
+      const isCustom = Boolean(item.is_custom || item.isCustom);
+      if (isCustom) {
+        // Skip branch_inventory deduction for custom items (since they are uncatalogued walk-in items)
+        continue;
+      }
+
+      const variantId = item.variant_id || item.variantId;
+      if (!variantId) continue;
+
+      const { data: bi } = await supabaseAdmin
+        .from('branch_inventory')
+        .select('id')
+        .eq('branch_id', branchId)
+        .eq('variant_id', variantId)
+        .single();
+
       if (bi) {
         const { error: txnErr } = await supabaseAdmin.from('inventory_transactions').insert({
-            branch_inventory_id: bi.id,
-            transaction_type: 'OFFLINE_SALE',
-            quantity: item.quantity,
-            reference_id: order.id,
-            performed_by: user.id,
-          });
-        if (txnErr && txnErr.code === '23514') throw new ApiError(422, 'INSUFFICIENT_STOCK', `Not enough stock for variant ${item.variantId}.`);
+          branch_inventory_id: bi.id,
+          transaction_type: 'OFFLINE_SALE',
+          quantity: Number(item.quantity || item.qty || 1),
+          reference_id: order.id,
+          performed_by: user.id,
+        });
+        if (txnErr && txnErr.code === '23514') {
+          throw new ApiError(422, 'INSUFFICIENT_STOCK', `Not enough stock for variant ${variantId}.`);
+        }
       }
     }
 
@@ -222,20 +297,42 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     const extractedGst = Math.round((subtotal - subtotal / (1 + gstRate)) * 100) / 100;
     const grandTotal = subtotal; // grand total equals subtotal for GST-inclusive pricing
 
-    const invoice = await generateInvoice(order.id, subtotal, GST_DEFAULT_RATE_PERCENT, true);
+    const invoice = await generateInvoice(order.id, subtotal, GST_DEFAULT_RATE_PERCENT, true, formattedPaymentMethod);
 
-    await supabaseAdmin
+    const orderUpdate: any = { grand_total: grandTotal, gst: extractedGst, payment_method: formattedPaymentMethod };
+    const { error: ordUpdateErr } = await supabaseAdmin
       .from('orders')
-      .update({ grand_total: grandTotal, gst: extractedGst })
+      .update(orderUpdate)
       .eq('id', order.id);
+
+    if (ordUpdateErr && ordUpdateErr.message?.includes('payment_method')) {
+      await supabaseAdmin
+        .from('orders')
+        .update({ grand_total: grandTotal, gst: extractedGst })
+        .eq('id', order.id);
+    }
 
     await supabaseAdmin.from('payment_transactions').insert({
       order_id: order.id,
-      payment_method: paymentMethod,
+      payment_method: formattedPaymentMethod,
       amount: grandTotal,
       payment_status: 'Success',
       paid_at: new Date().toISOString(),
     });
+
+    if (invoice?.invoiceId) {
+      try {
+        const { error: invErr } = await supabaseAdmin
+          .from('invoices')
+          .update({ payment_method: formattedPaymentMethod } as any)
+          .eq('id', invoice.invoiceId);
+        if (invErr && !invErr.message?.includes('payment_method')) {
+          console.warn('Invoice payment_method update warning:', invErr.message);
+        }
+      } catch (e) {
+        // invoices.payment_method might not exist yet
+      }
+    }
 
     // customer_purchase_history is a Postgres VIEW (not a table) computed
     // directly from the orders rows we just inserted — it auto-updates.
@@ -246,11 +343,13 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
       message: 'Offline sale completed.',
       data: {
         orderId: order.id,
+        invoiceId: invoice.invoiceId,
         orderNumber,
         subtotal,
         gst: invoice.totalGst,
         grandTotal,
         invoice: {
+          id: invoice.invoiceId,
           invoiceNumber: invoice.invoiceNumber,
           cgst: invoice.cgst,
           sgst: invoice.sgst,
@@ -284,11 +383,97 @@ export async function getInvoice(req: Request, res: Response, next: NextFunction
 // ── POST /billing/invoices/:id/share ─────────────────────────────────
 export async function shareInvoice(req: Request, res: Response, next: NextFunction) {
   try {
-    // Placeholder — will integrate with WhatsApp Cloud API / email
-    res.json({
+    const { id } = req.params;
+    const { channel } = req.body;
+
+    if (!channel || (channel !== 'whatsapp' && channel !== 'email')) {
+      throw new ApiError(400, 'BAD_REQUEST', 'Channel must be "whatsapp" or "email".');
+    }
+
+    // 1. Find the order using :id (support matching against either orders.id OR invoices.id)
+    let orderId = id;
+    const { data: invRecord } = await supabaseAdmin
+      .from('invoices')
+      .select('order_id')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (invRecord?.order_id) {
+      orderId = invRecord.order_id;
+    }
+
+    // 2. Query the complete order including:
+    //    users (email, phone, full_name), addresses (*),
+    //    order_items (*, product_variants(sku, color), products(product_name)), invoices (*)
+    const { data: order, error } = await supabaseAdmin
+      .from('orders')
+      .select(`
+        *,
+        users(email, phone, full_name),
+        addresses(*),
+        order_items(
+          *,
+          product_variants(sku, color, products(product_name)),
+          lens_packages(name),
+          lens_options(lens_name),
+          prescriptions(*)
+        ),
+        invoices(*),
+        payment_transactions(*)
+      `)
+      .eq('id', orderId)
+      .maybeSingle();
+
+    if (error || !order) {
+      throw new ApiError(404, 'NOT_FOUND', 'Order or Invoice not found.');
+    }
+
+    const customerName = order.users?.full_name || 'Customer';
+    const customerPhone = order.users?.phone || '';
+    const customerEmail = order.users?.email || '';
+
+    // 3. Channel: whatsapp
+    if (channel === 'whatsapp') {
+      if (!customerPhone) {
+        throw new ApiError(400, 'BAD_REQUEST', 'Customer phone number is required to send invoice via WhatsApp.');
+      }
+
+      const itemsList = (order.order_items || [])
+        .map((item: any, idx: number) => {
+          const name = item.custom_item_name || item.product_variants?.products?.product_name || 'Frame';
+          const color = item.product_variants?.color ? ` (${item.product_variants.color})` : '';
+          const qty = item.quantity || 1;
+          const price = item.total_price || (item.unit_price * qty);
+          return `${idx + 1}. ${qty}x ${name}${color} - ₹${price}`;
+        })
+        .join('\n');
+
+      const messageText = `👓 *SECONDEYE OPTICAL - TAX INVOICE* 👓\n*Order #:* ${order.order_number}\n*Customer:* ${customerName}\n*Total Amount:* ₹${order.grand_total}\n*Payment:* Paid (In Store)\n\n*Items:*\n${itemsList}\n\nThank you for your visit! Your warranty & aftercare are now active.`;
+
+      await NotificationService.sendTextMessage(customerPhone, messageText);
+      console.log('[WhatsApp] Offline invoice sent to', customerPhone);
+    }
+    // 4. Channel: email
+    else if (channel === 'email') {
+      if (!customerEmail) {
+        throw new ApiError(400, 'BAD_REQUEST', 'Customer email is required to send invoice via email');
+      }
+
+      const html = renderTaxInvoiceHtml(order);
+
+      await resend.emails.send({
+        from: 'SecondEye <onboarding@resend.dev>',
+        to: customerEmail,
+        subject: 'Tax Invoice - ' + order.order_number,
+        html,
+      });
+      console.log('[Email] Offline invoice sent to', customerEmail);
+    }
+
+    // 5. Return success
+    return res.json({
       success: true,
-      message: 'Invoice sharing is not yet implemented.',
-      data: {},
+      message: 'Invoice shared successfully via ' + channel,
     });
   } catch (err) {
     next(err);

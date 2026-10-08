@@ -16,6 +16,14 @@ export const serverEnvSchema = z.object({
   WHATSAPP_CLOUD_API_PHONE_ID: z.string().optional(),
   OWNER_WHATSAPP_NUMBER_1: z.string().optional(),
   OWNER_WHATSAPP_NUMBER_2: z.string().optional(),
+  SHIPROCKET_EMAIL: z.string().optional(),
+  SHIPROCKET_PASSWORD: z.string().optional(),
+  SHIPROCKET_PICKUP_LOCATION: z.string().optional(),
+  R2_ACCOUNT_ID: z.string().optional(),
+  R2_ACCESS_KEY_ID: z.string().optional(),
+  R2_SECRET_ACCESS_KEY: z.string().optional(),
+  R2_BUCKET_NAME: z.string().optional(),
+  R2_PUBLIC_DOMAIN: z.string().optional(),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
