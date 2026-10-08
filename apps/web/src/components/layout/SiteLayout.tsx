@@ -41,14 +41,15 @@ const icons = {
 interface NavItem {
   label: string;
   to: string;
+  badge?: string;
 }
 
 const navItems: NavItem[] = [
-  { label: 'EYEGLASSES', to: '/products?category=eyeglasses' },
-  { label: 'SUNGLASSES', to: '/products?category=sunglasses' },
-  { label: 'COMPUTER GLASSES', to: '/products?category=computer+glasses' },
+  { label: 'ESSENTIAL', to: '/products?brand=Specs+Air' },
+  { label: 'PREMIUM', to: '/products?brand=Second+Eye' },
+  { label: 'EXCLUSIVE', to: '/products?brand=MUBA' },
   { label: 'FACE SHAPE AI', to: '/face-shape-ai' },
-  { label: 'VIRTUAL TRY-ON', to: '/virtual-try-on' },
+  { label: 'VIRTUAL TRY-ON', to: '/virtual-try-on', badge: 'Coming Soon' },
   { label: 'STORES', to: '/stores' },
 ];
 
@@ -136,13 +137,18 @@ export default function SiteLayout() {
                 key={item.to}
                 to={item.to}
                 className={({ isActive }) =>
-                  `text-sm font-bold tracking-wide transition-colors duration-150 ${isActive
+                  `inline-flex items-center gap-2 text-sm font-bold tracking-wide transition-colors duration-150 ${isActive
                     ? 'text-[#3D0324]'
                     : 'text-gray-800 hover:text-[#3D0324]'
                   }`
                 }
               >
-                {item.label}
+                <span>{item.label}</span>
+                {item.badge && (
+                  <span className="rounded-full bg-gradient-to-r from-amber-500/15 to-[#3D0324]/15 border border-[#3D0324]/20 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#3D0324] whitespace-nowrap shadow-2xs">
+                    {item.badge}
+                  </span>
+                )}
               </NavLink>
             ))}
           </nav>
@@ -297,13 +303,18 @@ export default function SiteLayout() {
               end={item.to === '/'}
               onClick={() => setMobileOpen(false)}
               className={({ isActive }) =>
-                `block border-l-4 py-3 pl-4 pr-4 text-base font-medium transition-colors ${isActive
+                `flex items-center justify-between border-l-4 py-3 pl-4 pr-4 text-base font-medium transition-colors ${isActive
                   ? 'border-[#3D0324] bg-gray-50 text-[#3D0324]'
                   : 'border-transparent text-gray-800 hover:bg-gray-50 hover:text-[#3D0324]'
                 }`
               }
             >
-              {item.label}
+              <span>{item.label}</span>
+              {item.badge && (
+                <span className="rounded-full bg-gradient-to-r from-amber-500/15 to-[#3D0324]/15 border border-[#3D0324]/20 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#3D0324]">
+                  {item.badge}
+                </span>
+              )}
             </NavLink>
           ))}
 

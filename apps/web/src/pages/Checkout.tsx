@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldCheck, MapPin, CreditCard, Trash2, Plus, ChevronRight, Loader2, Check, Home, Briefcase, Map, Glasses } from 'lucide-react';
@@ -88,6 +88,9 @@ export default function Checkout() {
   const [showAddForm, setShowAddForm] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'online' | 'cod'>('online');
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
+  const [isCheckingCoupon, setIsCheckingCoupon] = useState(false);
 
   useEffect(() => {
     const scriptSrc = 'https://checkout.razorpay.com/v1/checkout.js';
@@ -127,6 +130,130 @@ export default function Checkout() {
     },
     enabled: !!user,
   });
+
+  // ── Coupon Verification & Application ──
+  const handleApplyCoupon = async (codeToApply?: string) => {
+    const rawCode = (codeToApply || couponInput).trim().toUpperCase();
+    if (!rawCode) {
+      toast.error('Please enter a coupon code.');
+      return;
+    }
+
+    setIsCheckingCoupon(true);
+    try {
+      // Check offers table in Supabase
+      const { data: offerRecord } = await supabase
+        .from('offers')
+        .select('*')
+        .ilike('offer_name', rawCode)
+        .eq('is_active', true)
+        .maybeSingle();
+
+      const matchedName = offerRecord?.offer_name?.toUpperCase() || rawCode;
+
+      if (matchedName === 'NAVRATRI') {
+        const hasLens = cartItems.some(
+          (item) => Boolean(item.lensPackage?.id || item.lensPackageId || item.lensOption)
+        );
+        if (!hasLens) {
+          toast.error('Navratri Free Frame offer applies only when lens protection is added.');
+          return;
+        }
+        setAppliedCoupon('NAVRATRI');
+        toast.success('Navratri offer applied! Frame price discounted to ₹0.');
+        return;
+      }
+
+      if (matchedName === 'DIWALI') {
+        const totalFrames = cartItems.reduce((sum, item) => sum + (item.quantity || 1), 0);
+        if (totalFrames < 2) {
+          toast.error('Diwali BOGO offer applies when purchasing 2 or more frames.');
+          return;
+        }
+        setAppliedCoupon('DIWALI');
+        toast.success('Diwali BOGO applied! Lowest priced frame is free.');
+        return;
+      }
+
+      if (offerRecord) {
+        setAppliedCoupon(offerRecord.offer_name.toUpperCase());
+        toast.success(`Coupon ${offerRecord.offer_name} applied!`);
+        return;
+      }
+
+      toast.error('Invalid or expired coupon code.');
+    } catch (err: any) {
+      if (rawCode === 'NAVRATRI') {
+        const hasLens = cartItems.some(
+          (item) => Boolean(item.lensPackage?.id || item.lensPackageId || item.lensOption)
+        );
+        if (!hasLens) {
+          toast.error('Navratri Free Frame offer applies only when lens protection is added.');
+          return;
+        }
+        setAppliedCoupon('NAVRATRI');
+        toast.success('Navratri offer applied! Frame price discounted to ₹0.');
+        return;
+      }
+      if (rawCode === 'DIWALI') {
+        const totalFrames = cartItems.reduce((sum, item) => sum + (item.quantity || 1), 0);
+        if (totalFrames < 2) {
+          toast.error('Diwali BOGO offer applies when purchasing 2 or more frames.');
+          return;
+        }
+        setAppliedCoupon('DIWALI');
+        toast.success('Diwali BOGO applied! Lowest priced frame is free.');
+        return;
+      }
+      toast.error('Invalid or expired coupon code.');
+    } finally {
+      setIsCheckingCoupon(false);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponInput('');
+    toast.info('Coupon removed.');
+  };
+
+  // ── Discount Calculations ──
+  const couponDiscount = useMemo(() => {
+    if (!appliedCoupon) return 0;
+
+    if (appliedCoupon === 'NAVRATRI') {
+      let discount = 0;
+      for (const item of cartItems) {
+        const hasLens = Boolean(item.lensPackage?.id || item.lensPackageId || item.lensOption);
+        if (hasLens) {
+          const framePrice = item.variant?.sellingPrice ?? 0;
+          discount += framePrice * item.quantity;
+        }
+      }
+      return discount;
+    }
+
+    if (appliedCoupon === 'DIWALI') {
+      const framePrices: number[] = [];
+      for (const item of cartItems) {
+        const p = item.variant?.sellingPrice ?? 0;
+        for (let q = 0; q < item.quantity; q++) {
+          framePrices.push(p);
+        }
+      }
+      if (framePrices.length >= 2) {
+        framePrices.sort((a, b) => a - b);
+        const freeCount = Math.floor(framePrices.length / 2);
+        return framePrices.slice(0, freeCount).reduce((sum, p) => sum + p, 0);
+      }
+    }
+
+    return 0;
+  }, [appliedCoupon, cartItems]);
+
+  const payableTotal = Math.max(0, inclusiveTotal - couponDiscount);
+  const payableBaseTotal = payableTotal / 1.18;
+  const payableGstAmount = payableTotal - payableBaseTotal;
 
   // ── Remove cart item ──
   const handleRemoveItem = async (cartId: string) => {
@@ -176,7 +303,7 @@ export default function Checkout() {
       // 1. Create Razorpay order on backend
       const orderData = await apiClient.post<{ razorpayOrderId: string; amount: number; currency: string }>(
         '/payments/razorpay/order',
-        {}
+        { coupon_code: appliedCoupon }
       );
 
       // 2. Open Razorpay checkout
@@ -202,6 +329,7 @@ export default function Checkout() {
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
               address_id: selectedAddressId,
+              coupon_code: appliedCoupon,
             });
 
             queryClient.invalidateQueries({ queryKey: ['cart-items'] });
@@ -251,6 +379,7 @@ export default function Checkout() {
       try {
         const res: any = await apiClient.post('/payments/cod/order', {
           address_id: selectedAddressId,
+          coupon_code: appliedCoupon,
         });
 
         clearCart();
@@ -531,9 +660,9 @@ export default function Checkout() {
                   {isPaying ? (
                     <><Loader2 className="h-4 w-4 animate-spin" /> Processing Order...</>
                   ) : paymentMethod === 'online' ? (
-                    <>PAY {formatCurrencyINR(inclusiveTotal)}</>
+                    <>PAY {formatCurrencyINR(payableTotal)}</>
                   ) : (
-                    <>PLACE COD ORDER ({formatCurrencyINR(inclusiveTotal)})</>
+                    <>PLACE COD ORDER ({formatCurrencyINR(payableTotal)})</>
                   )}
                 </button>
               </div>
@@ -556,6 +685,9 @@ export default function Checkout() {
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold text-primary truncate">{item.variant?.productName}</p>
                       <p className="text-[10px] text-neutral-500">Qty: {item.quantity}</p>
+                      {item.lensPackage && (
+                        <p className="text-[10px] text-primary/80 truncate">Package: {item.lensPackage.name}</p>
+                      )}
                     </div>
                     <p className="text-xs font-bold text-neutral-900">{formatCurrencyINR(item.variant?.sellingPrice ?? 0)}</p>
                   </div>
@@ -563,14 +695,66 @@ export default function Checkout() {
               })}
             </div>
 
+            {/* Festive Offer & Coupon Engine */}
+            <div className="border-t border-gray-200 pt-5 pb-2">
+              <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700 mb-2">
+                Have a Coupon or Festive Offer?
+              </label>
+              {appliedCoupon ? (
+                <div className="flex items-center justify-between p-3 bg-emerald-50 border border-emerald-200 rounded-xl">
+                  <div>
+                    <span className="text-xs font-black text-emerald-800 tracking-wider">
+                      {appliedCoupon} APPLIED
+                    </span>
+                    <p className="text-[11px] text-emerald-700 font-medium mt-0.5">
+                      {appliedCoupon === 'NAVRATRI'
+                        ? 'Frame price discounted to ₹0'
+                        : appliedCoupon === 'DIWALI'
+                        ? 'BOGO frame discount applied'
+                        : 'Festive discount active'}
+                    </p>
+                  </div>
+                  <button
+                    onClick={handleRemoveCoupon}
+                    className="text-xs font-bold text-red-600 hover:text-red-700 hover:underline px-2 py-1"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                    placeholder="e.g. NAVRATRI or DIWALI"
+                    className="flex-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-mono font-bold tracking-wider uppercase text-neutral-800 focus:border-primary focus:bg-white focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                  <button
+                    onClick={() => handleApplyCoupon()}
+                    disabled={isCheckingCoupon || !couponInput.trim()}
+                    className="rounded-xl bg-[#3D0324] px-4 py-2 text-xs font-bold text-white hover:bg-[#2A0219] transition-colors disabled:opacity-50"
+                  >
+                    {isCheckingCoupon ? '...' : 'APPLY'}
+                  </button>
+                </div>
+              )}
+            </div>
+
             <div className="space-y-3 text-sm border-t border-gray-200 pt-5">
               <div className="flex justify-between text-neutral-600">
                 <span>Subtotal (Excl. GST)</span>
-                <span className="font-medium text-neutral-900">{formatCurrencyINR(baseTotal)}</span>
+                <span className="font-medium text-neutral-900">{formatCurrencyINR(payableBaseTotal)}</span>
               </div>
+              {couponDiscount > 0 && (
+                <div className="flex justify-between text-emerald-700 font-semibold">
+                  <span>Offer Discount ({appliedCoupon})</span>
+                  <span>-{formatCurrencyINR(couponDiscount)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-neutral-600">
                 <span>GST (18%)</span>
-                <span className="font-medium text-neutral-900">{formatCurrencyINR(gstAmount)}</span>
+                <span className="font-medium text-neutral-900">{formatCurrencyINR(payableGstAmount)}</span>
               </div>
               <div className="flex justify-between text-neutral-600">
                 <span>Delivery</span>
@@ -579,8 +763,7 @@ export default function Checkout() {
               <div className="my-3 border-t border-gray-200" />
               <div className="flex justify-between items-center bg-gray-50 p-4 rounded-xl">
                 <span className="font-bold text-neutral-900">Total</span>
-                {/* Now using inclusiveTotal */}
-                <span className="text-xl font-bold text-primary">{formatCurrencyINR(inclusiveTotal)}</span>
+                <span className="text-xl font-bold text-primary">{formatCurrencyINR(payableTotal)}</span>
               </div>
             </div>
           </div>

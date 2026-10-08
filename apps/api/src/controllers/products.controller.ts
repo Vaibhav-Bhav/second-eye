@@ -52,7 +52,7 @@ function transformProduct(row: any) {
     categoryId: row.category_id,
     brandId: row.brand_id,
     categoryName: row.categories?.category_name,
-    brandName: row.brands?.brand_name,
+    brandName: row.brand?.brand_name || row.brands?.brand_name,
     modelNumber: row.model_number,
     productName: row.product_name,
     description: row.description ?? undefined,
@@ -70,7 +70,7 @@ function transformProduct(row: any) {
 
 // Full nested select shared by list/detail/related — one place to change
 // if the response shape needs to grow (e.g. lens options later).
-const PRODUCT_SELECT = '*, categories(category_name), product_variants(*, product_images(*), branch_inventory(available_quantity))';
+const PRODUCT_SELECT = '*, categories(category_name), brand:brands(id, brand_name), product_variants(*, product_images(*), branch_inventory(available_quantity))';
 
 /* ------------------------------------------------------------------ */
 /* GET /products  — also handles GET /products/search (same handler,   */
@@ -161,9 +161,11 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
 
     let baseProducts = (data ?? []).map(transformProduct);
 
+    const brandTerms = brand ? brand.split(',').map(s => s.trim()).filter(Boolean) : [];
+
     const parsedFilters = {
       categoryIds: categoryIdsToFilter,
-      brandIds: brand ? brand.split(',').map(s => s.trim()).filter(Boolean) : [],
+      brandTerms,
       genders: gender ? gender.split(',').map(s => s.trim()).filter(Boolean) : [],
       shapes: frameShape ? frameShape.split(',').map(s => s.trim()).filter(Boolean) : [],
       colors: color ? color.split(',').map(c => c.trim().toLowerCase()).filter(Boolean) : [],
@@ -183,7 +185,24 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
 
     const productMatchesFilters = (p: any, filters: any) => {
       if (filters.categoryIds && filters.categoryIds.length > 0 && !filters.categoryIds.includes(p.categoryId)) return false;
-      if (filters.brandIds && filters.brandIds.length > 0 && !filters.brandIds.includes(p.brandId)) return false;
+      
+      if (filters.brandTerms && filters.brandTerms.length > 0) {
+        const matchesBrand = filters.brandTerms.some((term: string) => {
+          const termNorm = term.toLowerCase().replace(/\+/g, ' ').trim();
+          // Match by brand_id (UUID)
+          if (p.brandId && p.brandId.toLowerCase() === termNorm) return true;
+          // Match by brand_name case-insensitively
+          if (p.brandName) {
+            const bNameNorm = p.brandName.toLowerCase().trim();
+            if (bNameNorm === termNorm) return true;
+            if (bNameNorm.replace(/\s+/g, '') === termNorm.replace(/\s+/g, '')) return true;
+            if (bNameNorm.includes(termNorm) || termNorm.includes(bNameNorm)) return true;
+          }
+          return false;
+        });
+        if (!matchesBrand) return false;
+      }
+
       if (filters.genders && filters.genders.length > 0 && !filters.genders.includes(p.gender)) return false;
       if (filters.shapes && filters.shapes.length > 0 && !filters.shapes.includes(p.frameShape)) return false;
       
@@ -223,7 +242,7 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
        if (productMatchesFilters(p, { ...parsedFilters, categoryIds: [] })) {
           if (p.categoryName) facets.categories[p.categoryName] = (facets.categories[p.categoryName] || 0) + 1;
        }
-       if (productMatchesFilters(p, { ...parsedFilters, brandIds: [] })) {
+       if (productMatchesFilters(p, { ...parsedFilters, brandTerms: [] })) {
           if (p.brandName) facets.brands[p.brandName] = (facets.brands[p.brandName] || 0) + 1;
        }
        if (productMatchesFilters(p, { ...parsedFilters, genders: [] })) {

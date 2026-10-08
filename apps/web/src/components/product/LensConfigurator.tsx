@@ -30,9 +30,11 @@ interface PrescriptionForm {
   rightSph: string;
   rightCyl: string;
   rightAxis: string;
+  rightAdd: string;
   leftSph: string;
   leftCyl: string;
   leftAxis: string;
+  leftAdd: string;
   patientName: string;
   patientPhone: string;
 }
@@ -73,8 +75,8 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
   
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [prescription, setPrescription] = useState<PrescriptionForm>({
-    rightSph: '', rightCyl: '', rightAxis: '',
-    leftSph: '', leftCyl: '', leftAxis: '',
+    rightSph: '', rightCyl: '', rightAxis: '', rightAdd: '',
+    leftSph: '', leftCyl: '', leftAxis: '', leftAdd: '',
     patientName: user?.fullName || '', patientPhone: '',
   });
 
@@ -108,6 +110,24 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
     enabled: isOpen,
   });
 
+  // Fetch dynamic lens package prices matrix
+  const { data: packagePrices = [] } = useQuery({
+    queryKey: ['lens-package-prices'],
+    queryFn: async () => {
+      try {
+        const { data, error } = await supabase.from('lens_package_prices').select('*');
+        if (error) {
+          console.warn('lens_package_prices fetch warning:', error.message);
+          return [];
+        }
+        return data || [];
+      } catch {
+        return [];
+      }
+    },
+    enabled: isOpen,
+  });
+
   // Fetch saved prescriptions
   const { data: savedPrescriptions = [] } = useQuery({
     queryKey: ['saved-prescriptions'],
@@ -118,10 +138,53 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
     enabled: isOpen && !!user,
   });
 
+  const isMultifocal = Boolean(
+    selectedLensOption &&
+    (selectedLensOption.lens_name.toLowerCase().includes('progressive') ||
+     selectedLensOption.lens_name.toLowerCase().includes('bifocal'))
+  );
+
+  // Hide package 'Basic Screen Protection' during sale
+  const visiblePackages = lensPackages
+    .filter((pkg) => pkg.is_active)
+    .filter((pkg) => pkg.name.toLowerCase().trim() !== 'basic screen protection');
+
+  const getPackagePrice = (pkg: LensPackageRow): number => {
+    if (selectedLensOption) {
+      // 1. Look up from packagePrices table by IDs
+      const match = packagePrices.find(
+        (p: any) => p.lens_option_id === selectedLensOption.id && p.lens_package_id === pkg.id
+      );
+      if (match && typeof match.price === 'number') {
+        return match.price;
+      }
+
+      // 2. Progressive dynamic matrix (₹2,999 / ₹5,000 / ₹7,000)
+      const optName = selectedLensOption.lens_name.toLowerCase();
+      if (optName.includes('progressive')) {
+        const pkgName = pkg.name.toLowerCase();
+        if (pkgName.includes('classic') || pkgName.includes('standard') || pkgName.includes('basic')) return 2999;
+        if (pkgName.includes('anti-glare') || pkgName.includes('premium')) return 5000;
+        if (pkgName.includes('blu') || pkgName.includes('screen') || pkgName.includes('elite')) return 7000;
+        return 2999;
+      }
+
+      // 3. Single Vision dynamic matrix (₹1,499 / ₹2,000 / ₹3,000)
+      if (optName.includes('single')) {
+        const pkgName = pkg.name.toLowerCase();
+        if (pkgName.includes('classic') || pkgName.includes('standard') || pkgName.includes('basic')) return 1499;
+        if (pkgName.includes('anti-glare') || pkgName.includes('premium')) return 2000;
+        if (pkgName.includes('blu') || pkgName.includes('screen') || pkgName.includes('elite')) return 3000;
+      }
+    }
+    return pkg.price;
+  };
+
   const isZeroPower = selectedLensOption?.lens_name === 'Zero Power';
   const totalSteps = isZeroPower ? 2 : 3;
 
-  const lensPrice = (selectedLensOption?.additional_price || 0) + (selectedPackage?.price || 0);
+  const currentPackagePrice = selectedPackage ? getPackagePrice(selectedPackage) : 0;
+  const lensPrice = (selectedLensOption?.additional_price || 0) + currentPackagePrice;
   const totalPrice = variant.sellingPrice + lensPrice;
 
   const handleAddToCart = async (overridePrescriptionId?: string, overrideType?: string) => {
@@ -148,8 +211,8 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
             type: 'manual', 
             name: 'Checkout Manual - ' + new Date().toLocaleDateString(),
             details: {
-              odSph: prescription.rightSph, odCyl: prescription.rightCyl, odAxis: prescription.rightAxis, odAdd: '',
-              osSph: prescription.leftSph, osCyl: prescription.leftCyl, osAxis: prescription.leftAxis, osAdd: '',
+              odSph: prescription.rightSph, odCyl: prescription.rightCyl, odAxis: prescription.rightAxis, odAdd: prescription.rightAdd || '',
+              osSph: prescription.leftSph, osCyl: prescription.leftCyl, osAxis: prescription.leftAxis, osAdd: prescription.leftAdd || '',
               pd: ''
             }
           });
@@ -206,7 +269,11 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
       if (powerSubmissionMethod === 'upload') return false; // Handled by uploader internal confirm
       if (powerSubmissionMethod === 'saved') return !!selectedSavedPrescriptionId;
       if (powerSubmissionMethod === 'manual') {
-        return prescription.patientName.trim() !== '' && prescription.patientPhone.trim() !== '';
+        const hasPatient = prescription.patientName.trim() !== '' && prescription.patientPhone.trim() !== '';
+        if (isMultifocal) {
+          return hasPatient && prescription.rightAdd.trim() !== '' && prescription.leftAdd.trim() !== '';
+        }
+        return hasPatient;
       }
       return false; 
     }
@@ -221,6 +288,12 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
     if (step === 2 && !powerSubmissionMethod) {
       toast.error('Please select how you want to submit your power.');
       return;
+    }
+    if (step === 2 && powerSubmissionMethod === 'manual' && isMultifocal) {
+      if (!prescription.rightAdd.trim() || !prescription.leftAdd.trim()) {
+        toast.error('ADD power is required for Multifocal/Progressive prescriptions.');
+        return;
+      }
     }
     if (step === totalSteps - 1) {
       handleAddToCart();
@@ -304,30 +377,33 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
           {step === 1 && (
             <div className="space-y-3">
               <h3 className="text-sm font-bold text-neutral-900 mb-4">Choose your lens package</h3>
-              {lensPackages.map((pkg) => (
-                <button
-                  key={pkg.id}
-                  onClick={() => setSelectedPackage(pkg)}
-                  className={`w-full flex items-center justify-between rounded-xl border-2 p-4 text-left transition-all ${
-                    selectedPackage?.id === pkg.id
-                      ? 'border-primary bg-primary/5 shadow-sm'
-                      : 'border-gray-200 hover:border-neutral-300 bg-gray-50'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <p className="font-bold text-neutral-900">{pkg.name}</p>
-                      {pkg.price === 0 && <span className="rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-bold text-success">INCLUDED</span>}
+              {visiblePackages.map((pkg) => {
+                const pkgPrice = getPackagePrice(pkg);
+                return (
+                  <button
+                    key={pkg.id}
+                    onClick={() => setSelectedPackage(pkg)}
+                    className={`w-full flex items-center justify-between rounded-xl border-2 p-4 text-left transition-all ${
+                      selectedPackage?.id === pkg.id
+                        ? 'border-primary bg-primary/5 shadow-sm'
+                        : 'border-gray-200 hover:border-neutral-300 bg-gray-50'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <p className="font-bold text-neutral-900">{pkg.name}</p>
+                        {pkgPrice === 0 && <span className="rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-bold text-success">INCLUDED</span>}
+                      </div>
+                      {pkg.description && <p className="mt-1 text-xs text-neutral-500">{pkg.description}</p>}
                     </div>
-                    {pkg.description && <p className="mt-1 text-xs text-neutral-500">{pkg.description}</p>}
-                  </div>
-                  {pkg.price > 0 ? (
-                    <span className="text-sm font-bold text-secondary-dark whitespace-nowrap">+{formatCurrencyINR(pkg.price)}</span>
-                  ) : (
-                    <span className="text-xs font-bold text-success">FREE</span>
-                  )}
-                </button>
-              ))}
+                    {pkgPrice > 0 ? (
+                      <span className="text-sm font-bold text-secondary-dark whitespace-nowrap">+{formatCurrencyINR(pkgPrice)}</span>
+                    ) : (
+                      <span className="text-xs font-bold text-success">FREE</span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           )}
 
@@ -459,7 +535,7 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                   {/* Right Eye */}
                   <div>
                     <p className="text-xs font-bold text-neutral-700 mb-2">Right Eye (OD)</p>
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className={`grid ${isMultifocal ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} gap-3`}>
                       <div>
                         <label className="block text-[10px] font-medium text-neutral-500 mb-1">SPH</label>
                         <button 
@@ -487,42 +563,91 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                           {prescription.rightAxis || <span className="text-neutral-400">Select</span>}
                         </button>
                       </div>
+                      {isMultifocal && (
+                        <div>
+                          <label className="block text-[10px] font-bold text-neutral-700 mb-1">
+                            ADD <span className="text-red-600">*</span>
+                          </label>
+                          <select
+                            value={prescription.rightAdd}
+                            onChange={(e) => setPrescription(p => ({ ...p, rightAdd: e.target.value }))}
+                            className={`w-full rounded-lg border px-3 py-2 text-sm bg-white min-h-[38px] font-medium transition-colors ${
+                              !prescription.rightAdd ? 'border-amber-400 bg-amber-50/20' : 'border-gray-200'
+                            }`}
+                            required
+                          >
+                            <option value="">Select</option>
+                            {['+0.75', '+1.00', '+1.25', '+1.50', '+1.75', '+2.00', '+2.25', '+2.50', '+2.75', '+3.00', '+3.25', '+3.50'].map(val => (
+                              <option key={val} value={val}>{val}</option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
                     </div>
                   </div>
               
-              {/* Left Eye */}
-              <div>
-                <p className="text-xs font-bold text-neutral-700 mb-2">Left Eye (OS)</p>
-                <div className="grid grid-cols-3 gap-3">
+                  {/* Left Eye */}
                   <div>
-                    <label className="block text-[10px] font-medium text-neutral-500 mb-1">SPH</label>
-                    <button 
-                      onClick={() => setActivePicker({ field: 'leftSph', type: 'sph_cyl', title: 'Left Eye SPH' })}
-                      className="w-full text-left rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white hover:border-primary transition-colors min-h-[38px]"
-                    >
-                      {prescription.leftSph || <span className="text-neutral-400">Select</span>}
-                    </button>
+                    <p className="text-xs font-bold text-neutral-700 mb-2">Left Eye (OS)</p>
+                    <div className={`grid ${isMultifocal ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} gap-3`}>
+                      <div>
+                        <label className="block text-[10px] font-medium text-neutral-500 mb-1">SPH</label>
+                        <button 
+                          onClick={() => setActivePicker({ field: 'leftSph', type: 'sph_cyl', title: 'Left Eye SPH' })}
+                          className="w-full text-left rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white hover:border-primary transition-colors min-h-[38px]"
+                        >
+                          {prescription.leftSph || <span className="text-neutral-400">Select</span>}
+                        </button>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-medium text-neutral-500 mb-1">CYL</label>
+                        <button 
+                          onClick={() => setActivePicker({ field: 'leftCyl', type: 'sph_cyl', title: 'Left Eye CYL' })}
+                          className="w-full text-left rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white hover:border-primary transition-colors min-h-[38px]"
+                        >
+                          {prescription.leftCyl || <span className="text-neutral-400">Select</span>}
+                        </button>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-medium text-neutral-500 mb-1">AXIS</label>
+                        <button 
+                          onClick={() => setActivePicker({ field: 'leftAxis', type: 'axis', title: 'Left Eye AXIS' })}
+                          className="w-full text-left rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white hover:border-primary transition-colors min-h-[38px]"
+                        >
+                          {prescription.leftAxis || <span className="text-neutral-400">Select</span>}
+                        </button>
+                      </div>
+                      {isMultifocal && (
+                        <div>
+                          <label className="block text-[10px] font-bold text-neutral-700 mb-1">
+                            ADD <span className="text-red-600">*</span>
+                          </label>
+                          <select
+                            value={prescription.leftAdd}
+                            onChange={(e) => setPrescription(p => ({ ...p, leftAdd: e.target.value }))}
+                            className={`w-full rounded-lg border px-3 py-2 text-sm bg-white min-h-[38px] font-medium transition-colors ${
+                              !prescription.leftAdd ? 'border-amber-400 bg-amber-50/20' : 'border-gray-200'
+                            }`}
+                            required
+                          >
+                            <option value="">Select</option>
+                            {['+0.75', '+1.00', '+1.25', '+1.50', '+1.75', '+2.00', '+2.25', '+2.50', '+2.75', '+3.00', '+3.25', '+3.50'].map(val => (
+                              <option key={val} value={val}>{val}</option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-[10px] font-medium text-neutral-500 mb-1">CYL</label>
-                    <button 
-                      onClick={() => setActivePicker({ field: 'leftCyl', type: 'sph_cyl', title: 'Left Eye CYL' })}
-                      className="w-full text-left rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white hover:border-primary transition-colors min-h-[38px]"
-                    >
-                      {prescription.leftCyl || <span className="text-neutral-400">Select</span>}
-                    </button>
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-medium text-neutral-500 mb-1">AXIS</label>
-                    <button 
-                      onClick={() => setActivePicker({ field: 'leftAxis', type: 'axis', title: 'Left Eye AXIS' })}
-                      className="w-full text-left rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white hover:border-primary transition-colors min-h-[38px]"
-                    >
-                      {prescription.leftAxis || <span className="text-neutral-400">Select</span>}
-                    </button>
-                  </div>
-                </div>
-              </div>
+
+                  {isMultifocal && (
+                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-start gap-2">
+                      <span className="font-extrabold text-amber-700 mt-0.5">*</span>
+                      <span>
+                        <strong>ADD power is required for Multifocal/Progressive prescriptions</strong> (+0.75 to +3.50).
+                      </span>
+                    </div>
+                  )}
 
               <div className="border-t border-gray-200 pt-4 mt-6">
                 <p className="text-xs font-bold text-neutral-700 mb-2">Patient Details</p>

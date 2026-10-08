@@ -12,7 +12,20 @@ interface ProductListResponse {
   pagination: { page: number; limit: number; total: number; totalPages: number };
 }
 
-const CATEGORY_SECTIONS = [
+interface CategoryItem {
+  id: string;
+  label: string;
+  imgSrc: string;
+  link?: string;
+}
+
+interface CategorySection {
+  title: string;
+  isComingSoon?: boolean;
+  items: CategoryItem[];
+}
+
+const CATEGORY_SECTIONS: CategorySection[] = [
   {
     title: "Eyeglasses",
     items: [
@@ -22,19 +35,47 @@ const CATEGORY_SECTIONS = [
     ]
   },
   {
-    title: "Sunglasses",
-    items: [
-      { id: "men-sun", label: "Men", imgSrc: "/assets/categories/men-sunglasses.jpg", link: "/products?category=Sunglasses&gender=Men" },
-      { id: "women-sun", label: "Women", imgSrc: "/assets/categories/women-sunglasses.jpg", link: "/products?category=Sunglasses&gender=Women" },
-      { id: "kids-sun", label: "Kids", imgSrc: "/assets/categories/children-sunglasses.jpg", link: "/products?category=Sunglasses&gender=Kids" },
-    ]
-  },
-  {
-    title: "Computer Glasses",
+    title: "Computer Lens",
     items: [
       { id: "men-comp", label: "Men", imgSrc: "/assets/categories/men-computerglasses.jpg", link: "/products?category=Computer%20Glasses&gender=Men" },
       { id: "women-comp", label: "Women", imgSrc: "/assets/categories/women-computerglasses.jpg", link: "/products?category=Computer%20Glasses&gender=Women" },
       { id: "kids-comp", label: "Kids", imgSrc: "/assets/categories/children-computerglasses.jpg", link: "/products?category=Computer%20Glasses&gender=Kids" },
+    ]
+  },
+  {
+    title: "Sunglasses",
+    isComingSoon: true,
+    items: [
+      { id: "men-sun", label: "Men", imgSrc: "/assets/categories/men-sunglasses.jpg" },
+      { id: "women-sun", label: "Women", imgSrc: "/assets/categories/women-sunglasses.jpg" },
+      { id: "kids-sun", label: "Kids", imgSrc: "/assets/categories/children-sunglasses.jpg" },
+    ]
+  },
+  {
+    title: "Contact Lens",
+    isComingSoon: true,
+    items: [
+      { id: "daily-contact", label: "Daily Disposable", imgSrc: "https://images.unsplash.com/photo-1587854692152-cbe660dbde88?auto=format&fit=crop&q=80&w=800" },
+      { id: "monthly-contact", label: "Monthly Lenses", imgSrc: "https://images.unsplash.com/photo-1596704017254-9b121068fb31?auto=format&fit=crop&q=80&w=800" },
+      { id: "color-contact", label: "Color Lenses", imgSrc: "https://images.unsplash.com/photo-1574258495973-f010dfbb5371?auto=format&fit=crop&q=80&w=800" },
+    ]
+  },
+  {
+    title: "Clip-ons",
+    isComingSoon: true,
+    items: [
+      { id: "polarized-clip", label: "Polarized Clip-on", imgSrc: "https://images.unsplash.com/photo-1511499767150-a48a237f0083?auto=format&fit=crop&q=80&w=800" },
+      { id: "night-clip", label: "Night Vision Drive", imgSrc: "https://images.unsplash.com/photo-1508296695146-257a814070b4?auto=format&fit=crop&q=80&w=800" },
+      { id: "magnetic-clip", label: "Magnetic Snap-on", imgSrc: "https://images.unsplash.com/photo-1572635196237-14b3f281503f?auto=format&fit=crop&q=80&w=800" },
+    ]
+  },
+  {
+    title: "Reading Lenses",
+    isComingSoon: true,
+    items: [
+      { id: "compact-read", label: "Pocket Readers", imgSrc: "https://images.unsplash.com/photo-1591076482161-42ce6da69f67?auto=format&fit=crop&q=80&w=800" },
+      { id: "blue-read", label: "Blue Filter Readers", imgSrc: "https://images.unsplash.com/photo-1577803645773-f96470509666?auto=format&fit=crop&q=80&w=800" },
+      { id: "bifocal-read", label: "Progressive Readers", imgSrc: "https://images.unsplash.com/photo-1589782182703-2aaa69037b5b?auto=format&fit=crop&q=80&w=800" },
     ]
   }
 ];
@@ -110,30 +151,75 @@ export default function Home() {
         <div className="space-y-16">
           {CATEGORY_SECTIONS.map((section) => (
             <div key={section.title}>
-              <h2 className="font-display text-3xl font-bold text-gray-900 mb-6 capitalize">
-                {section.title}
-              </h2>
+              <div className="flex items-center gap-3 mb-6">
+                <h2 className="font-display text-3xl font-bold text-gray-900 capitalize">
+                  {section.title}
+                </h2>
+                {section.isComingSoon && (
+                  <span className="rounded-full bg-gradient-to-r from-amber-500/15 to-[#3D0324]/15 border border-[#3D0324]/20 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-[#3D0324]">
+                    Coming Soon
+                  </span>
+                )}
+              </div>
 
-              {/* Changed to a 3-column grid to match your 3 images per category */}
+              {/* 3-column grid */}
               <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                {section.items.map((item) => (
-                  <Link
-                    key={item.id}
-                    to={item.link}
-                    className="group relative block aspect-[4/3] overflow-hidden rounded-2xl bg-neutral-200 transition-transform duration-300 hover:-translate-y-1 hover:shadow-lg"
-                  >
-                    <img
-                      src={item.imgSrc}
-                      alt={`${item.label} ${section.title}`}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      loading="lazy"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-80 group-hover:opacity-100 transition-opacity duration-300" />
-                    <div className="absolute bottom-6 left-6">
-                      <span className="text-xl font-bold text-white tracking-wide">{item.label}</span>
-                    </div>
-                  </Link>
-                ))}
+                {section.items.map((item) => {
+                  if (section.isComingSoon || !item.link) {
+                    return (
+                      <div
+                        key={item.id}
+                        onClick={(e) => e.preventDefault()}
+                        className="group relative block aspect-[4/3] overflow-hidden rounded-2xl bg-neutral-900 shadow-sm cursor-not-allowed select-none"
+                      >
+                        <img
+                          src={item.imgSrc}
+                          alt={`${item.label} ${section.title}`}
+                          className="h-full w-full object-cover filter grayscale contrast-110 brightness-90 transition-all duration-500 group-hover:scale-105 group-hover:blur-[2px]"
+                          loading="lazy"
+                        />
+                        <div className="absolute inset-0 bg-black/40 transition-opacity duration-300 group-hover:bg-black/65" />
+                        <div className="absolute bottom-6 left-6 transition-opacity duration-300 group-hover:opacity-40">
+                          <span className="text-xl font-bold text-white/90 tracking-wide">{item.label}</span>
+                        </div>
+
+                        {/* Hover glassmorphic badge */}
+                        <div className="absolute inset-0 flex items-center justify-center p-4 opacity-0 group-hover:opacity-100 transition-all duration-300 backdrop-blur-sm pointer-events-none">
+                          <div className="rounded-2xl border border-white/30 bg-black/50 backdrop-blur-md px-6 py-4 text-center shadow-[0_8px_32px_rgba(0,0,0,0.4)] transform scale-95 group-hover:scale-100 transition-all duration-300">
+                            <div className="flex items-center justify-center gap-1.5 mb-1">
+                              <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
+                              <span className="font-display text-xs sm:text-sm font-black uppercase tracking-widest text-amber-200">
+                                Launching Soon
+                              </span>
+                            </div>
+                            <p className="text-[11px] sm:text-xs font-semibold text-white/90 tracking-wider uppercase">
+                              Stay Tuned
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <Link
+                      key={item.id}
+                      to={item.link}
+                      className="group relative block aspect-[4/3] overflow-hidden rounded-2xl bg-neutral-200 transition-transform duration-300 hover:-translate-y-1 hover:shadow-lg"
+                    >
+                      <img
+                        src={item.imgSrc}
+                        alt={`${item.label} ${section.title}`}
+                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        loading="lazy"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-80 group-hover:opacity-100 transition-opacity duration-300" />
+                      <div className="absolute bottom-6 left-6">
+                        <span className="text-xl font-bold text-white tracking-wide">{item.label}</span>
+                      </div>
+                    </Link>
+                  );
+                })}
               </div>
             </div>
           ))}

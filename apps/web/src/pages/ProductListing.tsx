@@ -53,7 +53,7 @@ export default function ProductListing() {
         return {
           id: p.id,
           name: p.productName,
-          brand: 'SecondEye', // generic fallback
+          brand: p.brandName || 'SecondEye',
           price,
           originalPrice,
           discount,
@@ -87,7 +87,7 @@ export default function ProductListing() {
       {/* Elegant Header */}
       <div className="max-w-[1440px] mx-auto px-4 pt-12 pb-4">
         <h1 className="font-display text-4xl lg:text-5xl font-bold text-neutral-900 mb-2 capitalize tracking-tight">
-          {categoryId || gender || frameShape || 'All Eyewear'}
+          {brand || categoryId || gender || frameShape || 'All Eyewear'}
         </h1>
         <p className="text-neutral-500 tracking-wide font-medium">
           {isLoading ? 'Curating styles...' : `Showing ${products?.length || 0} curated styles`}

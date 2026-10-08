@@ -13,6 +13,40 @@ const razorpay = new Razorpay({
   key_secret: env.RAZORPAY_KEY_SECRET,
 });
 
+function calculateCouponDiscount(cartItems: any[], couponCode?: string): number {
+  if (!couponCode) return 0;
+  const code = couponCode.trim().toUpperCase();
+
+  if (code === 'NAVRATRI') {
+    let discount = 0;
+    for (const item of cartItems) {
+      const hasLens = Boolean(item.lens_package_id || item.lens_packages || item.lens_type_id || item.lens_options);
+      if (hasLens) {
+        const variant = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
+        const framePrice = Number(variant?.selling_price || 0);
+        discount += framePrice * item.quantity;
+      }
+    }
+    return discount;
+  }
+
+  if (code === 'DIWALI') {
+    const framePrices: number[] = [];
+    for (const item of cartItems) {
+      const variant = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
+      const p = Number(variant?.selling_price || 0);
+      for (let q = 0; q < item.quantity; q++) framePrices.push(p);
+    }
+    if (framePrices.length >= 2) {
+      framePrices.sort((a, b) => a - b);
+      const freeCount = Math.floor(framePrices.length / 2);
+      return framePrices.slice(0, freeCount).reduce((sum, p) => sum + p, 0);
+    }
+  }
+
+  return 0;
+}
+
 /**
  * POST /api/v1/payments/razorpay/order
  * Creates a Razorpay order based on the user's current DB cart.
@@ -113,10 +147,14 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
       subtotal += (framePrice + lensOptPrice + lensPkgPrice) * item.quantity;
     }
 
+    // Calculate festive discounts and totals
+    const couponCode = req.body?.coupon_code || req.body?.coupon;
+    const discount = calculateCouponDiscount(cartItems, couponCode);
+    const grandTotal = Math.max(0, subtotal - discount);
+
     // Prices are GST-inclusive — extract the GST component for display purposes
     const gstRatePreview = 0.18; // GST_DEFAULT_RATE_PERCENT / 100
-    const gst = Math.round((subtotal - subtotal / (1 + gstRatePreview)) * 100) / 100;
-    const grandTotal = subtotal;
+    const gst = Math.round((grandTotal - grandTotal / (1 + gstRatePreview)) * 100) / 100;
     const amountInPaise = Math.round(grandTotal * 100);
 
     // Create Razorpay order
@@ -134,6 +172,7 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
         amount: amountInPaise,
         currency: 'INR',
         subtotal,
+        discount,
         gst,
         grandTotal,
       },
@@ -265,10 +304,14 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
       ? 'Pending Review'
       : 'Not Applicable';
 
+    // Calculate festive discount
+    const couponCode = req.body?.coupon_code || req.body?.coupon;
+    const discount = calculateCouponDiscount(cartItems, couponCode);
+    const grandTotal = Math.max(0, subtotal - discount);
+
     // Prices are GST-inclusive — back-calculate the GST component to store it
     const gstRate = 0.18; // GST_DEFAULT_RATE_PERCENT / 100  
-    const gst = Math.round((subtotal - subtotal / (1 + gstRate)) * 100) / 100;
-    const grandTotal = subtotal;
+    const gst = Math.round((grandTotal - grandTotal / (1 + gstRate)) * 100) / 100;
 
     // Generate order number
     const orderNumber = `SE-${Date.now()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
@@ -296,7 +339,7 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
       branch_id: branchId,
       address_id: address_id,
       subtotal,
-      discount: 0,
+      discount,
       gst,
       delivery_charge: 0,
       grand_total: grandTotal,
@@ -687,10 +730,13 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
       ? 'Pending Review'
       : 'Not Applicable';
 
+    const couponCode = req.body?.coupon_code || req.body?.coupon;
+    const discount = calculateCouponDiscount(cartItems, couponCode);
+    const grandTotal = Math.max(0, subtotal - discount);
+
     const gstRate = 0.18;
-    const gst = Math.round((subtotal - subtotal / (1 + gstRate)) * 100) / 100;
+    const gst = Math.round((grandTotal - grandTotal / (1 + gstRate)) * 100) / 100;
     const deliveryCharge = 0;
-    const grandTotal = subtotal;
     const orderNumber = `SE-${Date.now()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
 
     // 5. Insert order with resolved branchId (payment_status stays 'Pending' for COD)
@@ -700,7 +746,7 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
       branch_id: branchId,
       address_id,
       subtotal,
-      discount: 0,
+      discount,
       gst,
       delivery_charge: deliveryCharge,
       grand_total: grandTotal,
