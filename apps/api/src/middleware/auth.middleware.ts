@@ -47,7 +47,7 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
 
     const { data: profile, error: profileError } = await supabaseAdmin
       .from('users')
-      .select('id, branch_id, is_active, roles!fk_users_roles(role_name)')
+      .select('id, branch_id, is_active, roles!users_role_id_fkey(role_name)')
       .eq('id', userId)
       .single();
 

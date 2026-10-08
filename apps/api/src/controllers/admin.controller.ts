@@ -52,14 +52,16 @@ export async function getDashboard(req: Request, res: Response, next: NextFuncti
       .select('id', { count: 'exact', head: true })
       .lte('available_quantity', 5);
     if (branchFilter) lowStockQuery = lowStockQuery.eq('branch_id', branchFilter);
-    const { count: lowStockCount } = await lowStockQuery;
+    const { count: lowStockCount, error: lowStockCountError } = await lowStockQuery;
+    if (lowStockCountError) console.error('[Admin] lowStockCount error:', lowStockCountError);
 
     // Active product count
-    const { count: activeProductCount } = await supabaseAdmin
+    const { count: activeProductCount, error: activeProductCountError } = await supabaseAdmin
       .from('products')
       .select('id', { count: 'exact', head: true })
       .eq('is_active', true)
       .is('deleted_at', null);
+    if (activeProductCountError) console.error('[Admin] activeProductCount error:', activeProductCountError);
 
     // Recent orders (last 10)
     let recentQuery = supabaseAdmin
@@ -69,7 +71,8 @@ export async function getDashboard(req: Request, res: Response, next: NextFuncti
       .order('created_at', { ascending: false })
       .limit(10);
     if (branchFilter) recentQuery = recentQuery.eq('branch_id', branchFilter);
-    const { data: recentOrders } = await recentQuery;
+    const { data: recentOrders, error: recentOrdersError } = await recentQuery;
+    if (recentOrdersError) console.error('[Admin] recentOrders error:', recentOrdersError);
 
     // Low stock items (≤ 5)
     // Use a manual join since the view may not be queryable via supabase-js
@@ -79,13 +82,14 @@ export async function getDashboard(req: Request, res: Response, next: NextFuncti
         branch_id,
         variant_id,
         available_quantity,
-        branches!inner(branch_name),
+        branches!branch_inventory_branch_id_fkey(branch_name),
         product_variants!inner(sku, color, products!inner(product_name))
       `)
       .lte('available_quantity', 5)
       .limit(20);
     if (branchFilter) lowStockItemsQuery = lowStockItemsQuery.eq('branch_id', branchFilter);
-    const { data: lowStockRaw } = await lowStockItemsQuery;
+    const { data: lowStockRaw, error: lowStockError } = await lowStockItemsQuery;
+    if (lowStockError) console.error('[Admin] lowStock error:', lowStockError);
 
     const lowStockItems = (lowStockRaw ?? []).map((row: Record<string, unknown>) => {
       const branches = row.branches as Record<string, unknown>;
@@ -199,17 +203,17 @@ export async function getDashboard(req: Request, res: Response, next: NextFuncti
 export async function getManagers(req: Request, res: Response, next: NextFunction) {
   try {
     // Fetch the Branch Manager role ID
-    const { data: role } = await supabaseAdmin
+    const { data: role, error: roleError } = await supabaseAdmin
       .from('roles')
       .select('id')
       .eq('role_name', 'Branch Manager')
       .single();
 
-    if (!role) throw new ApiError(500, 'ROLE_NOT_FOUND', 'Branch Manager role missing.');
+    if (roleError || !role) throw new ApiError(500, 'ROLE_NOT_FOUND', 'Branch Manager role missing.');
 
     const { data: managers, error } = await supabaseAdmin
       .from('users')
-      .select('id, full_name, email, phone, branch_id, is_active, created_at, branches(branch_name)')
+      .select('id, full_name, email, phone, branch_id, is_active, created_at, branches!users_branch_id_fkey(branch_name)')
       .eq('role_id', role.id)
       .is('deleted_at', null)
       .order('created_at', { ascending: false });
@@ -311,13 +315,13 @@ export async function disableManager(req: Request, res: Response, next: NextFunc
     const { id } = req.params;
 
     // Fetch current state
-    const { data: current } = await supabaseAdmin
+    const { data: current, error: currentError } = await supabaseAdmin
       .from('users')
       .select('is_active')
       .eq('id', id)
       .single();
 
-    if (!current) throw new ApiError(404, 'NOT_FOUND', 'Manager not found.');
+    if (currentError || !current) throw new ApiError(404, 'NOT_FOUND', 'Manager not found.');
 
     const { data: manager, error } = await supabaseAdmin
       .from('users')

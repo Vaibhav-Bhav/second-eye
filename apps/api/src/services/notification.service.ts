@@ -132,7 +132,7 @@ export class NotificationService {
 
     // Check if customer opted to submit power later
     const isSubmitLater =
-      prescriptionMode?.toLowerCase().includes('later') ||
+      (prescriptionMode || '').toLowerCase().includes('later') ||
       items.some((i: any) =>
         (i.prescriptionType || i.prescription_type || '').toLowerCase().includes('later')
       );

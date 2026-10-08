@@ -66,7 +66,11 @@ export default function SiteLayout() {
     queryKey: ['wishlist', user?.id],
     queryFn: async () => {
       if (!user) return [];
-      const { data } = await supabase.from('wishlists').select('id').eq('user_id', user.id);
+      const { data, error } = await supabase.from('wishlists').select('id').eq('user_id', user.id);
+      if (error) {
+        console.error('Failed to fetch wishlist:', error);
+        return [];
+      }
       return data || [];
     },
     enabled: !!user,

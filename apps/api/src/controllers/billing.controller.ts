@@ -90,13 +90,18 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
       }
     } else {
       // ── D. New walk-in customer ───────────────────────────────────────────────
-      const { data: customerRole } = await supabaseAdmin
+      const CUSTOMER_ROLE_ID = '8392c06a-7f67-4346-88df-94ce51b88301';
+      const { data: customerRole, error: roleError } = await supabaseAdmin
         .from('roles')
         .select('id')
         .eq('role_name', 'Customer')
-        .single();
+        .maybeSingle();
 
-      if (!customerRole) throw new ApiError(500, 'ROLE_NOT_FOUND', 'Customer role not found.');
+      if (roleError) {
+        console.warn('[Billing] Customer role query warning:', roleError);
+      }
+
+      const roleId = customerRole?.id || CUSTOMER_ROLE_ID;
 
       const targetEmail = realEmail ?? `walkin_${customerPhone}@offline.secondeye.local`;
 
@@ -119,13 +124,17 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
       customerId = authUser.id;
 
       // FIX 2: Explicitly pass phone to ensure it saves
-      await supabaseAdmin.from('users').upsert({
+      const { error: upsertErr } = await supabaseAdmin.from('users').upsert({
         id: customerId,
-        role_id: customerRole.id,
+        role_id: roleId,
         full_name: customerName,
         email: targetEmail,
         phone: customerPhone, 
       });
+
+      if (upsertErr) {
+        console.error('[Billing] Failed to upsert walk-in customer:', upsertErr);
+      }
     }
 
     // ── 2. Create Address ────────────────────────────────────────────────────

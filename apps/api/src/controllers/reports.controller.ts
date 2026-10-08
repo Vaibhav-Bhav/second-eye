@@ -33,7 +33,7 @@ export async function inventoryReport(req: Request, res: Response, next: NextFun
       .from('branch_inventory')
       .select(`
         id, branch_id, available_quantity, reserved_quantity,
-        branches(branch_name),
+        branches!branch_inventory_branch_id_fkey(branch_name),
         product_variants(sku, color, selling_price, products(product_name))
       `);
 

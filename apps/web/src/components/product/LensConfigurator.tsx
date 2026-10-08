@@ -695,7 +695,7 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                         <div className="flex items-center gap-4">
                           <div className="h-12 w-12 shrink-0 rounded bg-gray-100 flex items-center justify-center overflow-hidden border border-gray-200">
                             {p.type === 'upload' ? (
-                              p.imageUrl?.toLowerCase().endsWith('.pdf') ? (
+                              (p.imageUrl || '').toLowerCase().endsWith('.pdf') ? (
                                 <FileText className="w-6 h-6 text-red-500" />
                               ) : p.imageUrl ? (
                                 <img 

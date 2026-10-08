@@ -163,7 +163,7 @@ export function PrescriptionTab() {
               <div className="flex gap-4">
                 <div className="h-16 w-16 bg-gray-50 rounded-lg flex items-center justify-center shrink-0 border border-gray-100 overflow-hidden">
                   {p.type === 'upload' ? (
-                    p.imageUrl?.toLowerCase().endsWith('.pdf') ? (
+                    (p.imageUrl || '').toLowerCase().endsWith('.pdf') ? (
                       <div className="flex items-center justify-center w-full h-full bg-red-50 text-red-500">
                         <FileText className="h-6 w-6" />
                       </div>
@@ -191,7 +191,7 @@ export function PrescriptionTab() {
                     {p.name || 'Unnamed Prescription'}
                   </h3>
                   <p className="text-xs text-gray-500 font-medium uppercase tracking-wider mt-1">
-                    {p.type === 'upload' ? (p.imageUrl?.toLowerCase().endsWith('.pdf') ? 'Uploaded PDF' : 'Uploaded Image') : 'Manual Entry'}
+                    {p.type === 'upload' ? ((p.imageUrl || '').toLowerCase().endsWith('.pdf') ? 'Uploaded PDF' : 'Uploaded Image') : 'Manual Entry'}
                   </p>
                   <p className="text-xs text-gray-400 mt-1">
                     Added on {new Date(p.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
@@ -309,7 +309,7 @@ export function PrescriptionTab() {
                   <div className="mb-8 space-y-4">
                     <h2 className="text-lg font-bold text-gray-900">Document Preview</h2>
                     <div className="bg-gray-50 rounded-lg p-2 border border-gray-200">
-                      {p.imageUrl.toLowerCase().endsWith('.pdf') ? (
+                      {(p.imageUrl || '').toLowerCase().endsWith('.pdf') ? (
                         <iframe src={p.imageUrl} className="w-full h-96 rounded-lg border border-gray-200" title="Prescription PDF" />
                       ) : (
                         <img

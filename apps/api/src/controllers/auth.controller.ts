@@ -15,7 +15,7 @@ export async function login(req: Request, res: Response, next: NextFunction) {
 
     const { data: profile, error: profileError } = await supabaseAdmin
       .from('users')
-      .select('id, full_name, email, phone, is_active, roles(role_name), branch_id, branches(branch_name)')
+      .select('id, full_name, email, phone, is_active, roles!users_role_id_fkey(role_name), branch_id, branches!users_branch_id_fkey(branch_name)')
       .eq('id', data.user.id)
       .single();
 
@@ -28,7 +28,12 @@ export async function login(req: Request, res: Response, next: NextFunction) {
       throw new ApiError(403, 'ACCOUNT_DISABLED', 'This account has been disabled.');
     }
 
-    const roleName = ((profile.roles as any)?.role_name ?? 'Customer') as string;
+    const roleName = (
+      Array.isArray(profile.roles)
+        ? (profile.roles[0] as any)?.role_name
+        : (profile.roles as any)?.role_name
+    ) ?? 'Customer';
+
     const token = generateToken({
       id: profile.id,
       email: profile.email,
@@ -36,12 +41,16 @@ export async function login(req: Request, res: Response, next: NextFunction) {
       branchId: profile.branch_id,
     });
 
+    const branchName = Array.isArray((profile as any).branches)
+      ? (profile as any).branches[0]?.branch_name
+      : (profile as any).branches?.branch_name;
+
     const responseData = {
       ...profile,
       fullName: profile.full_name || '',
       name: profile.full_name || '',
       role: roleName,
-      branch_name: (profile as any).branches?.branch_name,
+      branch_name: branchName,
     };
     delete (responseData as any).branches;
 
@@ -79,15 +88,23 @@ export async function register(req: Request, res: Response, next: NextFunction) 
       throw new ApiError(409, 'EMAIL_EXISTS', authError?.message ?? 'Could not create account.');
     }
 
-    const { data: customerRole } = await supabaseAdmin
+    const CUSTOMER_ROLE_ID = '8392c06a-7f67-4346-88df-94ce51b88301';
+
+    const { data: customerRole, error: roleError } = await supabaseAdmin
       .from('roles')
       .select('id, role_name')
       .eq('role_name', 'Customer')
-      .single();
+      .maybeSingle();
+
+    if (roleError) {
+      console.warn('[Register] Could not query customer role, falling back to default:', roleError);
+    }
+
+    const roleId = customerRole?.id || CUSTOMER_ROLE_ID;
 
     const { error: insertError } = await supabaseAdmin.from('users').insert({
       id: authData.user.id,
-      role_id: customerRole?.id,
+      role_id: roleId,
       full_name: fullName,
       email,
       phone,
@@ -135,18 +152,30 @@ export async function googleSync(req: Request, res: Response, next: NextFunction
       throw new ApiError(400, 'BAD_REQUEST', 'Email is required.');
     }
 
+    const CUSTOMER_ROLE_ID = '8392c06a-7f67-4346-88df-94ce51b88301';
+
     // 1. Check if user already exists in public.users by email
-    const { data: existingUser } = await supabaseAdmin
+    const { data: existingUser, error: existingUserError } = await supabaseAdmin
       .from('users')
-      .select('id, full_name, email, phone, is_active, branch_id, roles(role_name)')
+      .select('id, full_name, email, phone, is_active, branch_id, roles!users_role_id_fkey(role_name)')
       .eq('email', email)
       .maybeSingle();
 
-    const { data: customerRole } = await supabaseAdmin
+    if (existingUserError) {
+      console.warn('[GoogleSync] Existing user lookup warning:', existingUserError);
+    }
+
+    const { data: customerRole, error: roleError } = await supabaseAdmin
       .from('roles')
       .select('id, role_name')
       .eq('role_name', 'Customer')
-      .single();
+      .maybeSingle();
+
+    if (roleError) {
+      console.warn('[GoogleSync] Customer role lookup warning:', roleError);
+    }
+
+    const roleId = customerRole?.id || CUSTOMER_ROLE_ID;
 
     let userRecord = existingUser;
 
@@ -160,15 +189,15 @@ export async function googleSync(req: Request, res: Response, next: NextFunction
           email,
           full_name: name || email.split('@')[0],
           phone: phone || null,
-          role_id: customerRole?.id,
+          role_id: roleId,
           is_active: true,
         })
-        .select('id, full_name, email, phone, is_active, branch_id, roles(role_name)')
+        .select('id, full_name, email, phone, is_active, branch_id, roles!users_role_id_fkey(role_name)')
         .single();
 
-      if (insertError) {
+      if (insertError || !insertedUser) {
         console.error('Failed to insert new Google OAuth user:', insertError);
-        throw new ApiError(500, 'USER_CREATION_FAILED', insertError.message);
+        throw new ApiError(500, 'USER_CREATION_FAILED', insertError?.message || 'Failed to create user.');
       }
       userRecord = insertedUser;
     }
@@ -177,7 +206,11 @@ export async function googleSync(req: Request, res: Response, next: NextFunction
       throw new ApiError(403, 'ACCOUNT_DISABLED', 'This account has been disabled.');
     }
 
-    const roleName = ((userRecord.roles as any)?.role_name ?? 'Customer') as string;
+    const roleName = (
+      Array.isArray(userRecord.roles)
+        ? (userRecord.roles[0] as any)?.role_name
+        : (userRecord.roles as any)?.role_name
+    ) ?? 'Customer';
     const token = generateToken({
       id: userRecord.id,
       email: userRecord.email,
@@ -233,7 +266,7 @@ export async function getProfile(req: Request, res: Response, next: NextFunction
 
     const { data: profile, error } = await supabaseAdmin
       .from('users')
-      .select('id, full_name, email, phone, is_active, roles(role_name), branch_id, branches(branch_name)')
+      .select('id, full_name, email, phone, is_active, roles!users_role_id_fkey(role_name), branch_id, branches!users_branch_id_fkey(branch_name)')
       .eq('id', userId)
       .single();
 
@@ -245,12 +278,16 @@ export async function getProfile(req: Request, res: Response, next: NextFunction
       throw new ApiError(403, 'ACCOUNT_DISABLED', 'This account has been disabled.');
     }
 
+    const branchName = Array.isArray((profile as any).branches)
+      ? (profile as any).branches[0]?.branch_name
+      : (profile as any).branches?.branch_name;
+
     // Flatten the branch_name so it matches the expected profile.branch_name shape
     const responseData = {
       ...profile,
       fullName: profile.full_name || '',
       name: profile.full_name || '',
-      branch_name: (profile as any).branches?.branch_name,
+      branch_name: branchName,
     };
     delete (responseData as any).branches;
 
@@ -273,13 +310,13 @@ export async function changePassword(req: Request, res: Response, next: NextFunc
     }
 
     // Fetch user email to verify current password
-    const { data: profile } = await supabaseAdmin
+    const { data: profile, error: profileError } = await supabaseAdmin
       .from('users')
       .select('email')
       .eq('id', userId)
       .single();
 
-    if (!profile?.email) {
+    if (profileError || !profile?.email) {
       throw new ApiError(404, 'USER_NOT_FOUND', 'User profile not found.');
     }
 

@@ -142,12 +142,16 @@ export default function Checkout() {
     setIsCheckingCoupon(true);
     try {
       // Check offers table in Supabase
-      const { data: offerRecord } = await supabase
+      const { data: offerRecord, error: offerError } = await supabase
         .from('offers')
         .select('*')
         .ilike('offer_name', rawCode)
         .eq('is_active', true)
         .maybeSingle();
+
+      if (offerError) {
+        console.warn('Coupon lookup warning:', offerError);
+      }
 
       const matchedName = offerRecord?.offer_name?.toUpperCase() || rawCode;
 

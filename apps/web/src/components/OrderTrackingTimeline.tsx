@@ -45,7 +45,7 @@ export const OrderTrackingTimeline: React.FC<OrderTrackingTimelineProps> = ({
   const isCancelled = orderStatus === 'Cancelled';
 
   const currentIndex = STAGES.findIndex(
-    (s) => s.id.toLowerCase() === orderStatus.toLowerCase()
+    (s) => s.id.toLowerCase() === (orderStatus || '').toLowerCase()
   );
   const activeIndex = currentIndex >= 0 ? currentIndex : 3;
 

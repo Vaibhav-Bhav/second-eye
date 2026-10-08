@@ -32,8 +32,8 @@ export const BASE_COLORS: Record<string, string> = {
   'white': '#F3F4F6',
 };
 
-export const getSwatchStyle = (colorString: string) => {
-  const parts = colorString.toLowerCase().split('+').map(p => p.trim());
+export const getSwatchStyle = (colorString?: string | null) => {
+  const parts = (colorString || '').toLowerCase().split('+').map(p => p.trim());
 
   if (parts.length === 1 && parts[0] === 'transparent') {
     return {

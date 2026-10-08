@@ -68,7 +68,7 @@ export default function Wishlist() {
           })
           .map((item: any) => {
             const variant = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
-            const products = variant.products;
+            const products = variant?.products;
             const productData = Array.isArray(products) ? products[0] : products;
             
             const mappedProduct: Product = {

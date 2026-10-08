@@ -21,15 +21,19 @@ export async function listInventory(req: Request, res: Response, next: NextFunct
       .select(`
         id, sku, color,
         products!inner(product_name, model_number, category_id, brand_id),
-        branch_inventory(id, branch_id, available_quantity, reserved_quantity, branches(branch_name))
+        branch_inventory(id, branch_id, available_quantity, reserved_quantity, branches!branch_inventory_branch_id_fkey(branch_name))
       `, { count: 'exact' });
 
     if (search) {
       let matchingProductIds: string[] = [];
-      const { data: matched } = await supabaseAdmin
+      const { data: matched, error: matchError } = await supabaseAdmin
         .from('products')
         .select('id')
         .ilike('product_name', `%${search}%`);
+
+      if (matchError) {
+        console.warn('[Inventory] Product search warning:', matchError);
+      }
         
       if (matched && matched.length > 0) {
         matchingProductIds = matched.map((p: any) => p.id);
@@ -118,7 +122,7 @@ export async function getInventoryItem(req: Request, res: Response, next: NextFu
     const { data, error } = await supabaseAdmin
       .from('branch_inventory')
       .select(`
-        *, branches(branch_name),
+        *, branches!branch_inventory_branch_id_fkey(branch_name),
         product_variants(*, products(product_name, model_number))
       `)
       .eq('id', id)

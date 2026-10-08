@@ -194,7 +194,7 @@ export async function listAppointments(req: Request, res: Response, next: NextFu
 
     let query = supabaseAdmin
       .from('appointments')
-      .select('*, branches(branch_name, city)')
+      .select('*, branches!appointments_branch_id_fkey(branch_name, city)')
       .order('created_at', { ascending: false });
 
     if (branch_id) {

@@ -422,9 +422,11 @@ export async function createWalkinPrescription(req: Request, res: Response, next
           customerId = authUser.id;
           await supabaseAdmin.from('users').upsert({
             id: customerId,
+            role_id: '8392c06a-7f67-4346-88df-94ce51b88301',
             full_name: customerName,
             email: targetEmail,
             phone: customerPhone,
+            is_active: true,
           });
           fullPayload.user_id = customerId;
           const retry = await supabaseAdmin.from('prescriptions').insert(fullPayload).select().maybeSingle();
@@ -509,8 +511,8 @@ export async function getPrescriptionPrintHtml(req: Request, res: Response, next
       .from('prescriptions')
       .select(`
         *,
-        branches(*),
-        users(full_name, phone, email)
+        branches!prescriptions_branch_id_fkey(*),
+        users!prescriptions_user_id_fkey(full_name, phone, email)
       `)
       .eq('id', id)
       .maybeSingle();
@@ -597,8 +599,8 @@ export async function sharePrescription(req: Request, res: Response, next: NextF
       .from('prescriptions')
       .select(`
         *,
-        branches(*),
-        users(full_name, phone, email)
+        branches!prescriptions_branch_id_fkey(*),
+        users!prescriptions_user_id_fkey(full_name, phone, email)
       `)
       .eq('id', id)
       .maybeSingle();
@@ -611,7 +613,7 @@ export async function sharePrescription(req: Request, res: Response, next: NextF
     const customerName = rx.customer_name || d.customer_name || rx.users?.full_name || 'Valued Patient';
     const customerPhone = rx.customer_phone || d.customer_phone || rx.users?.phone || '';
     const customerEmail = rx.customer_email || d.customer_email || rx.users?.email || '';
-    const prescriptionRef = d.prescription_number || `RX-${rx.id.slice(0, 8).toUpperCase()}`;
+    const prescriptionRef = d.prescription_number || `RX-${(rx?.id || '').slice(0, 8).toUpperCase()}`;
 
     const sph_od = rx.sph_od || d.sph_od || d.odSph || '0.00';
     const cyl_od = rx.cyl_od || d.cyl_od || d.odCyl || '0.00';

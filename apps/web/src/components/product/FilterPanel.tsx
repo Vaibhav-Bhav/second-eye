@@ -26,14 +26,15 @@ export default function FilterPanel({ onClose, facets }: { onClose?: () => void;
     const currentArray = current ? current.split(',').map(s => s.trim()).filter(Boolean) : [];
     
     let nextArray = [];
+    const valLower = (value || '').toLowerCase();
     if (checked) {
-      if (!currentArray.find(v => v.toLowerCase() === value.toLowerCase())) {
+      if (!currentArray.find(v => (v || '').toLowerCase() === valLower)) {
         nextArray = [...currentArray, value];
       } else {
         nextArray = currentArray;
       }
     } else {
-      nextArray = currentArray.filter(v => v.toLowerCase() !== value.toLowerCase());
+      nextArray = currentArray.filter(v => (v || '').toLowerCase() !== valLower);
     }
     
     if (nextArray.length > 0) {
@@ -49,7 +50,7 @@ export default function FilterPanel({ onClose, facets }: { onClose?: () => void;
     const current = localParams.get(param);
     if (!current) return false;
     const currentArray = current.split(',').map(s => s.trim().toLowerCase());
-    return currentArray.includes(value.toLowerCase());
+    return currentArray.includes((value || '').toLowerCase());
   };
 
   const handleApply = () => {

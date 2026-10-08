@@ -71,10 +71,11 @@ export function SavedAddresses() {
 
       if (shouldBeDefault && addresses && addresses.length > 0) {
         // Unset other defaults
-        await supabase
+        const { error: unsetErr } = await supabase
           .from('addresses')
           .update({ is_default: false })
           .eq('user_id', user.id);
+        if (unsetErr) console.warn('Unset default address warning:', unsetErr);
       }
 
       const { data, error } = await supabase
@@ -126,7 +127,8 @@ export function SavedAddresses() {
     mutationFn: async (id: string) => {
       if (!user) return;
       // First, unset all
-      await supabase.from('addresses').update({ is_default: false }).eq('user_id', user.id);
+      const { error: unsetErr } = await supabase.from('addresses').update({ is_default: false }).eq('user_id', user.id);
+      if (unsetErr) console.warn('Unset default address warning:', unsetErr);
       // Then set the selected one
       const { error } = await supabase.from('addresses').update({ is_default: true }).eq('id', id);
       if (error) throw error;
@@ -143,7 +145,8 @@ export function SavedAddresses() {
       
       const shouldBeDefault = values.isDefault;
       if (shouldBeDefault) {
-        await supabase.from('addresses').update({ is_default: false }).eq('user_id', user.id);
+        const { error: unsetErr } = await supabase.from('addresses').update({ is_default: false }).eq('user_id', user.id);
+        if (unsetErr) console.warn('Unset default address warning:', unsetErr);
       }
 
       const { data, error } = await supabase
