@@ -18,11 +18,13 @@ export default function Profile() {
 
   if (!user) return null; // Or redirect to login
 
-  const getInitials = (name: string) => {
-    if (!name) return '';
-    const words = name.trim().split(/\s+/);
-    if (words.length === 1) return words[0].charAt(0).toUpperCase();
-    return (words[0].charAt(0) + words[words.length - 1].charAt(0)).toUpperCase();
+  const getInitials = (name?: string) => {
+    const safeName = (name || user?.fullName || user?.full_name || user?.name || user?.email || '').trim();
+    if (!safeName) return 'U';
+    const words = safeName.split(/\s+/).filter(Boolean);
+    if (words.length === 0) return 'U';
+    if (words.length === 1) return (words[0] || '').charAt(0).toUpperCase();
+    return ((words[0] || '').charAt(0) + (words[words.length - 1] || '').charAt(0)).toUpperCase();
   };
 
   const handleUpdateProfile = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -110,13 +112,13 @@ export default function Profile() {
                 <form className="space-y-5 max-w-lg" onSubmit={handleUpdateProfile}>
                   <div className="flex items-center gap-6 mb-6">
                     <div className="relative h-20 w-20 rounded-full bg-gray-200 border-2 border-white shadow-sm flex items-center justify-center">
-                      <span className="text-2xl font-bold text-gray-500">{getInitials(user.fullName)}</span>
+                      <span className="text-2xl font-bold text-gray-500">{getInitials(user?.fullName || user?.full_name || user?.name)}</span>
                     </div>
                   </div>
 
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">Full Name</label>
-                    <input name="fullName" type="text" defaultValue={user.fullName} className="w-full rounded-md border border-gray-200 bg-gray-50 p-2.5 text-sm focus:border-[#5A0A2B] focus:outline-none focus:ring-1 focus:ring-[#5A0A2B]" />
+                    <input name="fullName" type="text" defaultValue={user?.fullName || user?.full_name || user?.name || ''} className="w-full rounded-md border border-gray-200 bg-gray-50 p-2.5 text-sm focus:border-[#5A0A2B] focus:outline-none focus:ring-1 focus:ring-[#5A0A2B]" />
                   </div>
 
                   <div>

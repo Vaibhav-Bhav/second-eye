@@ -7,10 +7,14 @@ import type { Session } from '@supabase/supabase-js';
 export interface AuthUser {
   id: string;
   fullName: string;
+  full_name?: string;
+  name?: string;
   email: string;
   phone?: string;
   gender?: string;
   role: UserRole;
+  branch_name?: string;
+  branch_id?: string;
 }
 
 interface AuthState {

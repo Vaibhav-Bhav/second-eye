@@ -38,6 +38,8 @@ export async function login(req: Request, res: Response, next: NextFunction) {
 
     const responseData = {
       ...profile,
+      fullName: profile.full_name || '',
+      name: profile.full_name || '',
       role: roleName,
       branch_name: (profile as any).branches?.branch_name,
     };
@@ -111,7 +113,9 @@ export async function register(req: Request, res: Response, next: NextFunction) 
         accessToken: token,
         user: {
           id: authData.user.id,
-          fullName,
+          fullName: fullName || '',
+          name: fullName || '',
+          full_name: fullName || '',
           email,
           phone,
           role: 'Customer',
@@ -188,7 +192,9 @@ export async function googleSync(req: Request, res: Response, next: NextFunction
         accessToken: token,
         user: {
           id: userRecord.id,
-          fullName: userRecord.full_name,
+          fullName: userRecord.full_name || '',
+          name: userRecord.full_name || '',
+          full_name: userRecord.full_name || '',
           email: userRecord.email,
           phone: userRecord.phone || undefined,
           role: roleName,
@@ -242,6 +248,8 @@ export async function getProfile(req: Request, res: Response, next: NextFunction
     // Flatten the branch_name so it matches the expected profile.branch_name shape
     const responseData = {
       ...profile,
+      fullName: profile.full_name || '',
+      name: profile.full_name || '',
       branch_name: (profile as any).branches?.branch_name,
     };
     delete (responseData as any).branches;

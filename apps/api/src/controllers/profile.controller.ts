@@ -129,11 +129,11 @@ export async function updateProfile(req: Request, res: Response, next: NextFunct
       throw new ApiError(401, 'UNAUTHORIZED', 'Not authenticated.');
     }
 
-    const { fullName, phone, gender } = req.body; 
+    const { fullName, phone } = req.body; 
 
     const { error } = await supabaseAdmin
       .from('users')
-      .update({ full_name: fullName, phone: phone, gender: gender })
+      .update({ full_name: fullName, phone: phone })
       .eq('id', userId);
 
     if (error) {

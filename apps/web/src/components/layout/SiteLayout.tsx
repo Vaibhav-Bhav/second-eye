@@ -99,6 +99,14 @@ export default function SiteLayout() {
     }
   };
 
+  const userInitial = (
+    user?.full_name ||
+    user?.fullName ||
+    user?.name ||
+    user?.email ||
+    'U'
+  ).charAt(0).toUpperCase();
+
   return (
     <div className="flex min-h-screen flex-col bg-gray-50 font-sans text-gray-800">
       {/* ---- Mobile overlay ---- */}
@@ -205,7 +213,7 @@ export default function SiteLayout() {
                   title="Profile"
                 >
                   <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[#3B062C]/10 text-[#3B062C] text-xs font-bold">
-                    {user.fullName.charAt(0).toUpperCase()}
+                    {userInitial}
                   </div>
                   <span className="text-[11px] font-semibold hidden xl:block">Profile</span>
                 </button>
@@ -213,7 +221,7 @@ export default function SiteLayout() {
                 {profileOpen && (
                   <div className="absolute right-0 top-full mt-2 w-48 rounded-lg border border-gray-200 bg-white shadow-lg py-1 z-50 animate-in fade-in zoom-in-95">
                     <div className="px-4 py-2 border-b border-gray-100">
-                      <p className="text-sm font-bold text-gray-900 truncate">{user.fullName}</p>
+                      <p className="text-sm font-bold text-gray-900 truncate">{user.fullName || user.full_name || user.name || 'User'}</p>
                       <p className="text-xs text-gray-500 truncate">{user.email}</p>
                     </div>
                     <Link
