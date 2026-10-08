@@ -13,13 +13,18 @@ export async function login(req: Request, res: Response, next: NextFunction) {
       throw new ApiError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
     }
 
-    const { data: profile } = await supabaseAdmin
+    const { data: profile, error: profileError } = await supabaseAdmin
       .from('users')
-      .select('id, full_name, email, phone, gender, is_active, roles(role_name), branch_id, branches(branch_name)')
+      .select('id, full_name, email, phone, is_active, roles(role_name), branch_id, branches(branch_name)')
       .eq('id', data.user.id)
       .single();
 
-    if (!profile?.is_active) {
+    if (profileError || !profile) {
+      console.error('[Auth Error] Profile lookup failed:', profileError);
+      throw new ApiError(404, 'USER_NOT_FOUND', 'User profile not found.');
+    }
+
+    if (!profile.is_active) {
       throw new ApiError(403, 'ACCOUNT_DISABLED', 'This account has been disabled.');
     }
 
@@ -129,7 +134,7 @@ export async function googleSync(req: Request, res: Response, next: NextFunction
     // 1. Check if user already exists in public.users by email
     const { data: existingUser } = await supabaseAdmin
       .from('users')
-      .select('id, full_name, email, phone, gender, is_active, branch_id, roles(role_name)')
+      .select('id, full_name, email, phone, is_active, branch_id, roles(role_name)')
       .eq('email', email)
       .maybeSingle();
 
@@ -154,7 +159,7 @@ export async function googleSync(req: Request, res: Response, next: NextFunction
           role_id: customerRole?.id,
           is_active: true,
         })
-        .select('id, full_name, email, phone, gender, is_active, branch_id, roles(role_name)')
+        .select('id, full_name, email, phone, is_active, branch_id, roles(role_name)')
         .single();
 
       if (insertError) {
@@ -186,7 +191,6 @@ export async function googleSync(req: Request, res: Response, next: NextFunction
           fullName: userRecord.full_name,
           email: userRecord.email,
           phone: userRecord.phone || undefined,
-          gender: userRecord.gender || undefined,
           role: roleName,
         },
       },
@@ -223,7 +227,7 @@ export async function getProfile(req: Request, res: Response, next: NextFunction
 
     const { data: profile, error } = await supabaseAdmin
       .from('users')
-      .select('id, full_name, email, phone, gender, is_active, roles(role_name), branch_id, branches(branch_name)')
+      .select('id, full_name, email, phone, is_active, roles(role_name), branch_id, branches(branch_name)')
       .eq('id', userId)
       .single();
 
