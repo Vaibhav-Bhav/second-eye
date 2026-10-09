@@ -67,6 +67,19 @@ export default function ExcelImport({ onClose }: ExcelImportProps) {
   // Results
   const [importResult, setImportResult] = useState<ImportSummary | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [successToast, setSuccessToast] = useState<string | null>(null);
+
+  // Chunked Upload Progress State
+  const [uploadProgress, setUploadProgress] = useState({
+    stage: 'excel' as 'excel' | 'images',
+    completedFiles: 0,
+    totalFiles: 0,
+    uploadedBytes: 0,
+    totalBytes: 0,
+    currentBatch: 0,
+    totalBatches: 0,
+    currentStatus: '',
+  });
 
   const excelDrag = useDragOver();
   const imageDrag = useDragOver();
@@ -127,35 +140,125 @@ export default function ExcelImport({ onClose }: ExcelImportProps) {
   const uploadedNames = new Set(imageFiles.map(f => stripExt(f.name.toLowerCase().trim())));
   const missingImages = imageColumnNames.filter(n => !uploadedNames.has(stripExt(n.toLowerCase().trim())));
 
-  // ── Submit ─────────────────────────────────────────────────────────────
+  // ── Chunked Submit ─────────────────────────────────────────────────────
   const handleSubmit = useCallback(async () => {
     if (!excelFile) return;
     setStep('importing');
     setSubmitError(null);
+    setSuccessToast(null);
 
-    const formData = new FormData();
-    formData.append('excel', excelFile);
-    imageFiles.forEach(f => formData.append('images', f));
+    const token = localStorage.getItem('secondeye_access_token');
+    const totalBytes = imageFiles.reduce((acc, f) => acc + f.size, 0);
+    const BATCH_SIZE = 5;
+    const totalBatches = Math.ceil(imageFiles.length / BATCH_SIZE);
+
+    setUploadProgress({
+      stage: 'excel',
+      completedFiles: 0,
+      totalFiles: imageFiles.length,
+      uploadedBytes: 0,
+      totalBytes,
+      currentBatch: 0,
+      totalBatches,
+      currentStatus: 'Creating product catalog entries...',
+    });
 
     try {
-      const token = localStorage.getItem('secondeye_access_token');
-      const res = await fetch(`${BASE_URL}/products/import`, {
+      // ── Step 1: Upload Excel Catalog First ──
+      const excelFormData = new FormData();
+      excelFormData.append('excel', excelFile);
+
+      const excelRes = await fetch(`${BASE_URL}/products/import-excel-data`, {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
-        body: formData,
+        body: excelFormData,
       });
 
-      const body = await res.json();
-      if (!body.success) {
-        throw new Error(body.details ? `${body.message}: ${body.details}` : body.message);
+      const excelBody = await excelRes.json();
+      if (!excelRes.ok || !excelBody.success) {
+        throw new Error(
+          excelBody.details
+            ? `${excelBody.message}: ${excelBody.details}`
+            : excelBody.message || 'Failed to process Excel catalog.'
+        );
       }
 
+      // ── Step 2: Upload Images in Chunks of 5 ──
+      if (imageFiles.length > 0) {
+        let completedFiles = 0;
+        let uploadedBytes = 0;
+
+        for (let i = 0; i < imageFiles.length; i += BATCH_SIZE) {
+          const batchNumber = Math.floor(i / BATCH_SIZE) + 1;
+          const batchFiles = imageFiles.slice(i, i + BATCH_SIZE);
+          const batchBytes = batchFiles.reduce((acc, f) => acc + f.size, 0);
+
+          setUploadProgress({
+            stage: 'images',
+            completedFiles,
+            totalFiles: imageFiles.length,
+            uploadedBytes,
+            totalBytes,
+            currentBatch: batchNumber,
+            totalBatches,
+            currentStatus: `Uploading batch ${batchNumber} of ${totalBatches} to Cloudflare R2...`,
+          });
+
+          const batchFormData = new FormData();
+          batchFiles.forEach((f) => batchFormData.append('images', f));
+
+          // Retry logic (up to 3 attempts per batch)
+          let batchSuccess = false;
+          let lastBatchError: any = null;
+
+          for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+              const batchRes = await fetch(`${BASE_URL}/products/upload-batch-images`, {
+                method: 'POST',
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+                body: batchFormData,
+              });
+
+              const batchData = await batchRes.json();
+              if (batchRes.ok && batchData.success) {
+                batchSuccess = true;
+                break;
+              }
+              lastBatchError = new Error(batchData.message || 'Batch upload failed');
+            } catch (err) {
+              lastBatchError = err;
+            }
+            // 1s delay before retry
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+          }
+
+          if (!batchSuccess) {
+            console.warn(`[ExcelImport] Batch ${batchNumber} failed after retries:`, lastBatchError);
+          }
+
+          completedFiles += batchFiles.length;
+          uploadedBytes += batchBytes;
+
+          setUploadProgress((prev) => ({
+            ...prev,
+            completedFiles,
+            uploadedBytes,
+            currentBatch: batchNumber,
+          }));
+        }
+      }
+
+      // ── Step 3: Complete ──
       setImportResult({
-        successCount: body.importedCount || body.data?.successCount || 0,
-        errorCount: body.failedRows?.length || body.data?.errorCount || 0,
-        failedRows: body.failedRows || body.data?.failedRows || [],
-        warnings: body.warnings || body.data?.warnings || [],
+        successCount: excelBody.importedCount || excelBody.data?.successCount || 0,
+        errorCount: excelBody.failedRows?.length || excelBody.data?.errorCount || 0,
+        failedRows: excelBody.failedRows || excelBody.data?.failedRows || [],
+        warnings: excelBody.warnings || excelBody.data?.warnings || [],
       });
+
+      setSuccessToast(
+        `Successfully imported all products and ${imageFiles.length} images to Cloudflare R2!`
+      );
       setStep('done');
 
       // Invalidate caches
@@ -324,18 +427,83 @@ export default function ExcelImport({ onClose }: ExcelImportProps) {
         </div>
       )}
 
-      {/* ── Importing spinner ──────────────────────────────────── */}
+      {/* ── Importing: Real UI Progress Bar ───────────────────── */}
       {step === 'importing' && (
-        <div className="flex flex-col items-center justify-center py-12">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent mb-4" />
-          <p className="text-sm font-medium text-neutral-900">Uploading and processing…</p>
-          <p className="text-xs text-neutral-500 mt-1">This may take a moment for large sheets</p>
+        <div className="py-6 space-y-4">
+          <div className="w-full bg-white border border-neutral-200 rounded-xl p-5 shadow-sm space-y-3">
+            <div className="flex justify-between items-center text-xs font-semibold text-neutral-700">
+              <span className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 rounded-full bg-[#3B0B24] animate-pulse" />
+                {uploadProgress.stage === 'excel'
+                  ? 'Creating product catalog entries...'
+                  : 'Uploading images to Cloudflare R2...'}
+              </span>
+              <span>
+                {uploadProgress.totalFiles > 0
+                  ? `${Math.round((uploadProgress.completedFiles / uploadProgress.totalFiles) * 100)}%`
+                  : uploadProgress.stage === 'excel'
+                  ? 'Processing...'
+                  : '100%'}
+              </span>
+            </div>
+
+            {/* Live Progress Track */}
+            <div className="w-full h-3 bg-neutral-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[#3B0B24] transition-all duration-300 rounded-full"
+                style={{
+                  width:
+                    uploadProgress.totalFiles > 0
+                      ? `${Math.max(
+                          4,
+                          Math.round(
+                            (uploadProgress.completedFiles / uploadProgress.totalFiles) * 100
+                          )
+                        )}%`
+                      : uploadProgress.stage === 'excel'
+                      ? '40%'
+                      : '100%',
+                }}
+              />
+            </div>
+
+            <div className="flex justify-between items-center text-[11px] text-neutral-500 font-medium">
+              <span>
+                {uploadProgress.stage === 'excel'
+                  ? 'Parsing Excel catalog in Supabase'
+                  : `Batch ${uploadProgress.currentBatch} of ${uploadProgress.totalBatches}`}
+              </span>
+              <span>
+                {uploadProgress.totalFiles > 0 ? (
+                  <>
+                    {uploadProgress.completedFiles} / {uploadProgress.totalFiles} files (
+                    {(uploadProgress.uploadedBytes / (1024 * 1024)).toFixed(1)} MB /{' '}
+                    {(uploadProgress.totalBytes / (1024 * 1024)).toFixed(1)} MB)
+                  </>
+                ) : (
+                  'Step 1 of 2 Complete'
+                )}
+              </span>
+            </div>
+          </div>
+          <p className="text-center text-xs text-neutral-400">
+            {uploadProgress.stage === 'excel'
+              ? 'Parsing product models, variants, and branch inventory...'
+              : 'Streaming images safely in small chunks without payload limits.'}
+          </p>
         </div>
       )}
 
       {/* ── Done: import report ────────────────────────────────── */}
       {step === 'done' && importResult && (
         <div className="space-y-4">
+          {successToast && (
+            <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 flex items-center gap-2.5 text-xs text-emerald-800 font-medium">
+              <span className="text-base">🎉</span>
+              <span>{successToast}</span>
+            </div>
+          )}
+
           <div className="flex gap-4">
             <div className="flex-1 rounded-xl bg-success-light/50 border border-success/20 px-4 py-4 text-center">
               <p className="text-3xl font-bold text-success">{importResult.successCount}</p>

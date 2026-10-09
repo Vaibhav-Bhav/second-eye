@@ -14,10 +14,15 @@ import {
   updateProduct,
   archiveProduct,
   restoreProduct,
+  deleteProductImage,
   getSimilarProducts,
   getFaceShapeRecommendations,
 } from '../controllers/products.controller';
-import { importProducts } from '../controllers/import.controller';
+import {
+  importProducts,
+  importExcelData,
+  uploadBatchImages,
+} from '../controllers/import.controller';
 import { notImplemented } from '../controllers/_stub.controller';
 
 const router = Router();
@@ -39,6 +44,34 @@ const upload = multer({
     
     cb(new Error(`Unsupported file type: ${file.originalname}`));
   }
+});
+
+// Dedicated multer for Excel-only upload (10MB limit)
+const excelUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ext = file.originalname.toLowerCase().match(/\.[^/.]+$/)?.[0] || '';
+    if (['.xlsx', '.xls', '.csv'].includes(ext)) {
+      return cb(null, true);
+    }
+    cb(new Error(`Only Excel files (.xlsx, .xls) are allowed: ${file.originalname}`));
+  },
+});
+
+// Dedicated multer for batch image uploads (50MB limit per batch)
+const batchImageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 50 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
+    const allowedExts = ['.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif'];
+    const ext = file.originalname.toLowerCase().match(/\.[^/.]+$/)?.[0] || '';
+    if (allowedMimeTypes.includes(file.mimetype) || allowedExts.includes(ext)) {
+      return cb(null, true);
+    }
+    cb(new Error(`Unsupported file type: ${file.originalname}`));
+  },
 });
 
 // Public browsing — Module 2
@@ -88,10 +121,28 @@ const parseFormData = (req: Request, res: Response, next: NextFunction) => {
 // Owner-only management — Module 7
 router.post('/', requireAuth, requireRole('Owner'), upload.any(), parseFormData, validateBody(createProductSchema), createProduct);
 router.put('/:id', requireAuth, requireRole('Owner'), upload.any(), parseFormData, updateProduct); // partial update — not validateBody'd, see controller
+router.delete('/images/:id', requireAuth, requireRole('Owner'), deleteProductImage);
 router.delete('/:id', requireAuth, requireRole('Owner'), archiveProduct);
 router.put('/:id/restore', requireAuth, requireRole('Owner'), restoreProduct);
 
-// Excel bulk import — accepts multipart: one 'excel' file + multiple 'images' files
+// Chunked Bulk Excel Import endpoints
+router.post(
+  '/import-excel-data',
+  requireAuth,
+  requireRole('Owner'),
+  excelUpload.single('excel'),
+  importExcelData
+);
+
+router.post(
+  '/upload-batch-images',
+  requireAuth,
+  requireRole('Owner'),
+  batchImageUpload.array('images', 12),
+  uploadBatchImages
+);
+
+// Excel bulk import (legacy fallback) — accepts multipart: one 'excel' file + multiple 'images' files
 router.post(
   '/import',
   requireAuth,

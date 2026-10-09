@@ -984,3 +984,31 @@ export async function restoreProduct(req: Request, res: Response, next: NextFunc
     next(err);
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* DELETE /products/images/:id (Owner) — delete image and purge R2   */
+/* ------------------------------------------------------------------ */
+export async function deleteProductImage(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { id } = req.params;
+    const { data: img } = await supabaseAdmin
+      .from('product_images')
+      .select('image_url')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (img?.image_url) {
+      await StorageService.deleteFile(img.image_url).catch((e) =>
+        console.warn('Failed to delete image from R2:', e)
+      );
+    }
+
+    const { error } = await supabaseAdmin.from('product_images').delete().eq('id', id);
+    if (error) throw new ApiError(500, 'DELETE_ERROR', error.message);
+
+    res.json({ success: true, message: 'Product image deleted from DB and R2.', data: {} });
+  } catch (err) {
+    next(err);
+  }
+}
+

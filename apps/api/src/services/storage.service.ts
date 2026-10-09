@@ -35,12 +35,38 @@ export class StorageService {
   }
 
   /**
+   * Alias for uploadBuffer (matches StorageService.uploadFile)
+   */
+  public static async uploadFile(
+    folder: 'products' | 'prescriptions' | 'invoices' | 'misc',
+    fileName: string,
+    buffer: Buffer,
+    contentType: string
+  ): Promise<string> {
+    return this.uploadBuffer(folder, fileName, buffer, contentType);
+  }
+
+  /**
    * Delete object from R2 by key or full URL
    */
   public static async deleteFile(fileUrlOrKey: string): Promise<void> {
     if (!fileUrlOrKey) return;
-    const publicDomain = (process.env.R2_PUBLIC_DOMAIN || '').replace(/\/+$/, '');
-    const key = fileUrlOrKey.replace(`${publicDomain}/`, '').replace(/^\/+/, '');
+    let key = fileUrlOrKey;
+    try {
+      if (key.startsWith('http://') || key.startsWith('https://')) {
+        const parsed = new URL(key);
+        key = parsed.pathname.replace(/^\/+/, '');
+      } else {
+        const publicDomain = (process.env.R2_PUBLIC_DOMAIN || '').replace(/\/+$/, '');
+        if (publicDomain && key.startsWith(publicDomain)) {
+          key = key.slice(publicDomain.length).replace(/^\/+/, '');
+        }
+      }
+    } catch {
+      // fallback
+    }
+    key = key.replace(/^\/+/, '');
+    if (!key) return;
 
     await r2Client.send(
       new DeleteObjectCommand({
