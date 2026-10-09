@@ -63,11 +63,11 @@ export function SavedAddresses() {
 
   const addMutation = useMutation({
     mutationFn: async (values: AddressFormValues) => {
-      if (!user) throw new Error('Not authenticated');
+      if (!user?.id) throw new Error('User not authenticated. Please log in again.');
       
       // If this is the first address, make it default automatically
       const isFirst = !addresses || addresses.length === 0;
-      const shouldBeDefault = values.isDefault || isFirst;
+      const shouldBeDefault = Boolean(values.isDefault || isFirst);
 
       if (shouldBeDefault && addresses && addresses.length > 0) {
         // Unset other defaults
@@ -95,7 +95,10 @@ export function SavedAddresses() {
         .select()
         .single();
 
-      if (error) throw error;
+      if (error) {
+        console.error('[SavedAddresses] Insert error:', error);
+        throw new Error(error.message || 'Failed to save address to database');
+      }
       return data;
     },
     onSuccess: () => {
@@ -104,8 +107,9 @@ export function SavedAddresses() {
       reset();
       toast.success('Address saved successfully!');
     },
-    onError: (error) => {
-      toast.error(error.message || 'Failed to save address');
+    onError: (error: any) => {
+      console.error('[SavedAddresses] Save failed:', error);
+      toast.error(error?.message || 'Failed to save address. Please check all required fields.');
     },
   });
 
@@ -203,17 +207,26 @@ export function SavedAddresses() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between border-b border-cream-border pb-4">
-        <h2 className="text-xl font-bold text-neutral-900">Saved Addresses</h2>
+      {/* Top Row: Title + Compact Button */}
+      <div className="flex items-center justify-between gap-3 mb-1.5">
+        <h2 className="font-serif text-lg md:text-xl font-bold text-[#3B0B24]">
+          Saved Addresses
+        </h2>
         {!isAdding && (
           <button 
             onClick={() => setIsAdding(true)}
-            className="flex items-center gap-2 text-sm font-bold text-primary hover:text-primary-hover transition-colors bg-primary/10 hover:bg-primary/20 px-4 py-2 rounded-lg"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#3B0B24] text-white hover:bg-[#2D061A] transition-colors shrink-0 shadow-xs"
           >
-            <Plus className="h-4 w-4" /> Add New
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add New</span>
           </button>
         )}
       </div>
+
+      {/* Full Width Subtitle */}
+      <p className="text-xs text-neutral-500 mb-5 leading-relaxed">
+        Manage your saved shipping and billing addresses for faster checkout.
+      </p>
 
       {isAdding && (
         <div className="animate-in fade-in slide-in-from-top-4">
@@ -351,66 +364,87 @@ export function SavedAddresses() {
       {!isAdding && addresses && addresses.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {addresses.map((address) => (
-            <div key={address.id} className={`p-5 rounded-xl border ${address.is_default ? 'border-primary/50 bg-primary/5' : 'border-cream-border bg-cream-surface'} relative shadow-sm hover:shadow-md transition-shadow group`}>
-              {address.is_default && (
-                <span className="absolute top-4 right-4 bg-primary text-white text-[10px] font-bold px-2 py-1 rounded-full uppercase tracking-wider">
-                  Default
-                </span>
-              )}
-              <div className="flex items-center gap-2 mb-3">
-                <div className="p-1.5 bg-gray-100 text-gray-600 rounded-md">
-                  {getIcon(address.address_type)}
+            <div
+              key={address.id}
+              className={`p-4 md:p-5 rounded-xl border ${
+                address.is_default
+                  ? 'border-[#3B0B24]/40 bg-[#3B0B24]/5 shadow-xs'
+                  : 'border-neutral-200/80 bg-white shadow-xs'
+              } relative hover:shadow-sm transition-shadow flex flex-col justify-between`}
+            >
+              {/* Top row: Address Name + Type badge on the left; DEFAULT badge pinned to the right */}
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="p-1.5 bg-neutral-100 text-neutral-600 rounded-md shrink-0">
+                    {getIcon(address.address_type)}
+                  </div>
+                  <h3 className="font-bold text-sm text-neutral-900 truncate">{address.full_name}</h3>
+                  <span className="px-2 py-0.5 bg-neutral-100 text-neutral-600 text-[11px] font-semibold rounded-md shrink-0">
+                    {address.address_type}
+                  </span>
                 </div>
-                <h3 className="font-bold text-neutral-900">{address.full_name}</h3>
-                <span className="px-2.5 py-0.5 bg-gray-100 text-gray-700 text-xs font-medium rounded-md ml-1">{address.address_type}</span>
+                {address.is_default && (
+                  <span className="bg-[#3B0B24] text-white text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
+                    Default
+                  </span>
+                )}
               </div>
-              <div className="text-sm text-neutral-600 space-y-1 mb-4">
+
+              {/* Middle: Address lines in text-xs text-neutral-600 leading-relaxed */}
+              <div className="text-xs text-neutral-600 leading-relaxed space-y-0.5 mb-3">
                 <p>{address.address_line1}</p>
                 {address.address_line2 && <p>{address.address_line2}</p>}
-                <p>{address.city}, {address.state} {address.pincode}</p>
-                <p className="pt-1 font-medium text-neutral-800">Phone: {address.phone}</p>
+                <p>{address.city}, {address.state} - {address.pincode}</p>
               </div>
-              
-              <div className="flex items-center gap-4 pt-4 border-t border-cream-border mt-auto">
-                <button 
-                  onClick={() => {
-                    setEditingId(address.id);
-                    reset({
-                      fullName: address.full_name,
-                      phone: address.phone,
-                      addressLine1: address.address_line1,
-                      addressLine2: address.address_line2 || '',
-                      city: address.city,
-                      state: address.state,
-                      pincode: address.pincode,
-                      addressType: address.address_type as 'Home' | 'Office' | 'Other',
-                      isDefault: address.is_default,
-                    });
-                    setIsAdding(true);
-                  }}
-                  className="flex items-center gap-1.5 text-xs font-bold text-neutral-500 hover:text-primary transition-colors"
-                >
-                  <Edit2 className="h-3.5 w-3.5" /> Edit
-                </button>
-                <button 
-                  onClick={() => {
-                    if (confirm('Are you sure you want to delete this address?')) {
-                      deleteMutation.mutate(address.id);
-                    }
-                  }}
-                  className="flex items-center gap-1.5 text-xs font-bold text-neutral-500 hover:text-error transition-colors"
-                >
-                  <Trash2 className="h-3.5 w-3.5" /> Delete
-                </button>
-                
-                {!address.is_default && (
-                  <button 
-                    onClick={() => setAsDefaultMutation.mutate(address.id)}
-                    className="ml-auto text-xs font-bold text-primary hover:text-primary-hover transition-colors"
-                  >
-                    Set as Default
-                  </button>
-                )}
+
+              {/* Bottom: Phone number + horizontal separator + Edit and Delete action buttons with proper spacing */}
+              <div className="pt-2.5 border-t border-neutral-100 mt-auto">
+                <p className="text-xs font-medium text-neutral-700 mb-2.5">
+                  <span className="text-neutral-400">Phone: </span>{address.phone}
+                </p>
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-neutral-100">
+                  <div className="flex items-center gap-4">
+                    <button 
+                      onClick={() => {
+                        setEditingId(address.id);
+                        reset({
+                          fullName: address.full_name,
+                          phone: address.phone,
+                          addressLine1: address.address_line1,
+                          addressLine2: address.address_line2 || '',
+                          city: address.city,
+                          state: address.state,
+                          pincode: address.pincode,
+                          addressType: address.address_type as 'Home' | 'Office' | 'Other',
+                          isDefault: address.is_default,
+                        });
+                        setIsAdding(true);
+                      }}
+                      className="flex items-center gap-1.5 text-xs font-semibold text-neutral-600 hover:text-[#3B0B24] transition-colors"
+                    >
+                      <Edit2 className="h-3.5 w-3.5" /> Edit
+                    </button>
+                    <button 
+                      onClick={() => {
+                        if (confirm('Are you sure you want to delete this address?')) {
+                          deleteMutation.mutate(address.id);
+                        }
+                      }}
+                      className="flex items-center gap-1.5 text-xs font-semibold text-neutral-500 hover:text-red-600 transition-colors"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                    </button>
+                  </div>
+                  
+                  {!address.is_default && (
+                    <button 
+                      onClick={() => setAsDefaultMutation.mutate(address.id)}
+                      className="text-xs font-semibold text-[#3B0B24] hover:underline transition-colors"
+                    >
+                      Set as Default
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           ))}

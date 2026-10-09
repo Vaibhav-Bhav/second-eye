@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router';
 import {
-  Printer,
   ShieldCheck,
   FileText,
   AlertTriangle,
@@ -148,15 +147,6 @@ export default function LegalPageLayout({
                 );
               })}
             </div>
-
-            <button
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/20 text-white transition-colors border border-white/20"
-              title="Print document or save as PDF"
-            >
-              <Printer className="w-3.5 h-3.5 text-[#D4AF37]" />
-              Print / Save PDF
-            </button>
           </div>
 
           {/* Title Area */}

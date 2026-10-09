@@ -27,31 +27,37 @@ export async function getCart(req: Request, res: Response, next: NextFunction) {
         id,
         user_id,
         variant_id,
+        quantity,
         lens_type_id,
         lens_package_id,
         prescription_id,
-        prescription_type,
-        quantity,
+        prescriptions!cart_prescription_id_fkey (
+          id,
+          prescription_type,
+          customer_name,
+          sph_od,
+          cyl_od,
+          axis_od,
+          sph_os,
+          cyl_os,
+          axis_os,
+          details,
+          image_url,
+          name
+        ),
         product_variants (
           id,
-          product_id,
-          color,
-          frame_size,
           sku,
+          color,
           selling_price,
           mrp,
-          products ( id, name:product_name ),
+          frame_size,
+          product_id,
+          products ( id, name:product_name, product_name, brand_id, category_id ),
           product_images ( image_url, is_primary )
         ),
         lens_options ( id, name:lens_name, additional_price ),
-        lens_packages ( id, name, price ),
-        prescriptions:prescription_id (
-          id,
-          prescription_name:name,
-          prescription_type,
-          details,
-          image_url
-        )
+        lens_packages ( id, name, price )
       `)
       .eq('user_id', userId);
 
@@ -76,9 +82,9 @@ export async function getCart(req: Request, res: Response, next: NextFunction) {
         quantity: row.quantity,
         lensTypeId: row.lens_type_id || undefined,
         lensPackageId: row.lens_package_id || undefined,
-        prescriptionType: row.prescription_type || undefined,
+        prescriptionType: presc?.prescription_type || undefined,
         prescriptionId: row.prescription_id || undefined,
-        prescriptions: presc || undefined,
+        prescriptions: presc ? { ...presc, prescription_name: presc.name || presc.prescription_name } : undefined,
         variant: {
           id: variant?.id,
           productId: variant?.product_id,
@@ -227,7 +233,6 @@ export async function addToCart(req: Request, res: Response, next: NextFunction)
       lens_type_id: finalLensTypeId,
       lens_package_id: finalLensPackageId,
       prescription_id: resolvedPrescriptionId,
-      prescription_type: finalPrescriptionType,
       quantity: finalQuantity,
     };
 
@@ -297,9 +302,6 @@ export async function updateCartItem(req: Request, res: Response, next: NextFunc
     }
     if (prescriptionId !== undefined || prescription_id !== undefined) {
       updatePayload.prescription_id = cleanUuid(prescriptionId || prescription_id);
-    }
-    if (prescriptionType !== undefined || prescription_type !== undefined) {
-      updatePayload.prescription_type = prescriptionType || prescription_type || null;
     }
 
     const { data: updated, error } = await supabaseAdmin
@@ -382,6 +384,66 @@ export async function clearCart(req: Request, res: Response, next: NextFunction)
       message: 'Cart cleared successfully.',
       data: {},
     });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// POST /api/v1/cart/sync - Syncs local cart items to database upon login
+export async function syncCart(req: Request, res: Response, next: NextFunction) {
+  try {
+    const userId = req.user?.id;
+    if (!userId) {
+      throw new ApiError(401, 'UNAUTHORIZED', 'Not authenticated.');
+    }
+
+    const { items } = req.body;
+    if (Array.isArray(items) && items.length > 0) {
+      for (const itm of items) {
+        const variantId = itm.variantId || itm.variant_id;
+        if (!variantId) continue;
+
+        const qty = Math.max(1, Number(itm.quantity || 1));
+        const lensTypeId = cleanUuid(itm.lensTypeId || itm.lens_type_id);
+        const lensPackageId = cleanUuid(itm.lensPackageId || itm.lens_package_id);
+        const prescriptionId = cleanUuid(itm.prescriptionId || itm.prescription_id);
+
+        let query = supabaseAdmin
+          .from('cart')
+          .select('id, quantity')
+          .eq('user_id', userId)
+          .eq('variant_id', variantId);
+
+        if (lensTypeId) query = query.eq('lens_type_id', lensTypeId);
+        else query = query.is('lens_type_id', null);
+
+        if (lensPackageId) query = query.eq('lens_package_id', lensPackageId);
+        else query = query.is('lens_package_id', null);
+
+        if (prescriptionId) query = query.eq('prescription_id', prescriptionId);
+        else query = query.is('prescription_id', null);
+
+        const { data: existing } = await query.maybeSingle();
+
+        if (existing) {
+          await supabaseAdmin
+            .from('cart')
+            .update({ quantity: existing.quantity + qty, updated_at: new Date().toISOString() })
+            .eq('id', existing.id);
+        } else {
+          await supabaseAdmin.from('cart').insert({
+            user_id: userId,
+            variant_id: variantId,
+            quantity: qty,
+            lens_type_id: lensTypeId,
+            lens_package_id: lensPackageId,
+            prescription_id: prescriptionId,
+          });
+        }
+      }
+    }
+
+    return getCart(req, res, next);
   } catch (err) {
     next(err);
   }

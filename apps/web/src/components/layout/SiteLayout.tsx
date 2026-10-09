@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCart } from '../../contexts/CartContext';
 import { useQuery } from '@tanstack/react-query';
+import { Menu as MenuIcon, Heart as HeartIcon, ShoppingBag as ShoppingBagIcon, User as UserIcon, LogOut as LogOutIcon } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { CompareModal } from '../compare/CompareModal';
 
@@ -49,7 +50,7 @@ const navItems: NavItem[] = [
   { label: 'PREMIUM', to: '/products?brand=Second+Eye' },
   { label: 'EXCLUSIVE', to: '/products?brand=MUBA' },
   { label: 'FACE SHAPE AI', to: '/face-shape-ai' },
-  { label: 'VIRTUAL TRY-ON', to: '/virtual-try-on', badge: 'Coming Soon' },
+  { label: 'VIRTUAL TRY-ON', to: '/virtual-try-on' },
   { label: 'STORES', to: '/stores' },
 ];
 
@@ -111,8 +112,11 @@ export default function SiteLayout() {
     'U'
   ).charAt(0).toUpperCase();
 
+  const wishlistCount = wishlistItems.length;
+  const cartCount = itemCount;
+
   return (
-    <div className="flex min-h-screen flex-col bg-gray-50 font-sans text-gray-800">
+    <div className="flex min-h-screen w-full max-w-full flex-col overflow-x-hidden bg-gray-50 font-sans text-gray-800">
       {/* ---- Mobile overlay ---- */}
       {mobileOpen && (
         <div
@@ -123,21 +127,43 @@ export default function SiteLayout() {
 
       {/* ---- Header ---- */}
       <header className="sticky top-0 z-30 border-b border-gray-200 bg-white">
-        <div className="mx-auto flex h-20 max-w-[1440px] items-center gap-6 px-4 lg:px-8">
+        {/* Mobile Header Bar */}
+        <div className="flex md:hidden items-center justify-between w-full px-4 py-2.5">
+          {/* Left: Hamburger + Logo + Brand Name */}
+          <div className="flex items-center gap-2.5">
+            <button onClick={() => setMobileOpen(true)} className="p-1.5 text-neutral-800" aria-label="Open menu">
+              <MenuIcon className="w-5 h-5"/>
+            </button>
+            <Link className="flex items-center gap-2" to="/">
+              <img src="/logo.svg" alt="SecondEye" className="h-7 w-auto" />
+              <span className="font-serif text-lg font-bold tracking-tight text-[#3B0B24]">
+                SecondEye
+              </span>
+            </Link>
+          </div>
 
-          {/* Mobile hamburger */}
-          <button
-            type="button"
-            className="btn-ghost !p-1.5 lg:hidden"
-            onClick={() => setMobileOpen(true)}
-          >
-            <Icon d={icons.menu} className="h-6 w-6" />
-          </button>
+          {/* Right: Wishlist + Cart + Profile Avatar */}
+          <div className="flex items-center gap-3">
+            <Link className="p-1 text-neutral-700 relative" to="/wishlist" aria-label="Wishlist">
+              <HeartIcon className="w-5 h-5"/>
+              {wishlistCount > 0 && <span className="absolute -top-1 -right-1 text-[9px] bg-[#3B0B24] text-white rounded-full w-4 h-4 flex items-center justify-center font-bold">{wishlistCount}</span>}
+            </Link>
+            <Link className="p-1 text-neutral-700 relative" to="/cart" aria-label="Cart">
+              <ShoppingBagIcon className="w-5 h-5"/>
+              {cartCount > 0 && <span className="absolute -top-1 -right-1 text-[9px] bg-[#3B0B24] text-white rounded-full w-4 h-4 flex items-center justify-center font-bold">{cartCount}</span>}
+            </Link>
+            <Link className="flex items-center justify-center w-7 h-7 rounded-full bg-[#3B0B24]/10 text-[#3B0B24] text-xs font-bold border border-[#3B0B24]/20" to={user ? "/profile" : "/login"} aria-label="Account">
+              {user ? userInitial : <UserIcon className="w-3.5 h-3.5 text-[#3B0B24]" />}
+            </Link>
+          </div>
+        </div>
 
+        {/* Desktop Header Bar */}
+        <div className="hidden md:flex mx-auto h-20 max-w-[1440px] items-center gap-6 px-4 lg:px-8">
           {/* Logo / Brand */}
           <Link to="/" className="flex items-center gap-2 shrink-0">
             <img src="/logo.png" alt="SecondEye Logo" className="h-10 w-10 rounded-lg object-contain" />
-            <span className="hidden sm:block font-display text-xl font-bold tracking-tight text-[#3D0324]">
+            <span className="font-display text-xl font-bold tracking-tight text-[#3D0324]">
               SecondEye
             </span>
           </Link>
@@ -155,11 +181,24 @@ export default function SiteLayout() {
                   }`
                 }
               >
-                <span>{item.label}</span>
-                {item.badge && (
-                  <span className="rounded-full bg-gradient-to-r from-amber-500/15 to-[#3D0324]/15 border border-[#3D0324]/20 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#3D0324] whitespace-nowrap shadow-2xs">
-                    {item.badge}
-                  </span>
+                {item.label === 'VIRTUAL TRY-ON' ? (
+                  <div className="flex flex-col items-center justify-center -space-y-0.5 group">
+                    <span className="text-xs font-semibold tracking-wider text-neutral-800 group-hover:text-[#3B0B24] transition-colors">
+                      VIRTUAL TRY-ON
+                    </span>
+                    <span className="text-[8px] font-extrabold uppercase tracking-widest text-[#800020] bg-[#800020]/10 border border-[#800020]/20 px-1.5 py-0.2 rounded-full">
+                      COMING SOON
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    <span>{item.label}</span>
+                    {item.badge && (
+                      <span className="rounded-full bg-gradient-to-r from-amber-500/15 to-[#3D0324]/15 border border-[#3D0324]/20 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#3D0324] whitespace-nowrap shadow-2xs">
+                        {item.badge}
+                      </span>
+                    )}
+                  </>
                 )}
               </NavLink>
             ))}
@@ -274,48 +313,50 @@ export default function SiteLayout() {
           ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}
         `}
       >
-        <div className="flex items-center justify-between border-b border-gray-100 px-4 h-20">
+        <div className="flex items-center justify-between border-b border-gray-100 px-4 h-16">
           <Link to="/" className="flex items-center gap-2" onClick={() => setMobileOpen(false)}>
-            <img src="/logo.png" alt="SecondEye Logo" className="h-8 w-8 rounded-lg object-contain" />
-            <span className="font-display text-lg font-bold text-[#3B062C]">
+            <img src="/logo.svg" alt="SecondEye" className="h-7 w-auto" />
+            <span className="font-serif text-lg font-bold tracking-tight text-[#3B0B24]">
               SecondEye
             </span>
           </Link>
           <button
             type="button"
-            className="rounded-md p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+            className="rounded-md p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
             onClick={() => setMobileOpen(false)}
+            aria-label="Close menu"
           >
-            <Icon d={icons.close} className="h-6 w-6" />
+            <Icon d={icons.close} className="h-5 w-5" />
           </button>
         </div>
 
         {/* Mobile search */}
-        <div className="px-4 py-4 border-b border-gray-100 bg-gray-50">
+        <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
           <form onSubmit={handleSearch} className="relative">
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search eyewear…"
-              className="w-full rounded-full border border-gray-300 bg-gray-50 py-2.5 pl-11 pr-4 text-sm outline-none transition-colors focus:border-[#3D0324] focus:bg-white"
+              className="w-full rounded-full border border-gray-300 bg-white py-2 pl-10 pr-4 text-xs outline-none transition-colors focus:border-[#3D0324]"
             />
             <Icon
               d={icons.search}
-              className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-[#737373]"
+              className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#737373]"
             />
           </form>
         </div>
 
         <nav className="flex flex-1 flex-col gap-1 px-0 py-4 overflow-y-auto">
-          {navItems.map((item) => (
+          {/* Brand Tiers: ESSENTIAL, PREMIUM, EXCLUSIVE */}
+          {navItems.slice(0, 3).map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
               end={item.to === '/'}
               onClick={() => setMobileOpen(false)}
               className={({ isActive }) =>
-                `flex items-center justify-between border-l-4 py-3 pl-4 pr-4 text-base font-medium transition-colors ${isActive
+                `flex items-center justify-between border-l-4 py-2.5 pl-4 pr-4 text-sm font-medium transition-colors ${isActive
                   ? 'border-[#3D0324] bg-gray-50 text-[#3D0324]'
                   : 'border-transparent text-gray-800 hover:bg-gray-50 hover:text-[#3D0324]'
                 }`
@@ -330,22 +371,87 @@ export default function SiteLayout() {
             </NavLink>
           ))}
 
-          <hr className="my-4 border-gray-100" />
+          <div className="my-2.5 border-b border-neutral-100" />
 
+          {/* AI Tools & Stores: FACE SHAPE AI, VIRTUAL TRY-ON */}
+          {navItems.slice(3, 5).map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              onClick={() => setMobileOpen(false)}
+              className={({ isActive }) =>
+                `flex items-center justify-between border-l-4 py-2.5 pl-4 pr-4 text-sm font-medium transition-colors ${isActive
+                  ? 'border-[#3D0324] bg-gray-50 text-[#3D0324]'
+                  : 'border-transparent text-gray-800 hover:bg-gray-50 hover:text-[#3D0324]'
+                }`
+              }
+            >
+              {item.label === 'VIRTUAL TRY-ON' ? (
+                <div className="flex flex-col items-start justify-center -space-y-0.5 group">
+                  <span className="text-sm font-semibold tracking-wider text-neutral-800 group-hover:text-[#3B0B24] transition-colors">
+                    VIRTUAL TRY-ON
+                  </span>
+                  <span className="text-[8px] font-extrabold uppercase tracking-widest text-[#800020] bg-[#800020]/10 border border-[#800020]/20 px-1.5 py-0.2 rounded-full mt-0.5">
+                    COMING SOON
+                  </span>
+                </div>
+              ) : (
+                <span>{item.label}</span>
+              )}
+            </NavLink>
+          ))}
+
+          <div className="my-2.5 border-b border-neutral-100" />
+
+          {/* Stores: STORES */}
+          {navItems.slice(5, 6).map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              onClick={() => setMobileOpen(false)}
+              className={({ isActive }) =>
+                `flex items-center justify-between border-l-4 py-2.5 pl-4 pr-4 text-sm font-medium transition-colors ${isActive
+                  ? 'border-[#3D0324] bg-gray-50 text-[#3D0324]'
+                  : 'border-transparent text-gray-800 hover:bg-gray-50 hover:text-[#3D0324]'
+                }`
+              }
+            >
+              <span>{item.label}</span>
+            </NavLink>
+          ))}
+
+          <div className="my-2.5 border-b border-neutral-100" />
+
+          {/* Account Links: My Profile, My Orders, Wishlist */}
           {user ? (
             <>
-              <NavLink to="/profile" onClick={() => setMobileOpen(false)} className="block border-l-4 border-transparent py-3 pl-4 pr-4 text-base font-medium text-gray-800 hover:bg-gray-50 hover:text-[#3D0324]">
+              <NavLink to="/profile" onClick={() => setMobileOpen(false)} className="block border-l-4 border-transparent py-2.5 pl-4 pr-4 text-sm font-medium text-gray-800 hover:bg-gray-50 hover:text-[#3D0324]">
                 My Profile
               </NavLink>
-              <NavLink to="/orders" onClick={() => setMobileOpen(false)} className="block border-l-4 border-transparent py-3 pl-4 pr-4 text-base font-medium text-gray-800 hover:bg-gray-50 hover:text-[#3D0324]">
+              <NavLink to="/orders" onClick={() => setMobileOpen(false)} className="block border-l-4 border-transparent py-2.5 pl-4 pr-4 text-sm font-medium text-gray-800 hover:bg-gray-50 hover:text-[#3D0324]">
                 My Orders
               </NavLink>
-              <NavLink to="/wishlist" onClick={() => setMobileOpen(false)} className="block border-l-4 border-transparent py-3 pl-4 pr-4 text-base font-medium text-gray-800 hover:bg-gray-50 hover:text-[#3D0324]">
+              <NavLink to="/wishlist" onClick={() => setMobileOpen(false)} className="block border-l-4 border-transparent py-2.5 pl-4 pr-4 text-sm font-medium text-gray-800 hover:bg-gray-50 hover:text-[#3D0324]">
                 Wishlist
               </NavLink>
+
+              <div className="my-2.5 border-b border-neutral-100" />
+
+              <button
+                type="button"
+                onClick={async () => {
+                  setMobileOpen(false);
+                  await logout();
+                  navigate('/');
+                }}
+                className="flex items-center gap-2.5 border-l-4 border-transparent py-2.5 pl-4 pr-4 text-sm font-semibold text-rose-700 hover:bg-rose-50 hover:text-rose-800 transition-colors w-full text-left"
+              >
+                <LogOutIcon className="h-4 w-4" />
+                <span>Log Out</span>
+              </button>
             </>
           ) : (
-            <NavLink to="/login" onClick={() => setMobileOpen(false)} className="block border-l-4 border-transparent py-3 pl-4 pr-4 text-base font-medium text-gray-800 hover:bg-gray-50 hover:text-[#3D0324]">
+            <NavLink to="/login" onClick={() => setMobileOpen(false)} className="block border-l-4 border-transparent py-2.5 pl-4 pr-4 text-sm font-medium text-gray-800 hover:bg-gray-50 hover:text-[#3D0324]">
               Sign In / Register
             </NavLink>
           )}
@@ -353,67 +459,82 @@ export default function SiteLayout() {
       </aside>
 
       {/* ---- Main content ---- */}
-      <main className="flex-1">
+      <main className="flex-1 w-full max-w-full overflow-x-hidden">
         <Outlet />
       </main>
 
 
 
       {/* ---- Footer ---- */}
-      <footer className="border-t border-white/10 bg-[#3D0324] mt-auto">
-        <div className="mx-auto max-w-[1440px] px-4 py-12 lg:px-8">
-          <div className="grid gap-8 md:grid-cols-4">
-            <div className="md:col-span-1">
+      <footer className="px-6 py-10 md:py-16 md:px-12 bg-[#2D061A] text-white w-full overflow-hidden border-t border-white/10 mt-auto">
+        <div className="mx-auto max-w-[1440px]">
+          <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-8 md:gap-12">
+            {/* Brand Block */}
+            <div className="max-w-sm">
               <Link to="/" className="flex items-center gap-2 mb-4">
-                <img src="/logo-reverse.png" alt="SecondEye" className="h-8 w-auto rounded-md grayscale opacity-90" />
-                <span className="font-display text-lg font-bold text-white">SecondEye</span>
+                <img src="/logo-reverse.png" alt="SecondEye" className="h-9 w-auto rounded-md object-contain opacity-95" />
+                <span className="font-display text-xl font-bold text-white tracking-tight">SecondEye</span>
               </Link>
-              <p className="text-sm text-gray-200">
+              <p className="text-xs md:text-sm text-rose-100/70 max-w-xs mb-6 leading-relaxed">
                 Premium Eyewear for every Eye. Redefining how you see the world.
               </p>
             </div>
-            <div>
-              <h3 className="text-sm font-bold text-white mb-4 uppercase tracking-wider">Quick Links</h3>
-              <ul className="space-y-3 text-sm">
-                <li><Link to="/products" className="text-gray-300 hover:text-white hover:font-medium transition-all">All Products</Link></li>
-                <li><Link to="/face-shape-ai" className="text-gray-300 hover:text-white hover:font-medium transition-all">Face Shape AI</Link></li>
-                <li><Link to="/compare" className="text-gray-300 hover:text-white hover:font-medium transition-all">Compare Frames</Link></li>
-                <li><Link to="/stores" className="text-gray-300 hover:text-white hover:font-medium transition-all">Store Locator</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h3 className="mb-4 text-sm font-bold tracking-wider text-white uppercase">Shop</h3>
-              <ul className="space-y-2 text-sm text-gray-300">
-                <li><Link to="/products?category=eyeglasses" className="hover:text-white transition-colors">Eyeglasses</Link></li>
-                <li><Link to="/products?category=sunglasses" className="hover:text-white transition-colors">Sunglasses</Link></li>
-                <li><Link to="/products?category=computer+glasses" className="hover:text-white transition-colors">Computer Glasses</Link></li>
-                <li><Link to="/orders" className="hover:text-white transition-colors">Track Order</Link></li>
-                <li><Link to="/profile" className="hover:text-white transition-colors">My Account</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h3 className="mb-4 text-sm font-bold tracking-wider text-white uppercase">Policies & Support</h3>
-              <ul className="space-y-2 text-sm text-gray-300">
-                <li><Link to="/terms-conditions#shipping-returns" className="hover:text-white transition-colors">Shipping & Returns</Link></li>
-                <li><Link to="/terms-conditions" className="hover:text-white transition-colors">Terms & Conditions</Link></li>
-                <li><Link to="/privacy-policy" className="hover:text-white transition-colors">Privacy Policy</Link></li>
-                <li><Link to="/disclaimer" className="hover:text-white transition-colors">Legal & Medical Disclaimer</Link></li>
-                <li><a href="mailto:secondeye.co@gmail.com" className="hover:text-white transition-colors">Contact Us</a></li>
-              </ul>
+
+            {/* Navigation Columns */}
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-6 md:gap-8 pt-4 border-t border-white/10 md:border-0 flex-1 max-w-2xl">
+              <div>
+                <h3 className="text-[11px] md:text-xs font-extrabold uppercase tracking-widest text-amber-200/90 mb-3">
+                  Quick Links
+                </h3>
+                <ul className="space-y-2 text-xs md:text-sm text-neutral-300">
+                  <li><Link to="/products" className="hover:text-white transition-colors">All Products</Link></li>
+                  <li><Link to="/face-shape-ai" className="hover:text-white transition-colors">Face Shape AI</Link></li>
+                  <li><Link to="/compare" className="hover:text-white transition-colors">Compare Frames</Link></li>
+                  <li><Link to="/stores" className="hover:text-white transition-colors">Store Locator</Link></li>
+                </ul>
+              </div>
+
+              <div>
+                <h3 className="text-[11px] md:text-xs font-extrabold uppercase tracking-widest text-amber-200/90 mb-3">
+                  Shop
+                </h3>
+                <ul className="space-y-2 text-xs md:text-sm text-neutral-300">
+                  <li><Link to="/products?category=eyeglasses" className="hover:text-white transition-colors">Eyeglasses</Link></li>
+                  <li><Link to="/products?category=sunglasses" className="hover:text-white transition-colors">Sunglasses</Link></li>
+                  <li><Link to="/products?category=computer+glasses" className="hover:text-white transition-colors">Computer Glasses</Link></li>
+                  <li><Link to="/orders" className="hover:text-white transition-colors">Track Order</Link></li>
+                  <li><Link to="/profile" className="hover:text-white transition-colors">My Account</Link></li>
+                </ul>
+              </div>
+
+              <div className="col-span-2 md:col-span-1">
+                <h3 className="text-[11px] md:text-xs font-extrabold uppercase tracking-widest text-amber-200/90 mb-3">
+                  Policies &amp; Support
+                </h3>
+                <ul className="space-y-2 text-xs md:text-sm text-neutral-300">
+                  <li><Link to="/terms-conditions#shipping-returns" className="hover:text-white transition-colors">Shipping &amp; Returns</Link></li>
+                  <li><Link to="/terms-conditions" className="hover:text-white transition-colors">Terms &amp; Conditions</Link></li>
+                  <li><Link to="/privacy-policy" className="hover:text-white transition-colors">Privacy Policy</Link></li>
+                  <li><Link to="/disclaimer" className="hover:text-white transition-colors">Legal &amp; Medical Disclaimer</Link></li>
+                  <li><a href="mailto:secondeye.co@gmail.com" className="hover:text-white transition-colors">Contact Us</a></li>
+                </ul>
+              </div>
             </div>
           </div>
-          <div className="mt-12 border-t border-white/10 pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-400">
+
+          {/* Copyright Bottom Bar */}
+          <div className="mt-8 pt-6 border-t border-white/10 text-center text-[10px] md:text-xs text-white/50 flex flex-col sm:flex-row items-center justify-between gap-3">
             <div>
               © {new Date().getFullYear()} SecondEye Opticals. All rights reserved.
             </div>
-            <div className="flex flex-wrap items-center gap-4 text-gray-300">
+            <div className="flex flex-wrap items-center justify-center gap-3 md:gap-4 text-white/60">
               <Link to="/privacy-policy" className="hover:text-white transition-colors">Privacy Policy</Link>
               <span>•</span>
-              <Link to="/terms-conditions" className="hover:text-white transition-colors">Terms & Conditions</Link>
+              <Link to="/terms-conditions" className="hover:text-white transition-colors">Terms &amp; Conditions</Link>
               <span>•</span>
               <Link to="/disclaimer" className="hover:text-white transition-colors">Disclaimer</Link>
               <span>•</span>
-              <Link to="/terms-conditions#shipping-returns" className="hover:text-white transition-colors">Shipping & Returns</Link>
+              <Link to="/terms-conditions#shipping-returns" className="hover:text-white transition-colors">Shipping &amp; Returns</Link>
             </div>
           </div>
         </div>

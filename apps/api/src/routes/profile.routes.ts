@@ -9,6 +9,7 @@ router.use(requireAuth);
 
 router.get('/', getProfile);          // 3.1 Get Profile
 router.put('/', updateProfile);       // 3.2 Update Profile
+router.patch('/', updateProfile);
 
 router.get('/prescription', getPrescription);
 router.post('/prescription', savePrescription);

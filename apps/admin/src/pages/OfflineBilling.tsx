@@ -368,11 +368,20 @@ export default function OfflineBilling() {
     if (!saleResult) return;
     try {
       setSendingWhatsApp(true);
-      await apiClient.post(`/billing/invoices/${saleResult.orderId}/share`, { channel: 'whatsapp' });
+      const res = await apiClient.post<{ whatsappUrl?: string; invoiceUrl?: string }>(
+        `/billing/invoices/${saleResult.orderId}/share`,
+        { channel: 'whatsapp' }
+      );
       setWhatsappSuccess(true);
+      const targetUrl = res?.whatsappUrl || waFallbackUrl;
+      if (targetUrl) {
+        window.open(targetUrl, '_blank');
+      }
     } catch (err: any) {
-      console.error('Failed to send WhatsApp invoice:', err);
-      alert(err.response?.data?.message || 'Failed to send WhatsApp message via server API. Please use "Open WhatsApp Direct".');
+      console.error('Failed to send WhatsApp invoice via gateway, opening direct link:', err);
+      if (waFallbackUrl) {
+        window.open(waFallbackUrl, '_blank');
+      }
     } finally {
       setSendingWhatsApp(false);
     }
@@ -400,14 +409,13 @@ export default function OfflineBilling() {
   const waFallbackUrl = useMemo(() => {
     if (!saleResult) return '';
     const cleanPhone = (saleResult.customerPhone || '').replace(/\D/g, '').slice(-10);
-    const summaryMsg = encodeURIComponent(
+    const invoiceMessage =
       `Hello ${saleResult.customerName},\nThank you for choosing SecondEye Optical!\n\n` +
       `🧾 Invoice / Order #${saleResult.orderNumber}\n` +
       `💰 Grand Total: ${formatCurrencyINR(saleResult.grandTotal)}\n` +
       `✅ Status: Paid & Completed in Store\n\n` +
-      `We appreciate your business! Feel free to contact us for your eyewear aftercare.`
-    );
-    return `https://wa.me/91${cleanPhone}?text=${summaryMsg}`;
+      `We appreciate your business! Feel free to contact us for your eyewear aftercare.`;
+    return `https://api.whatsapp.com/send?phone=91${cleanPhone}&text=${encodeURIComponent(invoiceMessage)}`;
   }, [saleResult]);
 
   return (

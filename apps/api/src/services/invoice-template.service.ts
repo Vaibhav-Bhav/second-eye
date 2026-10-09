@@ -19,12 +19,12 @@ export function renderTaxInvoiceHtml(order: any): string {
 
   (order.order_items || []).forEach((item: any) => {
     const customizations = [
-      item.lens_packages?.name || (item.custom_item_name ? 'In-Shop Custom Item' : 'Standard'),
+      item.lens_packages?.name || (item.custom_name || item.custom_item_name ? 'In-Shop Custom Item' : 'Standard'),
       item.lens_options?.lens_name ? '+ ' + item.lens_options.lens_name : '',
     ]
       .filter(Boolean)
       .join(' ');
-    const sku = item.product_variants?.sku || (item.custom_item_name ? 'CUSTOM' : 'N/A');
+    const sku = item.product_variants?.sku || (item.custom_name || item.custom_item_name ? 'CUSTOM' : 'N/A');
 
     const rate = Number(item.gst_rate || 18) === 5 ? 1.05 : 1.18;
     const gstPercentage = Number(item.gst_rate || 18) === 5 ? 5 : 18;
@@ -41,7 +41,7 @@ export function renderTaxInvoiceHtml(order: any): string {
     totalCgst += cgst;
     totalSgst += sgst;
 
-    const itemName = item.custom_item_name || item.product_variants?.products?.product_name || 'Optical Frame';
+    const itemName = item.custom_name || item.custom_item_name || item.product_variants?.products?.product_name || 'Custom Store Item';
 
     itemsHtml += `
       <tr>
@@ -251,7 +251,7 @@ export function renderTaxInvoiceHtml(order: any): string {
           <p>Shop No. 3, Neco Garden Society - Tulip,</p>
           <p>Viman Nagar, Pune, Maharashtra 411014</p>
           <p>GST NO: 27GAFPD5620A1Z9</p>
-          <p>Mobile: 7719945915 | Email: secondeye.co@gmail.com</p>
+          <p>Mobile: 7030654027 | Email: secondeye.co@gmail.com</p>
         </div>
         <div class="invoice-title">
           <h2>TAX INVOICE</h2>

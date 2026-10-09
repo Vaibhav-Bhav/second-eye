@@ -15,7 +15,7 @@ export async function login(req: Request, res: Response, next: NextFunction) {
 
     const { data: profile, error: profileError } = await supabaseAdmin
       .from('users')
-      .select('id, full_name, email, phone, is_active, roles!users_role_id_fkey(role_name), branch_id, branches!users_branch_id_fkey(branch_name)')
+      .select('id, full_name, email, phone, gender, is_active, roles!users_role_id_fkey(role_name), branch_id, branches!users_branch_id_fkey(branch_name)')
       .eq('id', data.user.id)
       .single();
 
@@ -49,6 +49,7 @@ export async function login(req: Request, res: Response, next: NextFunction) {
       ...profile,
       fullName: profile.full_name || '',
       name: profile.full_name || '',
+      gender: profile.gender ?? null,
       role: roleName,
       branch_name: branchName,
     };
@@ -157,7 +158,7 @@ export async function googleSync(req: Request, res: Response, next: NextFunction
     // 1. Check if user already exists in public.users by email
     const { data: existingUser, error: existingUserError } = await supabaseAdmin
       .from('users')
-      .select('id, full_name, email, phone, is_active, branch_id, roles!users_role_id_fkey(role_name)')
+      .select('id, full_name, email, phone, gender, is_active, branch_id, roles!users_role_id_fkey(role_name)')
       .eq('email', email)
       .maybeSingle();
 
@@ -192,7 +193,7 @@ export async function googleSync(req: Request, res: Response, next: NextFunction
           role_id: roleId,
           is_active: true,
         })
-        .select('id, full_name, email, phone, is_active, branch_id, roles!users_role_id_fkey(role_name)')
+        .select('id, full_name, email, phone, gender, is_active, branch_id, roles!users_role_id_fkey(role_name)')
         .single();
 
       if (insertError || !insertedUser) {
@@ -239,11 +240,11 @@ export async function googleSync(req: Request, res: Response, next: NextFunction
   }
 }
 
-export async function logout(req: Request, res: Response, next: NextFunction) {
+export async function logout(_req: Request, res: Response, _next: NextFunction) {
   try {
-    res.status(200).json({ success: true, message: 'Logged out.', data: {} });
-  } catch (err) {
-    next(err);
+    return res.status(200).json({ success: true, message: 'Logged out.', data: {} });
+  } catch (_err) {
+    return res.status(200).json({ success: true, message: 'Logged out.', data: {} });
   }
 }
 
@@ -266,7 +267,7 @@ export async function getProfile(req: Request, res: Response, next: NextFunction
 
     const { data: profile, error } = await supabaseAdmin
       .from('users')
-      .select('id, full_name, email, phone, is_active, roles!users_role_id_fkey(role_name), branch_id, branches!users_branch_id_fkey(branch_name)')
+      .select('id, full_name, email, phone, gender, is_active, roles!users_role_id_fkey(role_name), branch_id, branches!users_branch_id_fkey(branch_name)')
       .eq('id', userId)
       .single();
 
@@ -287,6 +288,7 @@ export async function getProfile(req: Request, res: Response, next: NextFunction
       ...profile,
       fullName: profile.full_name || '',
       name: profile.full_name || '',
+      gender: profile.gender ?? null,
       branch_name: branchName,
     };
     delete (responseData as any).branches;
@@ -340,6 +342,32 @@ export async function changePassword(req: Request, res: Response, next: NextFunc
     }
 
     res.status(200).json({ success: true, message: 'Password updated successfully.', data: {} });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function deleteAccount(req: Request, res: Response, next: NextFunction) {
+  try {
+    const userId = req.user?.id;
+    if (!userId) {
+      throw new ApiError(401, 'UNAUTHORIZED', 'Not authenticated.');
+    }
+
+    const { error } = await supabaseAdmin
+      .from('users')
+      .update({
+        is_active: false,
+        deleted_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', userId);
+
+    if (error) {
+      throw new ApiError(500, 'DELETE_FAILED', error.message || 'Failed to deactivate account.');
+    }
+
+    res.status(200).json({ success: true, message: 'Account deleted successfully.', data: {} });
   } catch (err) {
     next(err);
   }

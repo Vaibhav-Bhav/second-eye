@@ -1,23 +1,12 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { Link } from 'react-router';
 import { ScanFace, Upload, Camera, Sparkles, RefreshCcw, ShoppingBag, Star, AlertCircle } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 import { analyzeFaceShape, FaceAnalysisResult, LandmarkPoint } from '../components/ai/faceShapeMath';
-import { supabase } from '../lib/supabase';
+import { apiClient } from '../lib/api-client';
 import type { UIProduct } from '../types/ui-product';
 
 type AIState = 'idle' | 'ready' | 'loading' | 'analyzing' | 'result' | 'error';
-
-// --- Fetcher Logic from FaceAnalyzerPage ---
-async function fetchProductsByFrameShapes(shapes: string[]): Promise<UIProduct[]> {
-  if (shapes.length === 0) return [];
-  const { data, error } = await supabase.functions.invoke('frame-recommendations', {
-    body: { shapes },
-  });
-  if (error) throw error;
-  return data.products as UIProduct[];
-}
 
 function ProductCardSkeleton() {
   return (
@@ -66,7 +55,13 @@ export default function FaceShapeAI() {
   const [imageSrc, setImageSrc] = useState<string | null>(null);
   const [faceResult, setFaceResult] = useState<FaceAnalysisResult | null>(null);
   const [recommendedShapes, setRecommendedShapes] = useState<string[]>([]);
+  const [recommendedProducts, setRecommendedProducts] = useState<UIProduct[]>([]);
+  const [isLoadingProducts, setIsLoadingProducts] = useState(false);
+  const [productsError, setProductsError] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Results scroll ref
+  const resultsRef = useRef<HTMLDivElement>(null);
 
   // Camera States
   const [isCameraOpen, setIsCameraOpen] = useState(false);
@@ -135,7 +130,7 @@ export default function FaceShapeAI() {
     setIsCameraOpen(false);
   };
 
-  const executeAnalysis = (imgElement: HTMLImageElement | HTMLCanvasElement) => {
+  const executeAnalysis = async (imgElement: HTMLImageElement | HTMLCanvasElement) => {
     if (landmarkerRef.current) {
       try {
         const result = landmarkerRef.current.detect(imgElement);
@@ -163,6 +158,24 @@ export default function FaceShapeAI() {
           setFaceResult(analysis);
           setRecommendedShapes(analysis.recommendation);
           setAiState('result');
+
+          const detectedShape = analysis.shape;
+          setIsLoadingProducts(true);
+          setProductsError(null);
+          try {
+            const res = await apiClient.get<any>(`/products/recommendations?faceShape=${detectedShape}`);
+            setRecommendedProducts(Array.isArray(res) ? res : (res?.data || []));
+          } catch (fetchErr: any) {
+            console.error('Failed to fetch recommendations:', fetchErr);
+            setProductsError(fetchErr?.message || 'Failed to load recommendations');
+            setRecommendedProducts([]);
+          } finally {
+            setIsLoadingProducts(false);
+          }
+
+          setTimeout(() => {
+            resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 200);
         } else {
           setAiState('error');
         }
@@ -231,16 +244,11 @@ export default function FaceShapeAI() {
     setImageSrc(null);
     setFaceResult(null);
     setRecommendedShapes([]);
+    setRecommendedProducts([]);
+    setProductsError(null);
     setErrorMessage(null);
     setAiState('ready');
   };
-
-  const { data: products, isLoading, isError, error: queryError } = useQuery<UIProduct[], Error>({
-    queryKey: ['virtual-stylist-products', recommendedShapes],
-    queryFn: () => fetchProductsByFrameShapes(recommendedShapes),
-    enabled: (recommendedShapes?.length ?? 0) > 0,
-    staleTime: 5 * 60_000,
-  });
 
   return (
     <div className="bg-white min-h-screen">
@@ -419,7 +427,7 @@ export default function FaceShapeAI() {
 
         {/* Recommended Products Section */}
         {aiState === 'result' && (recommendedShapes?.length ?? 0) > 0 && (
-          <section aria-label="Recommended frames">
+          <section ref={resultsRef} aria-label="Recommended frames">
             <div className="flex items-center justify-between mb-6">
               <div>
                 <div className="flex items-center gap-2 mb-1">
@@ -438,24 +446,24 @@ export default function FaceShapeAI() {
                 <ShoppingBag className="h-4 w-4" /> View All
               </Link>
             </div>
-            {isError && (
+            {productsError && (
               <div className="flex flex-col items-center justify-center rounded-2xl border border-red-200 bg-red-50 py-16 text-center">
                 <AlertCircle className="h-10 w-10 text-red-400 mb-3" />
                 <p className="font-semibold text-red-700">Failed to load recommendations</p>
-                <p className="text-sm text-red-500 mt-1">{queryError?.message ?? 'An unexpected error occurred.'}</p>
+                <p className="text-sm text-red-500 mt-1">{productsError}</p>
               </div>
             )}
-            {isLoading && (
+            {isLoadingProducts && (
               <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                 {Array.from({ length: 8 }).map((_, i) => <ProductCardSkeleton key={i} />)}
               </div>
             )}
-            {!isLoading && !isError && products && products?.length > 0 && (
+            {!isLoadingProducts && !productsError && recommendedProducts.length > 0 && (
               <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-                {products.map((product) => <ProductCard key={product.id} product={product} />)}
+                {recommendedProducts.map((product) => <ProductCard key={product.id} product={product} />)}
               </div>
             )}
-            {!isLoading && !isError && products && products?.length === 0 && (
+            {!isLoadingProducts && !productsError && recommendedProducts.length === 0 && (
               <div className="flex flex-col items-center justify-center rounded-2xl border border-neutral-200 bg-white py-16 text-center">
                 <ShoppingBag className="h-10 w-10 text-neutral-300 mb-3" />
                 <p className="font-semibold text-primary">No matching frames found</p>
@@ -467,7 +475,7 @@ export default function FaceShapeAI() {
                 </Link>
               </div>
             )}
-            {!isLoading && products && products?.length > 0 && (
+            {!isLoadingProducts && recommendedProducts.length > 0 && (
               <div className="mt-8 flex justify-center sm:hidden">
                 <Link to={`/products?frameShape=${recommendedShapes.join(',')}`}
                   className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-bold text-white hover:bg-primary/90 transition-colors">

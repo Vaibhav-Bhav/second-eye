@@ -213,7 +213,8 @@ export default function EyeCheckup() {
     ? `👓 *SECONDEYE OPTICAL - EYE PRESCRIPTION REPORT* 👓\n` +
       `*Patient:* ${savedRx.customerName}\n` +
       `*Date:* ${savedRx.date}\n` +
-      `*Ref #:* ${savedRx.prescriptionNumber}\n\n` +
+      `*Ref #:* ${savedRx.prescriptionNumber}\n` +
+      `*Clinic Contact:* +91 7030654027\n\n` +
       `*Optical Powers:*\n` +
       `• Right Eye (OD): SPH ${savedRx.sphOd || '0.00'} | CYL ${savedRx.cylOd || '0.00'} | AXIS ${savedRx.axisOd ? `${savedRx.axisOd}°` : '0°'} | ADD ${savedRx.addOd || '+0.00'}\n` +
       `• Left Eye (OS): SPH ${savedRx.sphOs || '0.00'} | CYL ${savedRx.cylOs || '0.00'} | AXIS ${savedRx.axisOs ? `${savedRx.axisOs}°` : '0°'} | ADD ${savedRx.addOs || '+0.00'}\n` +

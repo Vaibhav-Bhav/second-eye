@@ -24,7 +24,7 @@ export interface PrescriptionPrintData {
 export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
   const branchName = data.branchName || 'SecondEye Optical — Flagship Store';
   const branchAddress = data.branchAddress || 'F.C. Road, Shivajinagar, Pune, Maharashtra 411004';
-  const branchPhone = data.branchPhone || '+91 91722 94410';
+  const branchPhone = '+91 7030654027';
   const optometristName = data.optometristName || 'Dr. Mayur (Senior Optometrist)';
 
   return `<!DOCTYPE html>

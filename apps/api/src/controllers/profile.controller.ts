@@ -129,18 +129,35 @@ export async function updateProfile(req: Request, res: Response, next: NextFunct
       throw new ApiError(401, 'UNAUTHORIZED', 'Not authenticated.');
     }
 
-    const { fullName, phone } = req.body; 
+    const { fullName, full_name, phone, gender } = req.body; 
+    const finalName = fullName !== undefined ? fullName : full_name;
+
+    const updatePayload: Record<string, any> = {
+      updated_at: new Date().toISOString(),
+    };
+    if (finalName !== undefined) updatePayload.full_name = finalName;
+    if (phone !== undefined) updatePayload.phone = phone;
+    if (gender !== undefined) updatePayload.gender = gender;
 
     const { error } = await supabaseAdmin
       .from('users')
-      .update({ full_name: fullName, phone: phone })
+      .update(updatePayload)
       .eq('id', userId);
 
     if (error) {
       throw new ApiError(500, 'UPDATE_FAILED', error.message || 'Failed to update profile.');
     }
 
-    res.status(200).json({ success: true, message: 'Profile updated successfully.', data: {} });
+    res.status(200).json({
+      success: true,
+      message: 'Profile updated successfully.',
+      data: {
+        id: userId,
+        full_name: finalName,
+        phone,
+        gender,
+      },
+    });
   } catch (err) {
     next(err);
   }

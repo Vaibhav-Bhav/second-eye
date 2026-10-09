@@ -49,10 +49,17 @@ export default function ForgotPassword() {
       {/* ── Right: Form panel ───────────────────────────────────────────────── */}
       <div className="flex min-h-screen items-center justify-center bg-white px-6 py-12">
         <div className="w-full max-w-md">
-          {/* Mobile logo */}
-          <div className="mb-8 flex flex-col items-center md:hidden">
-            <Link to="/" className="font-display text-2xl font-bold text-primary">
-              SecondEye <span className="text-accent">Opticals</span>
+          {/* Logo & Brand Header */}
+          <div className="flex flex-col items-center justify-center mb-6">
+            <Link className="flex flex-col items-center gap-2 group" to="/">
+              <img
+                src="/logo.svg"
+                alt="SecondEye"
+                className="h-10 w-auto group-hover:scale-105 transition-transform"
+              />
+              <span className="font-serif text-2xl font-bold tracking-tight text-[#3B0B24]">
+                SecondEye
+              </span>
             </Link>
           </div>
 

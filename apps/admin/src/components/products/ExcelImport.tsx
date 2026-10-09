@@ -24,9 +24,9 @@ interface ExcelImportProps {
 function downloadTemplate() {
   const headers = [
     'Model Number', 'SKU', 'Product Name', 'Brand', 'Category',
-    'Gender', 'Frame Shape', 'Frame Material', 'Color', 'Frame Size',
+    'Gender', 'Frame Shape', 'Frame Material', 'Color', 'Size', 'Frame Size',
     'Barcode', 'Weight (g)', 'Selling Price (₹)', 'MRP (₹)', 'Images',
-    'Branch 1 Qty', 'Branch 2 Qty',
+    'Second Eye - Viman Nagar Qty', 'Balaji Opticals - Khadki Qty',
   ];
   const ws = XLSX.utils.aoa_to_sheet([headers]);
   const wb = XLSX.utils.book_new();
@@ -223,9 +223,9 @@ export default function ExcelImport({ onClose }: ExcelImportProps) {
           <div className="rounded-lg bg-neutral-50 border border-neutral-300/40 px-4 py-3">
             <p className="text-xs font-medium text-neutral-900 mb-1.5">Expected columns:</p>
             <p className="text-xs text-neutral-600 font-mono leading-relaxed">
-              Model Number* · SKU* · Product Name* · Brand* · Category* · Gender · Frame Shape · Frame Material · Color* · Frame Size · Barcode · Weight (g) · Selling Price (₹)* · MRP (₹)* · Images · Branch 1 Qty · Branch 2 Qty
+              Model Number* · SKU* · Product Name* · Brand* · Category* · Gender · Frame Shape · Frame Material · Color* · Size (Small/Medium/Large) · Frame Size · Barcode · Weight (g) · Selling Price (₹)* · MRP (₹)* · Images · Second Eye - Viman Nagar Qty · Balaji Opticals - Khadki Qty
             </p>
-            <p className="text-xs text-neutral-500 mt-1.5">* = required · Branch columns matched by exact branch name in your system</p>
+            <p className="text-xs text-neutral-500 mt-1.5">* = required · "Size" overrides calculation from "Frame Size" · Branch columns matched by branch name</p>
           </div>
         </div>
       )}

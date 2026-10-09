@@ -467,13 +467,156 @@ export async function getSimilarProducts(req: Request, res: Response, next: Next
 }
 
 /* ------------------------------------------------------------------ */
+/* GET /products/recommendations                                       */
+/* Query: ?faceShape=Oblong|Round|Oval|Square|Heart                   */
+/* ------------------------------------------------------------------ */
+const FACE_SHAPE_MAP: Record<string, string[]> = {
+  Oblong: ['Round', 'Square', 'Aviator', 'Wayfarer'],
+  Round: ['Rectangle', 'Square', 'Geometric', 'Cat Eye'],
+  Oval: ['Geometric', 'Rectangle', 'Round', 'Aviator'],
+  Square: ['Round', 'Oval', 'Cat Eye', 'Aviator'],
+  Heart: ['Round', 'Geometric', 'Cat Eye', 'Oval'],
+};
+
+export async function getFaceShapeRecommendations(req: Request, res: Response, next: NextFunction) {
+  try {
+    const rawFaceShape = (req.query.faceShape as string || '').trim();
+    const matchedKey = Object.keys(FACE_SHAPE_MAP).find(
+      (k) => k.toLowerCase() === rawFaceShape.toLowerCase()
+    );
+
+    const recommendedShapes = matchedKey
+      ? FACE_SHAPE_MAP[matchedKey]
+      : ['Round', 'Square', 'Rectangle', 'Oval'];
+
+    const orCondition = recommendedShapes.map((s) => `frame_shape.ilike.%${s}%`).join(',');
+
+    const { data, error } = await supabaseAdmin
+      .from('products')
+      .select(`*, brands(id, brand_name), categories(id, category_name), product_variants(*, product_images(*), branch_inventory(available_quantity))`)
+      .eq('is_active', true)
+      .is('deleted_at', null)
+      .or(orCondition)
+      .order('created_at', { ascending: false })
+      .limit(16);
+
+    if (error) {
+      console.error('[ProductsController] Face shape recommendation query error:', error);
+      throw new ApiError(500, 'DB_ERROR', error.message);
+    }
+
+    const FALLBACK_IMG = 'https://images.unsplash.com/photo-1572635196237-14b3f281503f?auto=format&fit=crop&q=80&w=400&h=400';
+
+    const products = (data || []).map((row: any) => {
+      const variants = row.product_variants || [];
+      const firstVariant = variants[0] || {};
+      const images = firstVariant.product_images || [];
+      const primaryImg = images.find((i: any) => i.is_primary)?.image_url || images[0]?.image_url || FALLBACK_IMG;
+
+      const price = Number(firstVariant.selling_price) || 0;
+      const originalPrice = Number(firstVariant.mrp) || price;
+      const discount = originalPrice > price ? Math.round(((originalPrice - price) / originalPrice) * 100) : 0;
+      const colors = [...new Set(variants.map((v: any) => v.color).filter(Boolean))] as string[];
+
+      return {
+        id: row.id,
+        name: row.product_name,
+        productName: row.product_name,
+        brand: row.brands?.brand_name || 'SecondEye',
+        brandName: row.brands?.brand_name || 'SecondEye',
+        price,
+        sellingPrice: price,
+        originalPrice,
+        mrp: originalPrice,
+        discount,
+        rating: Number(row.average_rating) || 4.5,
+        reviewCount: row.review_count || 12,
+        frameWidth: firstVariant.frame_size || '135mm',
+        faceWidth: 'Medium',
+        colors,
+        category: row.categories?.category_name || 'Eyeglasses',
+        categoryName: row.categories?.category_name || 'Eyeglasses',
+        gender: row.gender || 'Unisex',
+        shape: row.frame_shape || 'Square',
+        frameShape: row.frame_shape || 'Square',
+        tags: row.is_featured ? ['Bestseller'] : [],
+        imageUrl: primaryImg,
+        variants: variants.map(transformVariant),
+        defaultVariantId: firstVariant.id,
+        _raw: row,
+      };
+    });
+
+    res.json({ success: true, data: products });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* POST /products  (Owner)                                              */
 /* Body: productSchema fields + variants: VariantRow[] (see admin's      */
 /* ProductForm.tsx — variants aren't part of productSchema itself).      */
 /* ------------------------------------------------------------------ */
 export async function createProduct(req: Request, res: Response, next: NextFunction) {
   try {
-    const { categoryId, brandId, modelNumber, productName, description, frameShape, frameMaterial, gender, isFeatured, isActive, variants } = req.body;
+    const {
+      categoryId,
+      category_id,
+      brandId,
+      brand_id,
+      modelNumber,
+      productName,
+      description,
+      frameShape,
+      frameMaterial,
+      gender,
+      isFeatured,
+      isActive,
+      variants,
+    } = req.body;
+
+    const rawCategory = categoryId || category_id;
+    const rawBrand = brandId || brand_id;
+
+    if (!rawCategory) {
+      throw new ApiError(400, 'INVALID_CATEGORY', 'Category is required.');
+    }
+    if (!rawBrand) {
+      throw new ApiError(400, 'INVALID_BRAND', 'Brand is required.');
+    }
+
+    const isUuid = (val: string) => /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(String(val).trim());
+
+    // Resolve Category by UUID or exact name
+    let resolvedCategoryId = String(rawCategory).trim();
+    if (!isUuid(resolvedCategoryId)) {
+      const { data: catData } = await supabaseAdmin
+        .from('categories')
+        .select('id')
+        .ilike('category_name', resolvedCategoryId)
+        .maybeSingle();
+
+      if (!catData?.id) {
+        throw new ApiError(400, 'INVALID_CATEGORY', `Category "${resolvedCategoryId}" not found.`);
+      }
+      resolvedCategoryId = catData.id;
+    }
+
+    // Resolve Brand by UUID or exact name
+    let resolvedBrandId = String(rawBrand).trim();
+    if (!isUuid(resolvedBrandId)) {
+      const { data: brandData } = await supabaseAdmin
+        .from('brands')
+        .select('id')
+        .ilike('brand_name', resolvedBrandId)
+        .maybeSingle();
+
+      if (!brandData?.id) {
+        throw new ApiError(400, 'INVALID_BRAND', `Brand "${resolvedBrandId}" not found.`);
+      }
+      resolvedBrandId = brandData.id;
+    }
 
     const files = (req.files as Express.Multer.File[]) || [];
     const fileMap = new Map<string, Express.Multer.File>();
@@ -515,7 +658,7 @@ export async function createProduct(req: Request, res: Response, next: NextFunct
              image_url: finalUrl,
              display_order: idx,
              is_primary: idx === 0,
-             alt_text: `${productName} ${v.color} - Image ${idx + 1}`.trim()
+             alt_text: `${productName} ${v.color || 'Variant'} - Image ${idx + 1}`.trim()
           });
         }
       }
@@ -526,13 +669,13 @@ export async function createProduct(req: Request, res: Response, next: NextFunct
       .from('products')
       .insert({
         id: productId,
-        category_id: categoryId,
-        brand_id: brandId,
-        model_number: modelNumber,
-        product_name: productName,
-        description,
-        frame_shape: frameShape,
-        frame_material: frameMaterial,
+        category_id: resolvedCategoryId,
+        brand_id: resolvedBrandId,
+        model_number: String(modelNumber).trim(),
+        product_name: String(productName).trim(),
+        description: description ? String(description).trim() : null,
+        frame_shape: frameShape ? String(frameShape).trim() : null,
+        frame_material: frameMaterial ? String(frameMaterial).trim() : null,
         gender: gender ?? 'Unisex',
         is_featured: Boolean(isFeatured),
         is_active: isActive !== undefined ? Boolean(isActive) : true,
@@ -556,24 +699,68 @@ export async function createProduct(req: Request, res: Response, next: NextFunct
     }
 
     if (processedVariants.length) {
-      const rows = processedVariants.map((v: any) => ({
-        id: v.id,
-        product_id: product.id,
-        color: v.color,
-        frame_size: v.frameSize || null,
-        fit_size: calculateFitSize(v.frameSize),
-        sku: v.sku,
-        selling_price: Number(v.sellingPrice) || 0,
-        mrp: Number(v.mrp) || 0,
-        weight: v.weight != null ? Number(v.weight) : null,
-        barcode: v.barcode || null,
-      }));
-      const { data: insertedVariants, error: variantErr } = await supabaseAdmin.from('product_variants').insert(rows).select();
+      const rows = processedVariants.map((v: any, idx: number) => {
+        const color = (v.color || 'Standard').trim();
+        const sku = (v.sku || `${modelNumber || 'SE'}-${color.toUpperCase().replace(/\s+/g, '')}-${idx + 1}`).trim();
+        const sellingPrice = Number(v.sellingPrice ?? v.selling_price) || 0;
+        let mrp = Number(v.mrp) || sellingPrice;
+        if (mrp < sellingPrice) {
+          mrp = sellingPrice;
+        }
+
+        return {
+          id: v.id,
+          product_id: product.id,
+          color,
+          frame_size: v.frameSize || v.frame_size || null,
+          fit_size: v.fitSize || v.fit_size || calculateFitSize(v.frameSize || v.frame_size),
+          sku,
+          selling_price: sellingPrice,
+          mrp,
+          weight: v.weight != null ? Number(v.weight) : null,
+          barcode: v.barcode || null,
+        };
+      });
+
+      const { data: insertedVariants, error: variantErr } = await supabaseAdmin
+        .from('product_variants')
+        .insert(rows)
+        .select();
+
       if (variantErr) {
         console.error('Variant insert error:', variantErr);
         return res.status(400).json({ success: false, message: 'DB Insert Failed (Variants)', details: variantErr.message });
       }
 
+      // Automatically insert default inventory rows in branch_inventory (available_quantity: 0) for each active branch
+      const { data: activeBranches } = await supabaseAdmin
+        .from('branches')
+        .select('id')
+        .eq('is_active', true);
+
+      if (activeBranches && activeBranches.length > 0 && insertedVariants && insertedVariants.length > 0) {
+        const inventoryRows: any[] = [];
+        for (const variant of insertedVariants) {
+          for (const branch of activeBranches) {
+            inventoryRows.push({
+              branch_id: branch.id,
+              variant_id: variant.id,
+              available_quantity: 0,
+              reserved_quantity: 0,
+            });
+          }
+        }
+        if (inventoryRows.length > 0) {
+          const { error: invErr } = await supabaseAdmin
+            .from('branch_inventory')
+            .upsert(inventoryRows, { onConflict: 'branch_id,variant_id', ignoreDuplicates: true });
+          if (invErr) {
+            console.error('[createProduct] Warning: Failed to insert default branch_inventory rows:', invErr);
+          }
+        }
+      }
+
+      // Insert images
       const imageRows: any[] = [];
       for (const v of processedVariants) {
         if (v.processedImages.length > 0) {
@@ -673,7 +860,7 @@ export async function updateProduct(req: Request, res: Response, next: NextFunct
             product_id: id,
             color: v.color,
             frame_size: v.frameSize || null,
-            fit_size: calculateFitSize(v.frameSize),
+            fit_size: v.fitSize || v.fit_size || calculateFitSize(v.frameSize),
             sku: v.sku,
             selling_price: Number(v.sellingPrice) || 0,
             mrp: Number(v.mrp) || 0,

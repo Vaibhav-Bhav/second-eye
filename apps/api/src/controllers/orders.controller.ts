@@ -26,7 +26,7 @@ export async function listOrders(req: Request, res: Response, next: NextFunction
 
     let query = supabaseAdmin
       .from('orders')
-      .select('*, addresses(*), users(full_name, email, phone), order_items(*, product_variants(sku, color, products(product_name)), lens_packages(name), lens_options(lens_name), prescriptions(*))', { count: 'exact' });
+      .select('*, addresses(*), users(full_name, email, phone), order_items(*, product_variants(*, products(*)), lens_packages(name), lens_options(lens_name), prescriptions!order_items_prescription_id_fkey(*))', { count: 'exact' });
 
     if (user.role === 'Customer') {
       query = query.eq('user_id', user.id);
@@ -63,7 +63,7 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
 
     let query = supabaseAdmin
       .from('orders')
-      .select('*, addresses(*), users(full_name, email, phone), payment_transactions(*), order_items(*, product_variants(sku, color, products(product_name)), lens_packages(name), lens_options(lens_name), prescriptions(*))')
+      .select('*, addresses(*), users(full_name, email, phone), payment_transactions(*), order_items(*, product_variants(*, products(*)), lens_packages(name), lens_options(lens_name), prescriptions!order_items_prescription_id_fkey(*))')
       .eq('id', id);
 
     if (user.role === 'Customer') {
@@ -96,7 +96,7 @@ export async function downloadInvoice(req: Request, res: Response, next: NextFun
 
     let query = supabaseAdmin
       .from('orders')
-      .select('*, addresses(*), users(*), payment_transactions(*), order_items(*, product_variants(sku, products(product_name)), lens_packages(name), lens_options(lens_name), prescriptions(*))')
+      .select('*, addresses(*), users(*), payment_transactions(*), order_items(*, product_variants(*, products(*)), lens_packages(name), lens_options(lens_name), prescriptions!order_items_prescription_id_fkey(*))')
       .eq('id', id);
 
     if (user.role === 'Customer') {

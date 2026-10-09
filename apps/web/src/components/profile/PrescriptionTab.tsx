@@ -121,11 +121,11 @@ export function PrescriptionTab() {
 
   return (
     <>
-      <div className="flex justify-between items-center mb-6 border-b border-gray-100 pb-4">
-        <div>
-          <h2 className="text-xl font-bold text-gray-900 mb-2">My Prescriptions</h2>
-          <p className="text-gray-500 text-sm">Save your eye prescriptions for a faster checkout experience.</p>
-        </div>
+      {/* Top Row: Title + Compact Button */}
+      <div className="flex items-center justify-between gap-3 mb-1.5">
+        <h2 className="font-serif text-lg md:text-xl font-bold text-[#3B0B24]">
+          My Prescriptions
+        </h2>
         {!showAddForm && (
           <button
             onClick={() => {
@@ -135,19 +135,25 @@ export function PrescriptionTab() {
               setActiveTab('upload');
               setShowAddForm(true);
             }}
-            className="flex items-center gap-2 bg-[#5A0A2B] text-white px-4 py-2 rounded-md font-bold text-sm hover:bg-[#3D0324] transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#3B0B24] text-white hover:bg-[#2D061A] transition-colors shrink-0 shadow-xs"
           >
-            <Plus className="h-4 w-4" /> Add New
+            <Plus className="w-3.5 h-3.5"/>
+            <span>Add New</span>
           </button>
         )}
       </div>
+
+      {/* Full Width Subtitle */}
+      <p className="text-xs text-neutral-500 mb-5 leading-relaxed">
+        Save your eye prescriptions for a faster checkout experience.
+      </p>
 
       {prescriptions.length > 0 && !showAddForm && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
           {prescriptions.map((p) => (
             <div
               key={p.id}
-              className="border border-gray-200 rounded-xl p-4 flex justify-between bg-white shadow-sm hover:border-[#5A0A2B] hover:shadow-md transition-all cursor-pointer"
+              className="p-4 rounded-xl border border-neutral-200/80 bg-white shadow-xs hover:border-[#5A0A2B] hover:shadow-sm transition-all cursor-pointer flex items-start justify-between gap-3"
               onClick={() => {
                 setEditingId(p.id);
                 setForm(p.details || { odSph: '', odCyl: '', odAxis: '', odAdd: '', osSph: '', osCyl: '', osAxis: '', osAdd: '', pd: '' });
@@ -160,12 +166,13 @@ export function PrescriptionTab() {
                 setShowAddForm(true);
               }}
             >
-              <div className="flex gap-4">
-                <div className="h-16 w-16 bg-gray-50 rounded-lg flex items-center justify-center shrink-0 border border-gray-100 overflow-hidden">
+              {/* Left side: Icon, Name, Date, details */}
+              <div className="flex items-start gap-3.5 min-w-0">
+                <div className="h-12 w-12 bg-neutral-100 rounded-lg flex items-center justify-center shrink-0 border border-neutral-200/60 overflow-hidden text-[#5A0A2B]">
                   {p.type === 'upload' ? (
                     (p.imageUrl || '').toLowerCase().endsWith('.pdf') ? (
                       <div className="flex items-center justify-center w-full h-full bg-red-50 text-red-500">
-                        <FileText className="h-6 w-6" />
+                        <FileText className="h-5 w-5" />
                       </div>
                     ) : p.imageUrl ? (
                       <img
@@ -175,35 +182,37 @@ export function PrescriptionTab() {
                         onError={(e) => {
                           e.currentTarget.style.display = 'none';
                           if (e.currentTarget.parentElement) {
-                            e.currentTarget.parentElement.classList.add('flex', 'items-center', 'justify-center', 'bg-gray-100');
+                            e.currentTarget.parentElement.classList.add('flex', 'items-center', 'justify-center', 'bg-neutral-100');
                           }
                         }}
                       />
                     ) : (
-                      <ImageIcon className="h-6 w-6 text-gray-400" />
+                      <ImageIcon className="h-5 w-5 text-neutral-400" />
                     )
                   ) : (
-                    <FileText className="h-6 w-6 text-gray-400" />
+                    <FileText className="h-5 w-5 text-[#5A0A2B]" />
                   )}
                 </div>
-                <div>
-                  <h3 className="font-bold text-gray-900 text-sm">
+                <div className="min-w-0">
+                  <h3 className="font-bold text-neutral-900 text-sm truncate">
                     {p.name || 'Unnamed Prescription'}
                   </h3>
-                  <p className="text-xs text-gray-500 font-medium uppercase tracking-wider mt-1">
-                    {p.type === 'upload' ? ((p.imageUrl || '').toLowerCase().endsWith('.pdf') ? 'Uploaded PDF' : 'Uploaded Image') : 'Manual Entry'}
-                  </p>
-                  <p className="text-xs text-gray-400 mt-1">
+                  <p className="text-[11px] text-neutral-400 mt-0.5">
                     Added on {new Date(p.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
                   </p>
+                  <p className="text-[11px] text-neutral-500 font-medium uppercase tracking-wider mt-1">
+                    {p.type === 'upload' ? ((p.imageUrl || '').toLowerCase().endsWith('.pdf') ? 'Uploaded PDF' : 'Uploaded Image') : 'Manual Entry'}
+                  </p>
                   {p.details && (
-                    <p className="text-xs text-gray-700 mt-2 font-medium">
+                    <p className="text-xs text-neutral-700 mt-1.5 font-medium">
                       OD: {p.details.odSph || '0'} | OS: {p.details.osSph || '0'}
                     </p>
                   )}
                 </div>
               </div>
-              <div className="flex gap-2 h-fit">
+
+              {/* Right side: edit and delete icons aligned to top-right */}
+              <div className="flex items-center gap-1 shrink-0 -mr-1 -mt-1">
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
@@ -217,20 +226,20 @@ export function PrescriptionTab() {
                     }
                     setShowAddForm(true);
                   }}
-                  className="text-gray-400 hover:text-[#5A0A2B] transition-colors p-2 rounded-md hover:bg-gray-50"
+                  className="text-neutral-400 hover:text-[#5A0A2B] transition-colors p-1.5 rounded-md hover:bg-neutral-50"
                   title="Edit Prescription"
                 >
-                  <Edit3 className="h-5 w-5" />
+                  <Edit3 className="h-4 w-4" />
                 </button>
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
                     setDeleteConfirmId(p.id);
                   }}
-                  className="text-gray-400 hover:text-red-500 transition-colors p-2 rounded-md hover:bg-gray-50"
+                  className="text-neutral-400 hover:text-red-500 transition-colors p-1.5 rounded-md hover:bg-neutral-50"
                   title="Delete Prescription"
                 >
-                  <Trash2 className="h-5 w-5" />
+                  <Trash2 className="h-4 w-4" />
                 </button>
               </div>
             </div>

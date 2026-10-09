@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { User, MapPin, Settings, CheckCircle2, FileText } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router';
+import { User, MapPin, Settings, CheckCircle2, FileText, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { SavedAddresses } from '../components/profile/SavedAddresses';
 import { PrescriptionTab } from '../components/profile/PrescriptionTab';
@@ -7,14 +8,33 @@ import { apiClient } from '../lib/api-client';
 import { toast } from 'sonner';
 
 export default function Profile() {
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, logout } = useAuth();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'info' | 'addresses' | 'prescription' | 'settings'>('info');
   const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
+
+  const [formData, setFormData] = useState({
+    fullName: user?.fullName || user?.full_name || user?.name || '',
+    phone: user?.phone || '',
+    gender: user?.gender || '',
+  });
+
+  useEffect(() => {
+    if (user) {
+      setFormData({
+        fullName: user.fullName || user.full_name || user.name || '',
+        phone: user.phone || '',
+        gender: user.gender || '',
+      });
+    }
+  }, [user]);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
   if (!user) return null; // Or redirect to login
 
@@ -29,17 +49,27 @@ export default function Profile() {
 
   const handleUpdateProfile = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const formData = new FormData(e.currentTarget);
-    const fullName = formData.get('fullName') as string;
-    const phone = formData.get('phone') as string;
-    const gender = formData.get('gender') as string;
-
-    if (!fullName) return;
+    if (!formData.fullName.trim()) {
+      toast.error('Full name is required');
+      return;
+    }
 
     setIsUpdatingProfile(true);
     try {
-      await apiClient.put('/profile', { fullName, phone, gender });
-      updateUser({ ...user, fullName });
+      await apiClient.put('/profile', {
+        fullName: formData.fullName.trim(),
+        full_name: formData.fullName.trim(),
+        phone: formData.phone.trim(),
+        gender: formData.gender,
+      });
+      updateUser({
+        ...user,
+        fullName: formData.fullName.trim(),
+        full_name: formData.fullName.trim(),
+        name: formData.fullName.trim(),
+        phone: formData.phone.trim(),
+        gender: formData.gender,
+      });
       toast.success('Profile updated successfully');
     } catch (err: any) {
       toast.error(err.message || 'Failed to update profile');
@@ -70,37 +100,67 @@ export default function Profile() {
     }
   };
 
+  const handleDeleteAccount = async () => {
+    setIsDeletingAccount(true);
+    try {
+      await apiClient.delete('/auth/account');
+      toast.success('Account deactivated successfully.');
+      logout();
+      navigate('/login');
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to delete account.');
+      setIsDeletingAccount(false);
+      setShowDeleteConfirm(false);
+    }
+  };
+
+  const tabs: { id: 'info' | 'addresses' | 'prescription' | 'settings'; label: string; icon: typeof User }[] = [
+    { id: 'info', label: 'Personal Info', icon: User },
+    { id: 'addresses', label: 'Saved Addresses', icon: MapPin },
+    { id: 'prescription', label: 'My Prescriptions', icon: FileText },
+    { id: 'settings', label: 'Account Settings', icon: Settings },
+  ];
+
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-10 lg:px-8 bg-gray-50 min-h-screen">
-      <h1 className="font-display text-3xl font-bold text-[#3D0324] mb-8">My Account</h1>
+    <div className="mx-auto max-w-[1440px] px-4 py-8 md:py-10 lg:px-8 bg-gray-50 min-h-screen">
+      <h1 className="font-display text-2xl md:text-3xl font-bold text-[#3D0324] mb-4 md:mb-8">My Account</h1>
+
+      {/* Mobile Horizontal Tabs */}
+      <div className="md:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-3 mb-4 border-b border-neutral-100">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
+              activeTab === tab.id
+                ? 'bg-[#3B0B24] text-white shadow-xs'
+                : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
 
       <div className="flex flex-col md:flex-row gap-8">
-        {/* Sidebar */}
-        <div className="w-full md:w-64 shrink-0 space-y-2">
-          <button
-            onClick={() => setActiveTab('info')}
-            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-bold transition-colors ${activeTab === 'info' ? 'bg-[#3D0324]/10 text-[#3D0324]' : 'text-gray-500 hover:bg-gray-100 hover:text-[#3D0324]'}`}
-          >
-            <User className="h-5 w-5" /> Personal Info
-          </button>
-          <button
-            onClick={() => setActiveTab('addresses')}
-            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-bold transition-colors ${activeTab === 'addresses' ? 'bg-[#3D0324]/10 text-[#3D0324]' : 'text-gray-500 hover:bg-gray-100 hover:text-[#3D0324]'}`}
-          >
-            <MapPin className="h-5 w-5" /> Saved Addresses
-          </button>
-          <button
-            onClick={() => setActiveTab('prescription')}
-            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-bold transition-colors ${activeTab === 'prescription' ? 'bg-[#3D0324]/10 text-[#3D0324]' : 'text-gray-500 hover:bg-gray-100 hover:text-[#3D0324]'}`}
-          >
-            <FileText className="h-5 w-5" /> My Prescriptions
-          </button>
-          <button
-            onClick={() => setActiveTab('settings')}
-            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-bold transition-colors ${activeTab === 'settings' ? 'bg-[#3D0324]/10 text-[#3D0324]' : 'text-gray-500 hover:bg-gray-100 hover:text-[#3D0324]'}`}
-          >
-            <Settings className="h-5 w-5" /> Account Settings
-          </button>
+        {/* Desktop Sidebar Tabs */}
+        <div className="hidden md:flex flex-col space-y-1 w-64 shrink-0">
+          {tabs.map((tab) => {
+            const IconComp = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-bold transition-colors ${
+                  activeTab === tab.id
+                    ? 'bg-[#3D0324]/10 text-[#3D0324]'
+                    : 'text-gray-500 hover:bg-gray-100 hover:text-[#3D0324]'
+                }`}
+              >
+                <IconComp className="h-5 w-5" /> {tab.label}
+              </button>
+            );
+          })}
         </div>
 
         {/* Main Content */}
@@ -118,14 +178,26 @@ export default function Profile() {
 
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">Full Name</label>
-                    <input name="fullName" type="text" defaultValue={user?.fullName || user?.full_name || user?.name || ''} className="w-full rounded-md border border-gray-200 bg-gray-50 p-2.5 text-sm focus:border-[#5A0A2B] focus:outline-none focus:ring-1 focus:ring-[#5A0A2B]" />
+                    <input
+                      name="fullName"
+                      type="text"
+                      value={formData.fullName}
+                      onChange={e => setFormData(p => ({ ...p, fullName: e.target.value }))}
+                      className="w-full rounded-md border border-gray-200 bg-gray-50 p-2.5 text-sm focus:border-[#5A0A2B] focus:outline-none focus:ring-1 focus:ring-[#5A0A2B]"
+                    />
                   </div>
 
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">Phone Number</label>
                     <div className="relative flex items-center">
                       <span className="absolute left-3 text-gray-500 text-sm border-r border-gray-200 pr-2">+91</span>
-                      <input name="phone" type="tel" defaultValue={user.phone || ''} className="w-full rounded-md border border-gray-200 bg-gray-50 py-2.5 pl-14 pr-10 text-sm focus:border-[#5A0A2B] focus:outline-none focus:ring-1 focus:ring-[#5A0A2B]" />
+                      <input
+                        name="phone"
+                        type="tel"
+                        value={formData.phone}
+                        onChange={e => setFormData(p => ({ ...p, phone: e.target.value }))}
+                        className="w-full rounded-md border border-gray-200 bg-gray-50 py-2.5 pl-14 pr-10 text-sm focus:border-[#5A0A2B] focus:outline-none focus:ring-1 focus:ring-[#5A0A2B]"
+                      />
                       <div className="absolute right-3 flex items-center">
                         <CheckCircle2 className="h-4 w-4 text-green-500" />
                       </div>
@@ -140,7 +212,12 @@ export default function Profile() {
 
                   <div className="max-w-[50%]">
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">Gender</label>
-                    <select name="gender" defaultValue={user.gender || ''} className="w-full rounded-md border border-gray-200 bg-gray-50 p-2.5 text-sm text-gray-700 focus:border-[#5A0A2B] focus:outline-none focus:ring-1 focus:ring-[#5A0A2B]">
+                    <select
+                      name="gender"
+                      value={formData.gender}
+                      onChange={e => setFormData(p => ({ ...p, gender: e.target.value }))}
+                      className="w-full rounded-md border border-gray-200 bg-gray-50 p-2.5 text-sm text-gray-700 focus:border-[#5A0A2B] focus:outline-none focus:ring-1 focus:ring-[#5A0A2B]"
+                    >
                       <option value="">Select Gender</option>
                       <option value="male">Male</option>
                       <option value="female">Female</option>
@@ -188,38 +265,47 @@ export default function Profile() {
                     </div>
                   </div>
 
-                  <div className="pt-4 border-t border-gray-200">
-                    <h3 className="font-bold text-gray-900 mb-4">Communication Preferences</h3>
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="text-sm font-medium text-gray-900">Order Updates via SMS</p>
-                          <p className="text-xs text-gray-500">Receive tracking links on your phone</p>
-                        </div>
-                        <label className="relative inline-flex items-center cursor-pointer">
-                          <input type="checkbox" className="sr-only peer" defaultChecked />
-                          <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#5A0A2B]"></div>
-                        </label>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="text-sm font-medium text-gray-900">Promotional Emails</p>
-                          <p className="text-xs text-gray-500">Exclusive offers and new arrivals</p>
-                        </div>
-                        <label className="relative inline-flex items-center cursor-pointer">
-                          <input type="checkbox" className="sr-only peer" />
-                          <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#5A0A2B]"></div>
-                        </label>
-                      </div>
-                    </div>
-                  </div>
-
                   <div className="pt-6 border-t border-gray-200">
-                    <h3 className="font-bold text-error mb-2">Danger Zone</h3>
+                    <h3 className="font-bold text-red-600 mb-2">Danger Zone</h3>
                     <p className="text-sm text-neutral-500 mb-4">Once you delete your account, there is no going back. Please be certain.</p>
-                    <button className="rounded-md border border-error text-error px-4 py-2 text-sm font-medium hover:bg-error hover:text-white transition-colors">
-                      Delete Account
-                    </button>
+                    
+                    {!showDeleteConfirm ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowDeleteConfirm(true)}
+                        className="rounded-md border border-red-500 text-red-600 px-4 py-2 text-sm font-medium hover:bg-red-50 transition-colors"
+                      >
+                        Delete Account
+                      </button>
+                    ) : (
+                      <div className="p-4 rounded-xl border border-red-200 bg-red-50/50 space-y-3 animate-in fade-in">
+                        <div className="flex items-center gap-2 text-red-700 font-bold text-sm">
+                          <AlertTriangle className="h-4 w-4" />
+                          Are you sure you want to deactivate your account?
+                        </div>
+                        <p className="text-xs text-red-600">
+                          This action will mark your account inactive and log you out immediately.
+                        </p>
+                        <div className="flex items-center gap-3 pt-1">
+                          <button
+                            type="button"
+                            onClick={handleDeleteAccount}
+                            disabled={isDeletingAccount}
+                            className="rounded-md bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700 transition-colors disabled:opacity-50"
+                          >
+                            {isDeletingAccount ? 'Deleting...' : 'Yes, Delete My Account'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowDeleteConfirm(false)}
+                            disabled={isDeletingAccount}
+                            className="rounded-md border border-gray-300 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               </>

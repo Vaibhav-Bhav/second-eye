@@ -15,6 +15,7 @@ import {
   archiveProduct,
   restoreProduct,
   getSimilarProducts,
+  getFaceShapeRecommendations,
 } from '../controllers/products.controller';
 import { importProducts } from '../controllers/import.controller';
 import { notImplemented } from '../controllers/_stub.controller';
@@ -43,15 +44,34 @@ const upload = multer({
 // Public browsing — Module 2
 router.get('/', searchLimiter, listProducts);          // 4.1 Get Products
 router.get('/search', searchLimiter, listProducts);    // 4.5 Search Products — same handler, ?q=
+router.get('/recommendations', getFaceShapeRecommendations); // Face Shape AI recommendations
 router.get('/compare', notImplemented);                // 4.6 Product Comparison (frontend-only per PRD Module 15; this just proxies bulk fetch)
 router.get('/:id', getProductById);                     // 4.2 Get Product Details
 router.get('/:id/variants', getProductVariants);        // 4.3 Get Product Variants
 router.get('/:id/related', getRelatedProducts);         // 4.4 Get Related Products
 router.get('/:id/similar', getSimilarProducts);         // Fallback logic similarity
 
-// Create a schema that allows the variants array to pass through middleware
-const createProductSchema = productSchema.extend({
+// Create a schema that allows variants array and supports categoryId/category_id & brandId/brand_id as UUID or name
+const createProductSchema = z.object({
+  categoryId: z.string().optional(),
+  category_id: z.string().optional(),
+  brandId: z.string().optional(),
+  brand_id: z.string().optional(),
+  modelNumber: z.string().min(1),
+  productName: z.string().min(1),
+  description: z.string().optional().nullable(),
+  frameShape: z.string().optional().nullable(),
+  frameMaterial: z.string().optional().nullable(),
+  gender: z.enum(['Men', 'Women', 'Unisex', 'Kids']).optional(),
+  isFeatured: z.boolean().optional(),
+  isActive: z.boolean().optional(),
   variants: z.array(z.any()).optional(),
+}).refine((data) => !!(data.categoryId || data.category_id), {
+  message: 'Category is required',
+  path: ['categoryId'],
+}).refine((data) => !!(data.brandId || data.brand_id), {
+  message: 'Brand is required',
+  path: ['brandId'],
 });
 
 const parseFormData = (req: Request, res: Response, next: NextFunction) => {

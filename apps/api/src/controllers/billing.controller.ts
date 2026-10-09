@@ -375,11 +375,37 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
 export async function getInvoice(req: Request, res: Response, next: NextFunction) {
   try {
     const { id } = req.params;
-    const { data, error } = await supabaseAdmin
+    let { data, error } = await supabaseAdmin
       .from('invoices')
-      .select('*, orders(order_number, subtotal, discount, gst, grand_total, user_id, users(full_name, email, phone))')
+      .select(`
+        *,
+        orders (
+          order_number, subtotal, discount, gst, grand_total, user_id,
+          users(full_name, email, phone),
+          addresses(*),
+          order_items(*, prescriptions!order_items_prescription_id_fkey(*), product_variants(*, products(*)))
+        )
+      `)
       .eq('id', id)
-      .single();
+      .maybeSingle();
+
+    if (!data) {
+      const { data: byOrder, error: orderErr } = await supabaseAdmin
+        .from('invoices')
+        .select(`
+          *,
+          orders (
+            order_number, subtotal, discount, gst, grand_total, user_id,
+            users(full_name, email, phone),
+            addresses(*),
+            order_items(*, prescriptions!order_items_prescription_id_fkey(*), product_variants(*, products(*)))
+          )
+        `)
+        .eq('order_id', id)
+        .maybeSingle();
+      data = byOrder;
+      error = orderErr;
+    }
 
     if (error || !data) throw new ApiError(404, 'NOT_FOUND', 'Invoice not found.');
 
@@ -411,9 +437,7 @@ export async function shareInvoice(req: Request, res: Response, next: NextFuncti
       orderId = invRecord.order_id;
     }
 
-    // 2. Query the complete order including:
-    //    users (email, phone, full_name), addresses (*),
-    //    order_items (*, product_variants(sku, color), products(product_name)), invoices (*)
+    // 2. Query the complete order with explicit foreign key constraints
     const { data: order, error } = await supabaseAdmin
       .from('orders')
       .select(`
@@ -422,10 +446,10 @@ export async function shareInvoice(req: Request, res: Response, next: NextFuncti
         addresses(*),
         order_items(
           *,
-          product_variants(sku, color, products(product_name)),
+          prescriptions!order_items_prescription_id_fkey(*),
+          product_variants(*, products(*)),
           lens_packages(name),
-          lens_options(lens_name),
-          prescriptions(*)
+          lens_options(lens_name)
         ),
         invoices(*),
         payment_transactions(*)
@@ -441,26 +465,33 @@ export async function shareInvoice(req: Request, res: Response, next: NextFuncti
     const customerPhone = order.users?.phone || '';
     const customerEmail = order.users?.email || '';
 
+    const itemsList = (order.order_items || [])
+      .map((item: any, idx: number) => {
+        const name = item.custom_name || item.custom_item_name || item.product_variants?.products?.product_name || 'Custom Store Item';
+        const color = item.product_variants?.color ? ` (${item.product_variants.color})` : '';
+        const qty = item.quantity || 1;
+        const price = item.total_price || (item.unit_price * qty);
+        return `${idx + 1}. ${qty}x ${name}${color} - ₹${price}`;
+      })
+      .join('\n');
+
+    const cleanPhone = customerPhone.replace(/\D/g, '').slice(-10);
+    const invoiceMessage = `👓 *SECONDEYE OPTICAL - TAX INVOICE* 👓\n*Order #:* ${order.order_number}\n*Customer:* ${customerName}\n*Total Amount:* ₹${order.grand_total}\n*Payment:* Paid (In Store)\n\n*Items:*\n${itemsList}\n\nThank you for your visit! Your warranty & aftercare are now active.`;
+    const whatsappUrl = `https://api.whatsapp.com/send?phone=91${cleanPhone}&text=${encodeURIComponent(invoiceMessage)}`;
+    const invoiceUrl = `/orders/${order.id}/invoice`;
+
     // 3. Channel: whatsapp
     if (channel === 'whatsapp') {
       if (!customerPhone) {
         throw new ApiError(400, 'BAD_REQUEST', 'Customer phone number is required to send invoice via WhatsApp.');
       }
 
-      const itemsList = (order.order_items || [])
-        .map((item: any, idx: number) => {
-          const name = item.custom_item_name || item.product_variants?.products?.product_name || 'Frame';
-          const color = item.product_variants?.color ? ` (${item.product_variants.color})` : '';
-          const qty = item.quantity || 1;
-          const price = item.total_price || (item.unit_price * qty);
-          return `${idx + 1}. ${qty}x ${name}${color} - ₹${price}`;
-        })
-        .join('\n');
-
-      const messageText = `👓 *SECONDEYE OPTICAL - TAX INVOICE* 👓\n*Order #:* ${order.order_number}\n*Customer:* ${customerName}\n*Total Amount:* ₹${order.grand_total}\n*Payment:* Paid (In Store)\n\n*Items:*\n${itemsList}\n\nThank you for your visit! Your warranty & aftercare are now active.`;
-
-      await NotificationService.sendTextMessage(customerPhone, messageText);
-      console.log('[WhatsApp] Offline invoice sent to', customerPhone);
+      try {
+        await NotificationService.sendTextMessage(customerPhone, invoiceMessage);
+        console.log('[WhatsApp] Offline invoice sent to', customerPhone);
+      } catch (waErr) {
+        console.warn('[WhatsApp] Gateway failed, fallback link available:', waErr);
+      }
     }
     // 4. Channel: email
     else if (channel === 'email') {
@@ -479,10 +510,16 @@ export async function shareInvoice(req: Request, res: Response, next: NextFuncti
       console.log('[Email] Offline invoice sent to', customerEmail);
     }
 
-    // 5. Return success
+    // 5. Return success with whatsappUrl and invoiceUrl
     return res.json({
       success: true,
       message: 'Invoice shared successfully via ' + channel,
+      whatsappUrl,
+      invoiceUrl,
+      data: {
+        whatsappUrl,
+        invoiceUrl,
+      },
     });
   } catch (err) {
     next(err);
