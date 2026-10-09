@@ -125,32 +125,24 @@ export async function removeFromWishlist(req: Request, res: Response, next: Next
     const userId = req.user?.id;
     if (!userId) throw new ApiError(401, 'UNAUTHORIZED', 'Not authenticated.');
 
-    const { id } = req.params;
+    const id = req.params.variantId || req.params.id;
     if (!id) throw new ApiError(400, 'BAD_REQUEST', 'Item or variant ID is required.');
 
-    // Try deleting by variant_id first, then by row id
-    let { error } = await supabaseAdmin
+    const { data, error } = await supabaseAdmin
       .from('wishlists')
       .delete()
       .eq('user_id', userId)
-      .eq('variant_id', id);
-
-    if (error) {
-      const retry = await supabaseAdmin
-        .from('wishlists')
-        .delete()
-        .eq('user_id', userId)
-        .eq('id', id);
-      error = retry.error;
-    }
+      .or(`variant_id.eq.${id},id.eq.${id}`)
+      .select();
 
     if (error) {
       throw new ApiError(500, 'DB_ERROR', error.message);
     }
 
-    res.json({
+    return res.json({
       success: true,
-      message: 'Removed from wishlist.',
+      message: 'Removed from wishlist',
+      removedCount: data?.length || 0,
     });
   } catch (err) {
     next(err);

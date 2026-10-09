@@ -54,6 +54,42 @@ export class StorageService {
   }
 
   /**
+   * Dedicated helper for product review images:
+   * reviews/${productId}/${timestamp}-${cleanName}
+   */
+  public static async uploadReviewImage(
+    fileBuffer: Buffer,
+    fileName: string,
+    contentType: string,
+    productId: string
+  ): Promise<string> {
+    const cleanName = fileName.replace(/[^a-zA-Z0-9.-]/g, '_');
+    const cleanProductId = (productId || 'general').replace(/[^a-zA-Z0-9_-]/g, '').trim() || 'general';
+    const key = `reviews/${cleanProductId}/${Date.now()}-${cleanName}`;
+
+    await r2Client.send(
+      new PutObjectCommand({
+        Bucket: process.env.R2_BUCKET_NAME,
+        Key: key,
+        Body: fileBuffer,
+        ContentType: contentType,
+      })
+    );
+
+    const publicDomain = (process.env.R2_PUBLIC_DOMAIN || 'https://assets.secondeye.in').replace(/\/+$/, '');
+    return `${publicDomain}/${key}`;
+  }
+
+  public async uploadReviewImage(
+    fileBuffer: Buffer,
+    fileName: string,
+    contentType: string,
+    productId: string
+  ): Promise<string> {
+    return StorageService.uploadReviewImage(fileBuffer, fileName, contentType, productId);
+  }
+
+  /**
    * Alias for uploadBuffer (matches StorageService.uploadFile)
    */
   public static async uploadFile(

@@ -319,37 +319,163 @@ export const handleShippingWebhook = async (req: Request, res: Response, next: N
 };
 
 /**
- * GET /api/v1/shipping/serviceability?pincode=110001
+ * GET /api/v1/shipping/serviceability?pincode=411014
+ * 100% public endpoint for checking delivery serviceability.
+ * Uses Shiprocket courier serviceability with an ultra-resilient zone fallback for all valid Indian pincodes.
  */
 export const checkServiceability = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const rawPincode = (req.query.pincode as string || '').trim();
+    const deliveryPincode = String(req.query.pincode || req.query.delivery_postcode || '').trim();
 
-    // Indian pincode validation: 6 digits, first digit 1-9
-    const isValid = /^[1-9][0-9]{5}$/.test(rawPincode);
-    if (!isValid) {
-      return res.status(200).json({
-        success: true,
+    // 1. Validate standard 6-digit Indian PIN code format
+    const isValidPin = /^[1-9][0-9]{5}$/.test(deliveryPincode);
+    if (!isValidPin) {
+      return res.status(400).json({
+        success: false,
         serviceable: false,
-        message: 'Delivery currently unavailable for this pincode.',
+        message: 'Invalid 6-digit Indian PIN code',
+        data: {
+          serviceable: false,
+          message: 'Invalid 6-digit Indian PIN code',
+        },
       });
     }
 
-    // Calculate delivery date (3-5 business days)
-    const now = new Date();
-    const estDate = new Date(now);
-    estDate.setDate(estDate.getDate() + 5);
+    // Helper: calculate realistic transit from Pune (411014) based on Indian postal zones
+    const calculateFallbackTransit = (pin: string) => {
+      const prefix2 = parseInt(pin.substring(0, 2), 10);
+      let transitDays = 5; // Default: Rest of India (4-6 business days)
 
-    const options: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' };
-    const deliveryDate = estDate.toLocaleDateString('en-IN', options);
+      if (prefix2 >= 40 && prefix2 <= 44) {
+        // Maharashtra / Pune / Mumbai
+        transitDays = 2; // 2-3 business days
+      } else if (
+        (prefix2 >= 11 && prefix2 <= 13) || // Delhi / NCR / Haryana / Punjab
+        (prefix2 >= 38 && prefix2 <= 39) || // Gujarat
+        (prefix2 >= 50 && prefix2 <= 53) || // Telangana / Andhra
+        (prefix2 >= 56 && prefix2 <= 60)    // Karnataka / Bangalore / Tamil Nadu
+      ) {
+        transitDays = 3; // 3-4 business days
+      } else {
+        // Rest of India (starts with 60-85, including 800013 Patna)
+        transitDays = 5; // 4-6 business days
+      }
 
-    return res.status(200).json({
+      const target = new Date();
+      let added = 0;
+      while (added < transitDays) {
+        target.setDate(target.getDate() + 1);
+        if (target.getDay() !== 0) {
+          added++;
+        }
+      }
+
+      const formatted = target.toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      });
+
+      return { transitDays, formattedDate: formatted };
+    };
+
+    // 2. Attempt Shiprocket Courier Serviceability query
+    try {
+      const shiprocketRes = await ShiprocketService.checkServiceability(
+        deliveryPincode,
+        '411014', // SecondEye Viman Nagar Hub, Pune
+        0.5,
+        0
+      );
+
+      const couriers = shiprocketRes?.available_courier_companies || [];
+      if (Array.isArray(couriers) && couriers.length > 0) {
+        // Sort by estimated delivery days ascending
+        const sorted = [...couriers].sort((a: any, b: any) => {
+          const aDays = Number(a.estimated_delivery_days || 99);
+          const bDays = Number(b.estimated_delivery_days || 99);
+          return aDays - bDays;
+        });
+
+        const bestCourier = sorted[0];
+        let estimatedDate: string | null = null;
+
+        if (bestCourier.etd) {
+          const d = new Date(bestCourier.etd);
+          if (!isNaN(d.getTime())) {
+            estimatedDate = d.toLocaleDateString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+            });
+          }
+        }
+
+        if (!estimatedDate && bestCourier.estimated_delivery_days) {
+          const d = new Date();
+          let added = 0;
+          const daysNum = Math.max(1, Number(bestCourier.estimated_delivery_days));
+          while (added < daysNum) {
+            d.setDate(d.getDate() + 1);
+            if (d.getDay() !== 0) added++;
+          }
+          estimatedDate = d.toLocaleDateString('en-IN', {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+          });
+        }
+
+        if (!estimatedDate) {
+          estimatedDate = calculateFallbackTransit(deliveryPincode).formattedDate;
+        }
+
+        const courierName = bestCourier.courier_name || 'Express Courier';
+        const estimatedDays = Number(bestCourier.estimated_delivery_days) || 3;
+
+        return res.json({
+          success: true,
+          serviceable: true,
+          estimatedDate,
+          estimatedDays,
+          courierName,
+          pincode: deliveryPincode,
+          message: `Delivery available at ${deliveryPincode} • Estimated Delivery: ${estimatedDate}`,
+          data: {
+            serviceable: true,
+            estimatedDate,
+            estimatedDays,
+            courierName,
+            pincode: deliveryPincode,
+            message: `Delivery available at ${deliveryPincode} • Estimated Delivery: ${estimatedDate}`,
+          },
+        });
+      }
+    } catch (srErr) {
+      console.warn('[Shiprocket Serviceability] Live query error, using resilient fallback:', srErr);
+    }
+
+    // 3. Resilient Fail-Safe: Always serviceable for valid 6-digit Indian PIN codes
+    const { transitDays: estimatedDays, formattedDate: estimatedDate } = calculateFallbackTransit(deliveryPincode);
+
+    return res.json({
       success: true,
       serviceable: true,
-      pincode: rawPincode,
-      deliveryDate,
-      estimatedDelivery: deliveryDate,
-      message: `Delivery available at ${rawPincode} • Estimated Delivery: ${deliveryDate}`,
+      estimatedDate,
+      estimatedDays,
+      courierName: 'Standard Express Courier',
+      pincode: deliveryPincode,
+      fallback: true,
+      message: `Delivery available at ${deliveryPincode} • Estimated Delivery: ${estimatedDate}`,
+      data: {
+        serviceable: true,
+        estimatedDate,
+        estimatedDays,
+        courierName: 'Standard Express Courier',
+        pincode: deliveryPincode,
+        fallback: true,
+        message: `Delivery available at ${deliveryPincode} • Estimated Delivery: ${estimatedDate}`,
+      },
     });
   } catch (err) {
     next(err);

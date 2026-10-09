@@ -2,115 +2,67 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { Heart } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
+import { apiClient } from '../lib/api-client';
 import ProductCard from '../components/product/ProductCard';
-import type { Product } from '@secondeye/types';
-import { mapToUIProduct } from '../lib/mappers';
+import type { UIProduct } from '../types/ui-product';
 
 export default function Wishlist() {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
 
   const { data: wishlistItems = [], isLoading } = useQuery({
     queryKey: ['wishlist', user?.id],
     queryFn: async () => {
       if (!user) return [];
       try {
+        const res = await apiClient.get<any[]>('/wishlist');
+        const rawItems = Array.isArray(res) ? res : (res as any)?.data || [];
+        return rawItems;
+      } catch (err) {
+        console.warn('API wishlist fetch failed, falling back to Supabase:', err);
         const { data, error } = await supabase
           .from('wishlists')
-        .select(`
-          id,
-          product_variants (
+          .select(`
             id,
-            product_id,
-            color,
-            frame_size,
-            sku,
-            selling_price,
-            mrp,
-            is_active,
-            products (
+            variant_id,
+            product_variants (
               id,
-              product_name,
-              model_number,
-              description,
-              frame_shape,
-              gender,
-              brand_id,
-              category_id,
-              is_featured,
-              average_rating,
-              review_count,
-              is_active
-            ),
-            product_images (
-              id,
-              image_url,
-              is_primary,
-              display_order,
-              alt_text
+              product_id,
+              color,
+              frame_size,
+              sku,
+              selling_price,
+              mrp,
+              is_active,
+              products (
+                id,
+                product_name,
+                model_number,
+                description,
+                frame_shape,
+                gender,
+                brand_id,
+                category_id,
+                is_featured,
+                average_rating,
+                review_count,
+                is_active
+              ),
+              product_images (
+                id,
+                image_url,
+                is_primary,
+                display_order,
+                alt_text
+              )
             )
-          )
           `)
           .eq('user_id', user.id);
 
         if (error) throw error;
-
-        console.log('Raw Wishlist Data:', data);
-
-        // Map the relational Supabase data into the Product interface shape
-        return (data || [])
-          .filter((item: any) => {
-            const variant = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
-            const products = variant?.products;
-            const productData = Array.isArray(products) ? products[0] : products;
-            return variant && productData;
-          })
-          .map((item: any) => {
-            const variant = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
-            const products = variant?.products;
-            const productData = Array.isArray(products) ? products[0] : products;
-            
-            const mappedProduct: Product = {
-              id: productData.id,
-              productName: productData.product_name,
-              modelNumber: productData.model_number,
-              description: productData.description,
-              frameShape: productData.frame_shape,
-              gender: productData.gender,
-              brandId: productData.brand_id,
-              categoryId: productData.category_id,
-              isFeatured: productData.is_featured,
-              averageRating: productData.average_rating,
-              reviewCount: productData.review_count,
-              isActive: productData.is_active,
-              variants: [{
-                id: variant.id,
-                productId: variant.product_id,
-                color: variant.color,
-                frameSize: variant.frame_size,
-                sku: variant.sku,
-                sellingPrice: variant.selling_price,
-                mrp: variant.mrp,
-                isActive: variant.is_active,
-                averageRating: productData.average_rating,
-                reviewCount: productData.review_count,
-                images: variant.product_images?.map((img: any) => ({
-                  id: img.id,
-                  variantId: variant.id,
-                  imageUrl: img.image_url,
-                  isPrimary: img.is_primary,
-                  displayOrder: img.display_order,
-                  altText: img.alt_text
-                })) || []
-              }]
-            };
-            
-            return mappedProduct;
-          });
-      } catch (error) {
-        console.error('Failed to fetch wishlist:', error);
-        throw error;
+        return data || [];
       }
     },
     enabled: !!user,
@@ -118,9 +70,75 @@ export default function Wishlist() {
 
   const [hiddenItems, setHiddenItems] = useState<string[]>([]);
 
-  const handleRemoveFromWishlist = (productId: string) => {
-    setHiddenItems(prev => [...prev, productId]);
+  const handleRemoveFromWishlist = async (targetId: string) => {
+    setHiddenItems(prev => [...prev, targetId]);
+    try {
+      await apiClient.delete(`/wishlist/${targetId}`);
+    } catch (err) {
+      console.warn('API removal failed, trying supabase:', err);
+      await supabase.from('wishlists').delete().or(`variant_id.eq.${targetId},id.eq.${targetId}`);
+    }
+
+    // Invalidate both caches so the wishlist page re-fetches and navbar badge updates immediately
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['wishlist'] }),
+      queryClient.invalidateQueries({ queryKey: ['wishlistIds'] }),
+      queryClient.invalidateQueries({ queryKey: ['wishlist-ids'] }),
+    ]);
   };
+
+  // Map raw wishlist items into UIProduct with accurate prices & variants
+  const mappedWishlist = wishlistItems
+    .map((item: any) => {
+      const variant = Array.isArray(item.product_variants)
+        ? item.product_variants[0]
+        : (item.product_variants || item.product_variant || {});
+      const productData = Array.isArray(variant?.products)
+        ? variant.products[0]
+        : (variant?.products || item.product || {});
+
+      const variantId = item.variant_id || variant?.id || item.product_variant?.id;
+      const productId = productData?.id || item.product_id || item.product?.id || variant?.product_id;
+      const sellingPrice = Number(variant?.selling_price ?? item.product_variant?.selling_price ?? item.product?.price ?? productData?.price ?? 0);
+      const mrp = Number(variant?.mrp ?? item.product_variant?.mrp ?? item.product?.mrp ?? productData?.mrp ?? sellingPrice);
+      const images = variant?.product_images || item.product_variant?.images || item.product?.images || [];
+      const primaryImg = images.find((img: any) => img.is_primary || img.isPrimary)?.image_url ||
+        images[0]?.image_url || images[0]?.imageUrl || images[0] ||
+        'https://images.unsplash.com/photo-1572635196237-14b3f281503f?auto=format&fit=crop&q=80&w=400&h=400';
+
+      const formattedProduct: UIProduct = {
+        id: productId,
+        name: productData.product_name || productData.name || item.product?.product_name || 'Eyewear Frame',
+        brand: 'SecondEye',
+        price: sellingPrice,
+        originalPrice: mrp,
+        discount: mrp > sellingPrice ? Math.round(((mrp - sellingPrice) / mrp) * 100) : 0,
+        rating: Number(productData.average_rating || 4.5),
+        reviewCount: Number(productData.review_count || 12),
+        frameWidth: variant.frame_size || '135mm',
+        faceWidth: 'Medium',
+        colors: variant.color ? [variant.color] : ['Black'],
+        category: productData.category || 'Eyeglasses',
+        gender: productData.gender || 'Unisex',
+        shape: productData.frame_shape || 'Square',
+        tags: productData.is_featured ? ['Bestseller'] : [],
+        imageUrl: typeof primaryImg === 'string' ? primaryImg : (primaryImg?.imageUrl || primaryImg?.image_url),
+        _raw: {
+          ...productData,
+          variants: [variant],
+          product_variants: [variant],
+        },
+        defaultVariantId: variantId,
+      };
+
+      return {
+        wishlistId: item.id,
+        variantId,
+        productId,
+        product: formattedProduct,
+      };
+    })
+    .filter((entry: any) => Boolean(entry.product.id));
 
   if (!user) {
     return (
@@ -133,6 +151,10 @@ export default function Wishlist() {
     );
   }
 
+  const visibleItems = mappedWishlist.filter(
+    (item: any) => !hiddenItems.includes(item.variantId) && !hiddenItems.includes(item.wishlistId) && !hiddenItems.includes(item.productId)
+  );
+
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-10 lg:px-8 bg-white min-h-[70vh]">
       <h1 className="font-display text-3xl font-bold text-primary mb-8">My Wishlist</h1>
@@ -143,7 +165,7 @@ export default function Wishlist() {
             <div key={i} className="aspect-[3/4] w-full animate-pulse rounded-2xl bg-neutral-300/30" />
           ))}
         </div>
-      ) : wishlistItems.length === 0 ? (
+      ) : visibleItems.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-cream-border bg-cream-surface py-20 px-4 text-center shadow-sm">
           <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-primary/5">
             <Heart className="h-10 w-10 text-primary" />
@@ -156,12 +178,13 @@ export default function Wishlist() {
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-4">
-          {wishlistItems.filter(p => !hiddenItems.includes(p.id)).map((product) => (
+          {visibleItems.map((item: any) => (
             <ProductCard 
-              key={product.id} 
-              product={mapToUIProduct(product)} 
+              key={item.wishlistId || item.variantId || item.productId} 
+              product={item.product} 
               isWishlistedProp={true}
-              onRemoveFromWishlist={handleRemoveFromWishlist}
+              onRemoveFromWishlist={() => handleRemoveFromWishlist(item.variantId || item.wishlistId)}
+              onWishlistToggle={() => handleRemoveFromWishlist(item.variantId || item.wishlistId)}
             />
           ))}
         </div>

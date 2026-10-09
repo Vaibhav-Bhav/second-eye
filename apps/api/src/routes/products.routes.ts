@@ -76,6 +76,21 @@ const batchImageUpload = multer({
   },
 });
 
+// Dedicated multer for user review photo uploads (up to 4 images, 10MB each)
+const reviewUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
+    const allowedExts = ['.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif'];
+    const ext = file.originalname.toLowerCase().match(/\.[^/.]+$/)?.[0] || '';
+    if (allowedMimeTypes.includes(file.mimetype) || allowedExts.includes(ext)) {
+      return cb(null, true);
+    }
+    cb(new Error(`Only image files (.jpg, .png, .webp) are allowed: ${file.originalname}`));
+  },
+});
+
 // Public browsing — Module 2
 router.get('/', searchLimiter, listProducts);          // 4.1 Get Products
 router.get('/search', searchLimiter, listProducts);    // 4.5 Search Products — same handler, ?q=
@@ -86,7 +101,7 @@ router.get('/:id/variants', getProductVariants);        // 4.3 Get Product Varia
 router.get('/:id/related', getRelatedProducts);         // 4.4 Get Related Products
 router.get('/:id/similar', getSimilarProducts);         // Fallback logic similarity
 router.get('/:id/reviews', getProductReviews);          // Real customer reviews & stats
-router.post('/:id/reviews', requireAuth, createProductReview); // Submit product review
+router.post('/:id/reviews', requireAuth, reviewUpload.array('images', 4), createProductReview); // Submit product review
 
 // Create a schema that allows variants array and supports categoryId/category_id & brandId/brand_id as UUID or name
 const createProductSchema = z.object({

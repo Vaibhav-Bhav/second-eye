@@ -31,28 +31,59 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     token = sessionData?.session?.access_token ?? null;
   }
 
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  const headers: Record<string, string> = {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(options.headers as Record<string, string> || {}),
+  };
+
+  if (!isFormData && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+
   const res = await fetch(`${BASE_URL}${path}`, {
     ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
-    },
+    headers,
   });
 
   const body = (await res.json()) as ApiSuccess<T> | ApiErrorBody;
 
   if (!body.success) {
-    throw new ApiRequestError(body.message, body.error.code);
+    throw new ApiRequestError(body.message, (body as ApiErrorBody).error?.code || 'ERROR');
   }
-  return body.data;
+  return (body as any).data !== undefined ? (body as any).data : (body as any);
 }
 
 export const apiClient = {
-  get: <T>(path: string) => request<T>(path, { method: 'GET' }),
-  post: <T>(path: string, data?: unknown) =>
-    request<T>(path, { method: 'POST', body: data ? JSON.stringify(data) : undefined }),
-  put: <T>(path: string, data?: unknown) =>
-    request<T>(path, { method: 'PUT', body: data ? JSON.stringify(data) : undefined }),
+  get: <T>(path: string, options?: { params?: Record<string, any> }) => {
+    let url = path;
+    if (options?.params) {
+      const searchParams = new URLSearchParams();
+      Object.entries(options.params).forEach(([k, v]) => {
+        if (v !== undefined && v !== null) {
+          searchParams.append(k, String(v));
+        }
+      });
+      const qs = searchParams.toString();
+      if (qs) {
+        url += (url.includes('?') ? '&' : '?') + qs;
+      }
+    }
+    return request<T>(url, { method: 'GET' });
+  },
+  post: <T>(path: string, data?: unknown) => {
+    const isFormData = typeof FormData !== 'undefined' && data instanceof FormData;
+    return request<T>(path, {
+      method: 'POST',
+      body: isFormData ? (data as FormData) : (data !== undefined ? JSON.stringify(data) : undefined),
+    });
+  },
+  put: <T>(path: string, data?: unknown) => {
+    const isFormData = typeof FormData !== 'undefined' && data instanceof FormData;
+    return request<T>(path, {
+      method: 'PUT',
+      body: isFormData ? (data as FormData) : (data !== undefined ? JSON.stringify(data) : undefined),
+    });
+  },
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
 };

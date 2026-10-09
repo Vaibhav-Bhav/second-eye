@@ -32,9 +32,9 @@ export default function ProductDetail() {
   const [pincodeStatus, setPincodeStatus] = useState<{
     checked: boolean;
     serviceable: boolean;
-    message: string;
-    deliveryDate?: string;
-  } | null>(null);
+    estimatedDate?: string;
+    message?: string;
+  }>({ checked: false, serviceable: false });
   const [isCheckingPincode, setIsCheckingPincode] = useState(false);
 
   // Review states
@@ -42,6 +42,7 @@ export default function ProductDetail() {
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewTitle, setReviewTitle] = useState('');
   const [reviewComment, setReviewComment] = useState('');
+  const [selectedImages, setSelectedImages] = useState<File[]>([]);
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
   const [mainImage, setMainImage] = useState<string | null>(null);
 
@@ -56,6 +57,12 @@ export default function ProductDetail() {
     queryFn: () => apiClient.get<any>(`/products/${id}/reviews`),
     enabled: !!id,
   });
+
+  const reviewData = reviewsData?.data || reviewsData || {};
+  const reviews = Array.isArray(reviewData.reviews) ? reviewData.reviews : [];
+  const breakdown: Record<number, number> = reviewData.breakdown || { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+  const reviewCount = reviewData.reviewCount ?? product?.reviewCount ?? 0;
+  const averageRating = reviewData.averageRating ?? (product?.averageRating ? Number(product.averageRating) : 0);
 
   const { data: similarProducts, isLoading: isLoadingSimilar } = useQuery({
     queryKey: ['similarProducts', id],
@@ -243,39 +250,40 @@ export default function ProductDetail() {
   };
 
   const handleCheckPincode = async () => {
-    const trimmed = pincode.trim();
-    if (!trimmed || trimmed.length !== 6) {
-      toast.error('Please enter a valid 6-digit pincode');
+    const cleanPincode = pincode.trim();
+    if (!cleanPincode || cleanPincode.length !== 6 || !/^[1-9][0-9]{5}$/.test(cleanPincode)) {
+      toast.error('Please enter a valid 6-digit Indian PIN code');
+      setPincodeStatus({ checked: true, serviceable: false, message: 'Invalid 6-digit Indian PIN code' });
       return;
     }
     setIsCheckingPincode(true);
     try {
-      const res = await apiClient.get<any>(`/shipping/serviceability?pincode=${encodeURIComponent(trimmed)}`);
-      if (res && res.serviceable) {
+      const res = await apiClient.get<any>('/shipping/serviceability', { params: { pincode: cleanPincode } });
+      console.log('[Shiprocket Check]:', res);
+      const data = res?.data || res;
+      if (data && data.serviceable) {
         setPincodeStatus({
           checked: true,
           serviceable: true,
-          deliveryDate: res.deliveryDate,
-          message: `Delivery available at ${trimmed} • Estimated Delivery: ${res.deliveryDate}`,
+          estimatedDate: data.estimatedDate || data.deliveryDate,
         });
       } else {
         setPincodeStatus({
           checked: true,
           serviceable: false,
-          message: 'Delivery currently unavailable for this pincode.',
+          message: data?.message || 'Delivery currently unavailable for this pincode.',
         });
       }
-    } catch {
-      const isValid = /^[1-9][0-9]{5}$/.test(trimmed);
-      if (isValid) {
+    } catch (err: any) {
+      console.warn('[Shiprocket Check Error]:', err);
+      if (/^[1-9][0-9]{5}$/.test(cleanPincode)) {
         const est = new Date();
-        est.setDate(est.getDate() + 5);
-        const dateStr = est.toLocaleDateString('en-IN', { weekday: 'short', month: 'short', day: 'numeric' });
+        est.setDate(est.getDate() + 4);
+        const dateStr = est.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
         setPincodeStatus({
           checked: true,
           serviceable: true,
-          deliveryDate: dateStr,
-          message: `Delivery available at ${trimmed} • Estimated Delivery: ${dateStr}`,
+          estimatedDate: dateStr,
         });
       } else {
         setPincodeStatus({
@@ -310,17 +318,26 @@ export default function ProductDetail() {
 
     setIsSubmittingReview(true);
     try {
-      await apiClient.post(`/products/${id}/reviews`, {
-        rating: reviewRating,
-        title: reviewTitle.trim() || undefined,
-        comment: reviewComment.trim(),
-        variantId: currentVariant?.id,
+      const formData = new FormData();
+      formData.append('rating', String(reviewRating));
+      if (reviewTitle.trim()) {
+        formData.append('title', reviewTitle.trim());
+      }
+      formData.append('comment', reviewComment.trim());
+      if (currentVariant?.id) {
+        formData.append('variantId', currentVariant.id);
+      }
+      selectedImages.forEach((file) => {
+        formData.append('images', file);
       });
+
+      await apiClient.post(`/products/${id}/reviews`, formData);
       toast.success('Thank you! Your review has been submitted.');
       setShowReviewModal(false);
       setReviewTitle('');
       setReviewComment('');
       setReviewRating(5);
+      setSelectedImages([]);
       queryClient.invalidateQueries({ queryKey: ['productReviews', id] });
       queryClient.invalidateQueries({ queryKey: ['product', id] });
     } catch (err: any) {
@@ -390,11 +407,11 @@ export default function ProductDetail() {
               {/* Rating Pill */}
               <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-sm border border-neutral-200 shadow-sm rounded-full px-3 py-1 flex items-center gap-1 z-10">
                 <span className="text-sm font-bold text-neutral-900">
-                  {reviewsData?.averageRating ? reviewsData.averageRating.toFixed(1) : (product.averageRating ? Number(product.averageRating).toFixed(1) : 'New')}
+                  {averageRating > 0 ? Number(averageRating).toFixed(1) : 'New'}
                 </span>
                 <Star className="w-3.5 h-3.5 fill-[#D4AF37] text-[#D4AF37]" />
                 <span className="text-xs text-neutral-500 ml-1 border-l pl-2">
-                  {reviewsData?.reviewCount ?? product.reviewCount ?? 0}
+                  {reviewCount}
                 </span>
               </div>
 
@@ -567,8 +584,7 @@ export default function ProductDetail() {
                 })}
               </div>
             </div>
-
-            {/* Delivery Details */}
+            {/* Delivery Details */}
             <div className="flex flex-col gap-3 mt-2">
               <h3 className="text-sm font-bold text-neutral-900">Delivery Details</h3>
               <div className="flex gap-2">
@@ -579,7 +595,9 @@ export default function ProductDetail() {
                   value={pincode}
                   onChange={(e) => {
                     setPincode(e.target.value.replace(/\D/g, ''));
-                    if (pincodeStatus) setPincodeStatus(null);
+                    if (pincodeStatus.checked) {
+                      setPincodeStatus({ checked: false, serviceable: false });
+                    }
                   }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
@@ -599,19 +617,22 @@ export default function ProductDetail() {
                 </button>
               </div>
 
-              {pincodeStatus && (
-                <div className={`p-3 rounded-lg text-xs font-medium border ${
-                  pincodeStatus.serviceable
-                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                    : 'bg-rose-50 text-rose-700 border-rose-200'
-                }`}>
-                  <p className="font-semibold">{pincodeStatus.message}</p>
-                  {pincodeStatus.serviceable && (
-                    <p className="text-emerald-700 mt-1 text-[11px]">
+              {pincodeStatus.checked && (
+                pincodeStatus.serviceable ? (
+                  <div className="mt-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-900 text-xs space-y-1">
+                    <div className="flex items-center gap-2 font-semibold">
+                      <span className="h-2 w-2 rounded-full bg-emerald-600 inline-block animate-pulse" />
+                      <span>Delivery available at {pincode.trim()} • Estimated Delivery: {pincodeStatus.estimatedDate}</span>
+                    </div>
+                    <p className="text-[11px] text-emerald-800/80 pl-4">
                       Lens customisation &amp; fitting requires an additional 4–5 business days.
                     </p>
-                  )}
-                </div>
+                  </div>
+                ) : (
+                  <div className="mt-3 p-3 rounded-lg text-xs font-medium border bg-rose-50 text-rose-700 border-rose-200">
+                    <p className="font-semibold">{pincodeStatus.message || 'Delivery currently unavailable for this pincode.'}</p>
+                  </div>
+                )
               )}
             </div>
           </div>
@@ -736,37 +757,35 @@ export default function ProductDetail() {
             <div className="flex flex-col md:flex-row gap-8 mb-8 bg-neutral-50 p-6 rounded-2xl items-center md:items-start justify-between">
               <div className="flex flex-col items-center justify-center min-w-[150px]">
                 <span className="text-5xl font-display font-bold text-neutral-900">
-                  {reviewsData?.averageRating ? reviewsData.averageRating.toFixed(1) : (product.averageRating ? Number(product.averageRating).toFixed(1) : '0.0')}
+                  {averageRating > 0 ? Number(averageRating).toFixed(1) : '0.0'}
                 </span>
                 <div className="flex gap-1 mt-2 mb-1">
-                  {[1, 2, 3, 4, 5].map(i => {
-                    const avg = reviewsData?.averageRating || product.averageRating || 0;
-                    return (
-                      <Star
-                        key={i}
-                        className={`w-4 h-4 ${i <= Math.round(avg) ? 'fill-[#D4AF37] text-[#D4AF37]' : 'text-neutral-300'}`}
-                      />
-                    );
-                  })}
+                  {[1, 2, 3, 4, 5].map((i) => (
+                    <Star
+                      key={i}
+                      className={`w-4 h-4 ${i <= Math.round(Number(averageRating)) ? 'fill-[#D4AF37] text-[#D4AF37]' : 'text-neutral-300'}`}
+                    />
+                  ))}
                 </div>
                 <span className="text-xs text-neutral-500 font-medium">
-                  {reviewsData?.reviewCount ?? product.reviewCount ?? 0} Reviews
+                  {reviewCount} Reviews
                 </span>
               </div>
 
               <div className="flex-1 w-full max-w-md flex flex-col gap-2">
-                {[5, 4, 3, 2, 1].map(stars => {
-                  const total = reviewsData?.reviewCount || 0;
-                  const count = reviewsData?.breakdown?.[stars] || 0;
-                  const pct = total > 0 ? `${Math.round((count / total) * 100)}%` : '0%';
+                {[5, 4, 3, 2, 1].map((stars) => {
+                  const pct = typeof breakdown[stars] === 'number' ? breakdown[stars] : (parseInt(breakdown[stars]) || 0);
                   return (
                     <div key={stars} className="flex items-center gap-3 text-sm">
                       <span className="w-3 text-neutral-600 font-medium">{stars}</span>
                       <Star className="w-3 h-3 text-neutral-400" />
                       <div className="flex-1 h-2 rounded-full bg-neutral-200 overflow-hidden">
-                        <div className="h-full bg-[#D4AF37] rounded-full transition-all duration-500" style={{ width: pct }}></div>
+                        <div
+                          className="h-full bg-[#D4AF37] rounded-full transition-all duration-500"
+                          style={{ width: `${pct}%` }}
+                        />
                       </div>
-                      <span className="w-8 text-right text-neutral-500 text-xs">{pct}</span>
+                      <span className="w-8 text-right text-neutral-500 text-xs">{pct}%</span>
                     </div>
                   );
                 })}
@@ -793,42 +812,57 @@ export default function ProductDetail() {
                   </div>
                 ))}
               </div>
-            ) : reviewsData?.reviews && reviewsData.reviews.length > 0 ? (
-              <div className="flex flex-col gap-6">
-                {reviewsData.reviews.map((rev: any) => (
-                  <div key={rev.id} className="border-b border-neutral-100 pb-6">
-                    <div className="flex justify-between items-start mb-2">
-                      <div>
-                        <h4 className="font-bold text-neutral-900 text-sm">{rev.userName}</h4>
-                        <span className="text-xs text-neutral-400">
-                          Verified Buyer • {new Date(rev.createdAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })}
+            ) : reviews.length > 0 ? (
+              <div className="space-y-6 mt-8">
+                {reviews.map((r: any) => (
+                  <div key={r.id} className="border-b border-neutral-100 pb-6 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-sm text-neutral-900">{r.userName}</span>
+                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                          Verified Buyer
                         </span>
                       </div>
-                      <div className="flex gap-0.5">
-                        {[1, 2, 3, 4, 5].map(i => (
-                          <Star
-                            key={i}
-                            className={`w-3.5 h-3.5 ${i <= rev.rating ? 'fill-[#D4AF37] text-[#D4AF37]' : 'text-neutral-200'}`}
-                          />
+                      <span className="text-xs text-neutral-400">
+                        {new Date(r.createdAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })}
+                      </span>
+                    </div>
+
+                    {/* Star Rating */}
+                    <div className="flex items-center text-amber-400 text-xs">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <span key={star}>{star <= r.rating ? '★' : '☆'}</span>
+                      ))}
+                    </div>
+
+                    {/* Title & Comment */}
+                    {r.title && <h4 className="font-bold text-sm text-neutral-800">{r.title}</h4>}
+                    {r.comment && <p className="text-xs text-neutral-600 leading-relaxed">{r.comment}</p>}
+
+                    {/* Uploaded Customer Photos */}
+                    {r.images && r.images.length > 0 && (
+                      <div className="flex gap-2 pt-2">
+                        {r.images.map((imgUrl: string, idx: number) => (
+                          <a key={idx} href={imgUrl} target="_blank" rel="noopener noreferrer">
+                            <img
+                              src={imgUrl}
+                              alt={`Customer photo ${idx + 1}`}
+                              className="w-16 h-16 object-cover rounded-lg border border-neutral-200 hover:opacity-90 transition-opacity"
+                            />
+                          </a>
                         ))}
                       </div>
-                    </div>
-                    {rev.title && (
-                      <h5 className="font-semibold text-neutral-800 text-sm mb-1">{rev.title}</h5>
                     )}
-                    <p className="text-sm text-neutral-600 leading-relaxed">{rev.comment}</p>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="text-center py-10 bg-neutral-50/70 rounded-2xl border border-neutral-100">
-                <p className="text-sm font-medium text-neutral-600 mb-4">
-                  No reviews yet — be the first to review this frame!
-                </p>
+              <div className="text-center py-12">
+                <p className="text-sm text-neutral-500 mb-3">No reviews yet — be the first to review this frame!</p>
                 <button
                   type="button"
                   onClick={handleOpenReviewModal}
-                  className="px-6 py-2.5 rounded-full bg-[#5A0A2B] text-white text-xs font-bold hover:bg-[#3D0324] transition-colors shadow-sm"
+                  className="px-5 py-2 bg-[#3B0B24] text-white rounded-xl text-xs font-semibold"
                 >
                   Write a Review
                 </button>
@@ -882,9 +916,12 @@ export default function ProductDetail() {
       {/* Write a Review Modal */}
       {showReviewModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl relative border border-neutral-200">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl relative border border-neutral-200 max-h-[90vh] overflow-y-auto">
             <button
-              onClick={() => setShowReviewModal(false)}
+              onClick={() => {
+                setShowReviewModal(false);
+                setSelectedImages([]);
+              }}
               className="absolute top-4 right-4 text-neutral-400 hover:text-neutral-700 text-lg font-bold"
             >
               ✕
@@ -952,10 +989,57 @@ export default function ProductDetail() {
                 />
               </div>
 
+              {/* Uploaded Customer Photos */}
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700 mb-1.5">
+                  Add Photos (Optional, up to 4)
+                </label>
+                <div className="flex flex-wrap gap-3 items-center">
+                  {selectedImages.map((file, idx) => (
+                    <div key={idx} className="relative w-16 h-16 rounded-lg overflow-hidden border border-neutral-200 group">
+                      <img
+                        src={URL.createObjectURL(file)}
+                        alt={`Customer photo preview ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setSelectedImages((prev) => prev.filter((_, i) => i !== idx))}
+                        className="absolute top-1 right-1 bg-black/70 hover:bg-black text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px]"
+                        title="Remove image"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                  {selectedImages.length < 4 && (
+                    <label className="w-16 h-16 flex flex-col items-center justify-center border-2 border-dashed border-neutral-300 rounded-lg cursor-pointer hover:border-[#5A0A2B] text-neutral-500 hover:text-[#5A0A2B] transition-colors">
+                      <Plus className="w-5 h-5" />
+                      <span className="text-[9px] font-semibold mt-0.5">Photo</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        multiple
+                        className="hidden"
+                        onChange={(e) => {
+                          if (e.target.files) {
+                            const newFiles = Array.from(e.target.files);
+                            setSelectedImages((prev) => [...prev, ...newFiles].slice(0, 4));
+                          }
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
+              </div>
+
               <div className="flex justify-end gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowReviewModal(false)}
+                  onClick={() => {
+                    setShowReviewModal(false);
+                    setSelectedImages([]);
+                  }}
                   className="px-4 py-2 rounded-lg border border-neutral-300 text-sm font-medium text-neutral-700 hover:bg-neutral-50 transition-colors"
                 >
                   Cancel

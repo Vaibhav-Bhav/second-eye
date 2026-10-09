@@ -5,6 +5,7 @@ import { useCart } from '../../contexts/CartContext';
 import { useQuery } from '@tanstack/react-query';
 import { Menu as MenuIcon, Heart as HeartIcon, ShoppingBag as ShoppingBagIcon, User as UserIcon, LogOut as LogOutIcon } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { apiClient } from '../../lib/api-client';
 import { CompareModal } from '../compare/CompareModal';
 
 /* ------------------------------------------------------------------ */
@@ -67,12 +68,17 @@ export default function SiteLayout() {
     queryKey: ['wishlist', user?.id],
     queryFn: async () => {
       if (!user) return [];
-      const { data, error } = await supabase.from('wishlists').select('id').eq('user_id', user.id);
-      if (error) {
-        console.error('Failed to fetch wishlist:', error);
-        return [];
+      try {
+        const res = await apiClient.get<any[]>('/wishlist');
+        return Array.isArray(res) ? res : (res as any)?.data || [];
+      } catch (err) {
+        const { data, error } = await supabase.from('wishlists').select('id').eq('user_id', user.id);
+        if (error) {
+          console.error('Failed to fetch wishlist:', error);
+          return [];
+        }
+        return data || [];
       }
-      return data || [];
     },
     enabled: !!user,
   });

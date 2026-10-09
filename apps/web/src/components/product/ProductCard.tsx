@@ -8,6 +8,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { useQueryClient } from '@tanstack/react-query';
 import { useWishlistIds } from '../../hooks/useWishlistIds';
+import { apiClient } from '../../lib/api-client';
 import type { UIProduct } from '../../types/ui-product';
 
 interface ProductCardProps {
@@ -15,6 +16,7 @@ interface ProductCardProps {
   view?: 'grid' | 'list';
   isWishlistedProp?: boolean;
   onRemoveFromWishlist?: (productId: string) => void;
+  onWishlistToggle?: () => void;
 }
 
 export const BASE_COLORS: Record<string, string> = {
@@ -57,7 +59,13 @@ export const getSwatchStyle = (colorString?: string | null) => {
   return { background: `linear-gradient(to bottom, ${hexes[0]} 33.33%, ${hexes[1]} 33.33% 66.66%, ${hexes[2]} 66.66%)` };
 };
 
-export default function ProductCard({ product, view = 'grid', isWishlistedProp = false, onRemoveFromWishlist }: ProductCardProps) {
+export default function ProductCard({
+  product,
+  view = 'grid',
+  isWishlistedProp = false,
+  onRemoveFromWishlist,
+  onWishlistToggle,
+}: ProductCardProps) {
   const { items, addItem, removeItem } = useCart();
   const { selectedProducts, toggleProduct } = useCompare();
   const { user } = useAuth();
@@ -134,17 +142,21 @@ export default function ProductCard({ product, view = 'grid', isWishlistedProp =
       return;
     }
 
+    const targetId = currentVariantId || product.id;
+
     if (onRemoveFromWishlist && isWishlisted) {
       onRemoveFromWishlist(product.id);
     }
 
     try {
       if (isWishlisted) {
-        const existing = wishlistIds.find((item: any) => item.variant_id === currentVariantId);
-
-        if (existing) {
-          const { error } = await supabase.from('wishlists').delete().eq('id', existing.id);
-          if (error) throw error;
+        try {
+          await apiClient.delete(`/wishlist/${targetId}`);
+        } catch {
+          const existing = wishlistIds.find((item: any) => item.variant_id === currentVariantId);
+          if (existing) {
+            await supabase.from('wishlists').delete().eq('id', existing.id);
+          }
         }
 
         queryClient.setQueryData(['wishlistIds', user.id], (old: any) =>
@@ -156,34 +168,36 @@ export default function ProductCard({ product, view = 'grid', isWishlistedProp =
           icon: <Heart className="w-4 h-4 text-[#D4AF37] fill-[#D4AF37]" />
         });
       } else {
-        const { error } = await supabase.from('wishlists').insert({
-          user_id: user.id,
-          variant_id: currentVariantId,
+        try {
+          await apiClient.post('/wishlist', { variantId: currentVariantId });
+        } catch {
+          const { error } = await supabase.from('wishlists').insert({
+            user_id: user.id,
+            variant_id: currentVariantId,
+          });
+          if (error && error.code !== '23505') throw error;
+        }
+
+        queryClient.setQueryData(['wishlistIds', user.id], (old: any) => {
+          if (!old) return [{ id: 'temp', variant_id: currentVariantId }];
+          if (!old.some((item: any) => item.variant_id === currentVariantId)) {
+            return [...old, { id: 'temp', variant_id: currentVariantId }];
+          }
+          return old;
         });
 
-        if (error && error.code !== '23505') {
-          throw error;
-        }
-
-        if (!error || error.code === '23505') {
-          queryClient.setQueryData(['wishlistIds', user.id], (old: any) => {
-            if (!old) return [{ id: 'temp', variant_id: currentVariantId }];
-            if (!old.some((item: any) => item.variant_id === currentVariantId)) {
-              return [...old, { id: 'temp', variant_id: currentVariantId }];
-            }
-            return old;
-          });
-        }
-
-        if (!error) {
-          toast.success('Added to wishlist', {
-            style: { background: '#F0FDF4', color: '#166534', border: '1px solid #BBF7D0', fontWeight: '600' },
-            icon: <Check className="w-4 h-4 text-[#166534]" />
-          });
-        }
+        toast.success('Added to wishlist', {
+          style: { background: '#F0FDF4', color: '#166534', border: '1px solid #BBF7D0', fontWeight: '600' },
+          icon: <Check className="w-4 h-4 text-[#166534]" />
+        });
       }
-      queryClient.invalidateQueries({ queryKey: ['wishlistIds'] });
-      queryClient.invalidateQueries({ queryKey: ['wishlist'] });
+
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['wishlist'] }),
+        queryClient.invalidateQueries({ queryKey: ['wishlistIds'] }),
+        queryClient.invalidateQueries({ queryKey: ['wishlist-ids'] }),
+      ]);
+      onWishlistToggle?.();
     } catch (err) {
       toast.error('Failed to update wishlist');
     }

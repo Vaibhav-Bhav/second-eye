@@ -151,5 +151,38 @@ export class ShiprocketService {
       return false;
     }
   }
+
+  // 5. Courier Serviceability
+  public static async checkServiceability(
+    deliveryPostcode: string,
+    pickupPostcode = '411014',
+    weight = 0.5,
+    cod = 0
+  ) {
+    try {
+      const token = await this.getToken();
+      const url = `${BASE_URL}/courier/serviceability/?pickup_postcode=${encodeURIComponent(
+        pickupPostcode
+      )}&delivery_postcode=${encodeURIComponent(deliveryPostcode)}&weight=${weight}&cod=${cod}`;
+
+      const response = await fetch(url, {
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        console.warn(`[Shiprocket] Serviceability API returned status ${response.status}`);
+        return null;
+      }
+
+      const data = await response.json();
+      return data?.data || data;
+    } catch (err: any) {
+      console.warn('[Shiprocket] checkServiceability error:', err.message || err);
+      return null;
+    }
+  }
 }
 

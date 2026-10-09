@@ -72,25 +72,55 @@ async function importProducts() {
     const { variants, ...parentProduct } = productData;
 
     try {
-      // Step A: Insert the Parent Product
-      const { data: insertedProduct, error: productError } = await supabase
+      // Step A: Find or Create the Parent Product
+      const { data: existingProduct } = await supabase
         .from('products')
-        .insert([parentProduct])
         .select('id')
-        .single();
+        .eq('model_number', modelNumber)
+        .maybeSingle();
 
-      if (productError) throw productError;
+      let productId = existingProduct?.id;
 
-      // Step B: Attach the new product_id to all variants
+      if (productId) {
+        await supabase
+          .from('products')
+          .update({
+            product_name: parentProduct.name,
+            gender: parentProduct.gender || 'Unisex',
+            frame_shape: parentProduct.frame_shape,
+            frame_material: parentProduct.frame_material,
+            is_active: true,
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', productId);
+      } else {
+        const { data: insertedProduct, error: productError } = await supabase
+          .from('products')
+          .insert([{
+            model_number: modelNumber,
+            product_name: parentProduct.name,
+            gender: parentProduct.gender || 'Unisex',
+            frame_shape: parentProduct.frame_shape,
+            frame_material: parentProduct.frame_material,
+            is_active: true
+          }])
+          .select('id')
+          .single();
+
+        if (productError) throw productError;
+        productId = insertedProduct.id;
+      }
+
+      // Step B: Attach the product_id to all variants
       const variantsToInsert = variants.map(v => ({
         ...v,
-        product_id: insertedProduct.id
+        product_id: productId
       }));
 
-      // Step C: Insert all variants for this product in one bulk operation
+      // Step C: Upsert all variants for this product by SKU
       const { error: variantError } = await supabase
         .from('product_variants')
-        .insert(variantsToInsert);
+        .upsert(variantsToInsert, { onConflict: 'sku' });
 
       if (variantError) throw variantError;
 

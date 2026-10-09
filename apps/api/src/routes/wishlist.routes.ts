@@ -7,6 +7,7 @@ router.use(requireAuth);
 
 router.get('/', getWishlist);
 router.post('/', addToWishlist);
+router.delete('/variant/:variantId', removeFromWishlist);
 router.delete('/:id', removeFromWishlist);
 
 export default router;

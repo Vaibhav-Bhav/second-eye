@@ -212,38 +212,85 @@ export async function processExcelCatalog(
       continue;
     }
 
-    // Upsert product
-    const { data: productData, error: productError } = await supabaseAdmin
+    // Find-or-create product by model number
+    const { data: existingProduct, error: findProductError } = await supabaseAdmin
       .from('products')
-      .upsert(
-        {
-          model_number: modelNumber,
-          product_name: productName,
-          brand_id: brandId,
-          category_id: categoryId,
-          gender,
-          frame_shape: frameShape,
-          frame_material: frameMaterial,
-          is_active: true,
-        },
-        { onConflict: 'model_number', ignoreDuplicates: false }
-      )
       .select('id')
-      .single();
+      .eq('model_number', modelNumber)
+      .maybeSingle();
 
-    if (productError || !productData) {
+    if (findProductError) {
       for (const { rowIndex, row } of group) {
         summary.errorCount++;
         summary.failedRows.push({
           rowNumber: rowIndex,
           sku: getCol(row, 'SKU', 'sku', 'Sku') || '?',
-          reason: `Product upsert: ${productError?.message}`,
+          reason: `Product query failed: ${findProductError.message}`,
         });
       }
       continue;
     }
 
-    const productId = productData.id;
+    let productId = existingProduct?.id;
+
+    if (productId) {
+      // Update existing product
+      const { error: updateErr } = await supabaseAdmin
+        .from('products')
+        .update({
+          product_name: productName,
+          category_id: categoryId,
+          brand_id: brandId,
+          frame_shape: frameShape,
+          frame_material: frameMaterial,
+          gender: gender || 'Unisex',
+          is_active: true,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', productId);
+
+      if (updateErr) {
+        for (const { rowIndex, row } of group) {
+          summary.errorCount++;
+          summary.failedRows.push({
+            rowNumber: rowIndex,
+            sku: getCol(row, 'SKU', 'sku', 'Sku') || '?',
+            reason: `Product update failed: ${updateErr.message}`,
+          });
+        }
+        continue;
+      }
+    } else {
+      // Insert new product
+      const { data: newProduct, error: insertErr } = await supabaseAdmin
+        .from('products')
+        .insert({
+          model_number: modelNumber,
+          product_name: productName,
+          category_id: categoryId,
+          brand_id: brandId,
+          frame_shape: frameShape,
+          frame_material: frameMaterial,
+          gender: gender || 'Unisex',
+          is_active: true,
+        })
+        .select('id')
+        .single();
+
+      if (insertErr || !newProduct) {
+        for (const { rowIndex, row } of group) {
+          summary.errorCount++;
+          summary.failedRows.push({
+            rowNumber: rowIndex,
+            sku: getCol(row, 'SKU', 'sku', 'Sku') || '?',
+            reason: `Product insert failed: ${insertErr?.message}`,
+          });
+        }
+        continue;
+      }
+
+      productId = newProduct.id;
+    }
 
     // 5. Process each variant row
     for (const { rowIndex, row } of group) {

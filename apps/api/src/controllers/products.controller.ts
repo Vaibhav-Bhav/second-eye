@@ -1107,33 +1107,46 @@ export async function getProductReviews(req: Request, res: Response, next: NextF
     }
 
     const list = reviews || [];
-    const reviewCount = list.length;
-    const averageRating = reviewCount > 0
-      ? Number((list.reduce((acc: number, r: any) => acc + (Number(r.rating) || 0), 0) / reviewCount).toFixed(1))
-      : 0;
-
-    const breakdown: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    const total = list.length;
+    const breakdown: Record<number, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
     list.forEach((r: any) => {
       const star = Math.min(5, Math.max(1, Math.round(Number(r.rating) || 5)));
       breakdown[star] = (breakdown[star] || 0) + 1;
     });
+
+    const breakdownPct: Record<number, number> = {
+      5: total ? Math.round((breakdown[5] / total) * 100) : 0,
+      4: total ? Math.round((breakdown[4] / total) * 100) : 0,
+      3: total ? Math.round((breakdown[3] / total) * 100) : 0,
+      2: total ? Math.round((breakdown[2] / total) * 100) : 0,
+      1: total ? Math.round((breakdown[1] / total) * 100) : 0,
+    };
+
+    const avgRating = total > 0
+      ? Number((list.reduce((acc: number, r: any) => acc + (Number(r.rating) || 0), 0) / total).toFixed(1))
+      : 0;
 
     const formattedReviews = list.map((r: any) => ({
       id: r.id,
       rating: Number(r.rating),
       title: r.title || '',
       comment: r.comment || '',
-      images: r.images || [],
+      images: Array.isArray(r.images) ? r.images : [],
       createdAt: r.created_at,
       userName: r.users?.full_name || 'Verified Customer',
     }));
 
-    res.json({
-      success: true,
-      averageRating,
-      reviewCount,
-      breakdown,
+    const responseData = {
+      averageRating: avgRating,
+      reviewCount: total,
+      breakdown: breakdownPct,
       reviews: formattedReviews,
+    };
+
+    return res.json({
+      success: true,
+      data: responseData,
+      ...responseData,
     });
   } catch (err) {
     next(err);
@@ -1154,6 +1167,24 @@ export async function createProductReview(req: Request, res: Response, next: Nex
       throw new ApiError(400, 'BAD_REQUEST', 'Rating must be a number between 1 and 5.');
     }
 
+    // Handle up to 4 user-uploaded review photos to Cloudflare R2
+    const files = (req.files as Express.Multer.File[]) || [];
+    const uploadedUrls: string[] = [];
+
+    for (const file of files) {
+      try {
+        const url = await StorageService.uploadReviewImage(
+          file.buffer,
+          file.originalname,
+          file.mimetype,
+          id
+        );
+        uploadedUrls.push(url);
+      } catch (uploadErr) {
+        console.error('[createProductReview] Failed to upload review image:', uploadErr);
+      }
+    }
+
     const { data, error } = await supabaseAdmin
       .from('product_reviews')
       .insert({
@@ -1163,7 +1194,7 @@ export async function createProductReview(req: Request, res: Response, next: Nex
         rating: numRating,
         title: title ? String(title).trim() : null,
         comment: comment ? String(comment).trim() : '',
-        images: [],
+        images: uploadedUrls,
         is_approved: true,
       })
       .select('*, users!product_reviews_user_id_fkey(full_name)')
@@ -1174,15 +1205,24 @@ export async function createProductReview(req: Request, res: Response, next: Nex
       throw new ApiError(500, 'DB_ERROR', error.message);
     }
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: 'Review submitted successfully.',
+      data: {
+        id: data.id,
+        rating: Number(data.rating),
+        title: data.title || '',
+        comment: data.comment || '',
+        images: Array.isArray(data.images) ? data.images : uploadedUrls,
+        createdAt: data.created_at,
+        userName: data.users?.full_name || 'Verified Customer',
+      },
       review: {
         id: data.id,
         rating: Number(data.rating),
         title: data.title || '',
         comment: data.comment || '',
-        images: data.images || [],
+        images: Array.isArray(data.images) ? data.images : uploadedUrls,
         createdAt: data.created_at,
         userName: data.users?.full_name || 'Verified Customer',
       },
