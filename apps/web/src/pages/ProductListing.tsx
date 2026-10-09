@@ -11,6 +11,7 @@ import ProductCard from '../components/product/ProductCard';
 
 export default function ProductListing() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const searchQuery = searchParams.get('search') || searchParams.get('q');
   const categoryId = searchParams.get('category');
   const gender = searchParams.get('gender');
   const frameShape = searchParams.get('frameShape');
@@ -35,7 +36,6 @@ export default function ProductListing() {
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['ui-products', searchParams.toString()],
     queryFn: async () => {
-      console.log('--- FETCHING PRODUCTS FROM API ---');
       const response = await apiClient.get<{ products: any[], facets: any }>(`/products?${searchParams.toString()}`);
 
       const mapped = response.products.map((p: any) => {
@@ -62,9 +62,9 @@ export default function ProductListing() {
           frameWidth: firstVariant.frameSize || '135mm',
           faceWidth: 'Medium',
           colors,
-          category: 'Category',
+          category: p.categoryName || 'Eyeglasses',
           gender: p.gender || 'Unisex',
-          shape: p.frameShape || 'SQUARE',
+          shape: p.frameShape || 'Square',
           tags: p.isFeatured ? ['Bestseller'] : [],
           imageUrl: primaryImg,
           _raw: p,
@@ -86,12 +86,41 @@ export default function ProductListing() {
     <div className="bg-gray-50 min-h-screen pb-40">
       {/* Elegant Header */}
       <div className="max-w-[1440px] mx-auto px-4 pt-12 pb-4">
-        <h1 className="font-display text-4xl lg:text-5xl font-bold text-neutral-900 mb-2 capitalize tracking-tight">
-          {brand || categoryId || gender || frameShape || 'All Eyewear'}
-        </h1>
-        <p className="text-neutral-500 tracking-wide font-medium">
-          {isLoading ? 'Curating styles...' : `Showing ${products?.length || 0} curated styles`}
-        </p>
+        {searchQuery ? (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-2">
+            <div>
+              <div className="flex items-center gap-3">
+                <h1 className="font-display text-3xl lg:text-4xl font-bold text-neutral-900 tracking-tight">
+                  Showing results for &ldquo;{searchQuery}&rdquo;
+                </h1>
+                <button
+                  onClick={() => {
+                    const newParams = new URLSearchParams(searchParams);
+                    newParams.delete('search');
+                    newParams.delete('q');
+                    setSearchParams(newParams);
+                  }}
+                  className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-neutral-200 text-neutral-700 hover:bg-neutral-300 transition-colors text-xs font-bold"
+                  title="Clear search"
+                >
+                  ✕
+                </button>
+              </div>
+              <p className="text-neutral-500 tracking-wide font-medium mt-1">
+                {isLoading ? 'Searching styles...' : `Found ${products?.length || 0} matching items`}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <>
+            <h1 className="font-display text-4xl lg:text-5xl font-bold text-neutral-900 mb-2 capitalize tracking-tight">
+              {brand || categoryId || gender || frameShape || 'All Eyewear'}
+            </h1>
+            <p className="text-neutral-500 tracking-wide font-medium">
+              {isLoading ? 'Curating styles...' : `Showing ${products?.length || 0} curated styles`}
+            </p>
+          </>
+        )}
       </div>
 
       {/* Main Layout Area */}

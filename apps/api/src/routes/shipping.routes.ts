@@ -1,8 +1,16 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.middleware';
-import { createShipment, getOrderTracking, handleShippingWebhook } from '../controllers/shipping.controller';
+import {
+  createShipment,
+  getOrderTracking,
+  handleShippingWebhook,
+  checkServiceability,
+} from '../controllers/shipping.controller';
 
 const router = Router();
+
+// Pincode serviceability & delivery estimation check
+router.get('/serviceability', checkServiceability);
 
 // Shiprocket webhook callback (unauthenticated server-to-server endpoint)
 router.post('/webhook', handleShippingWebhook);

@@ -183,25 +183,57 @@ export default function ExcelImport({ onClose }: ExcelImportProps) {
         );
       }
 
+      const createdVariants: Array<{ id: string; sku: string; modelNumber: string }> =
+        excelBody.createdVariants || [];
+      const failedRows = excelBody.failedRows || excelBody.data?.failedRows || [];
+      const errorCount = failedRows.length || excelBody.data?.errorCount || 0;
+      const successCount = excelBody.importedCount || excelBody.data?.successCount || createdVariants.length || 0;
+
+      // ── R2 Clutter Guardrail ──
+      // If Stage 1 returns 0 imported variants or encounters errors, HALT IMMEDIATELY.
+      // Display the itemized error table and DO NOT trigger Stage 2 (image uploads to R2).
+      if (createdVariants.length === 0 || errorCount > 0) {
+        setImportResult({
+          successCount,
+          errorCount,
+          failedRows,
+          warnings: excelBody.warnings || excelBody.data?.warnings || [],
+        });
+        setStep('done');
+        queryClient.invalidateQueries({ queryKey: ['products'] });
+        queryClient.invalidateQueries({ queryKey: ['inventory'] });
+        return;
+      }
+
+      // Filter images to only those whose names match successfully created SKUs
+      const createdSkus = new Set(createdVariants.map((v) => v.sku.toLowerCase().trim()));
+      const validImageFiles = imageFiles.filter((file) => {
+        const baseName = stripExt(file.name.toLowerCase().trim());
+        return Array.from(createdSkus).some(
+          (sku) => baseName === sku || baseName.startsWith(sku) || sku.startsWith(baseName)
+        );
+      });
+
       // ── Step 2: Upload Images in Chunks of 5 ──
-      if (imageFiles.length > 0) {
+      if (validImageFiles.length > 0) {
         let completedFiles = 0;
         let uploadedBytes = 0;
+        const validTotalBatches = Math.ceil(validImageFiles.length / BATCH_SIZE);
 
-        for (let i = 0; i < imageFiles.length; i += BATCH_SIZE) {
+        for (let i = 0; i < validImageFiles.length; i += BATCH_SIZE) {
           const batchNumber = Math.floor(i / BATCH_SIZE) + 1;
-          const batchFiles = imageFiles.slice(i, i + BATCH_SIZE);
+          const batchFiles = validImageFiles.slice(i, i + BATCH_SIZE);
           const batchBytes = batchFiles.reduce((acc, f) => acc + f.size, 0);
 
           setUploadProgress({
             stage: 'images',
             completedFiles,
-            totalFiles: imageFiles.length,
+            totalFiles: validImageFiles.length,
             uploadedBytes,
             totalBytes,
             currentBatch: batchNumber,
-            totalBatches,
-            currentStatus: `Uploading batch ${batchNumber} of ${totalBatches} to Cloudflare R2...`,
+            totalBatches: validTotalBatches,
+            currentStatus: `Uploading batch ${batchNumber} of ${validTotalBatches} to Cloudflare R2...`,
           });
 
           const batchFormData = new FormData();
@@ -250,14 +282,14 @@ export default function ExcelImport({ onClose }: ExcelImportProps) {
 
       // ── Step 3: Complete ──
       setImportResult({
-        successCount: excelBody.importedCount || excelBody.data?.successCount || 0,
-        errorCount: excelBody.failedRows?.length || excelBody.data?.errorCount || 0,
-        failedRows: excelBody.failedRows || excelBody.data?.failedRows || [],
+        successCount,
+        errorCount,
+        failedRows,
         warnings: excelBody.warnings || excelBody.data?.warnings || [],
       });
 
       setSuccessToast(
-        `Successfully imported all products and ${imageFiles.length} images to Cloudflare R2!`
+        `Successfully imported all ${successCount} products and ${validImageFiles.length} images to Cloudflare R2!`
       );
       setStep('done');
 

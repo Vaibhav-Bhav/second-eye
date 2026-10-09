@@ -88,15 +88,53 @@ export async function processExcelCatalog(
     supabaseAdmin.from('brands').select('id, brand_name'),
   ]);
 
+  const normalizeStr = (s: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
   const branchMap = new Map<string, string>(
     (branches ?? []).map((b) => [b.branch_name.toLowerCase().trim(), b.id])
   );
-  const categoryMap = new Map<string, string>(
-    (categories ?? []).map((c) => [c.category_name.toLowerCase().trim(), c.id])
-  );
-  const brandMap = new Map<string, string>(
-    (brands ?? []).map((b) => [b.brand_name.toLowerCase().trim(), b.id])
-  );
+  
+  const categoryMap = new Map<string, string>();
+  (categories ?? []).forEach((c) => {
+    categoryMap.set(c.category_name.toLowerCase().trim(), c.id);
+    categoryMap.set(normalizeStr(c.category_name), c.id);
+  });
+  // Category aliases: "Computer Glasses" -> "Computer Lens", "Clip Ons" -> "Clip-ons"
+  const compLensId = categoryMap.get('computerlens') || categoryMap.get('computer lens');
+  if (compLensId) {
+    categoryMap.set('computerglasses', compLensId);
+    categoryMap.set('computer glasses', compLensId);
+  }
+  const clipOnsId = categoryMap.get('clipons') || categoryMap.get('clip-ons');
+  if (clipOnsId) {
+    categoryMap.set('clip ons', clipOnsId);
+    categoryMap.set('clipons', clipOnsId);
+  }
+  const readingId = categoryMap.get('readinglenses') || categoryMap.get('reading lenses');
+  if (readingId) {
+    categoryMap.set('readingglasses', readingId);
+    categoryMap.set('reading glasses', readingId);
+  }
+
+  const brandMap = new Map<string, string>();
+  (brands ?? []).forEach((b) => {
+    brandMap.set(b.brand_name.toLowerCase().trim(), b.id);
+    brandMap.set(normalizeStr(b.brand_name), b.id);
+  });
+
+  const resolveBrandId = (input: string): string | undefined => {
+    if (!input) return undefined;
+    const trimmed = input.toLowerCase().trim();
+    const norm = normalizeStr(input);
+    return brandMap.get(trimmed) || brandMap.get(norm);
+  };
+
+  const resolveCategoryId = (input: string): string | undefined => {
+    if (!input) return undefined;
+    const trimmed = input.toLowerCase().trim();
+    const norm = normalizeStr(input);
+    return categoryMap.get(trimmed) || categoryMap.get(norm);
+  };
 
   // Map uploaded images by lowercase filename without extension
   const imageFileMap = new Map<string, Express.Multer.File>(
@@ -154,8 +192,8 @@ export async function processExcelCatalog(
     const frameShape = getCol(row0, 'Shape', 'shape', 'Frame Shape', 'frame shape', 'frame_shape') || null;
     const frameMaterial = getCol(row0, 'Material', 'material', 'Frame Material', 'frame material', 'frame_material') || null;
 
-    const brandId = brandMap.get(brandName.toLowerCase());
-    const categoryId = categoryMap.get(categoryName.toLowerCase());
+    const brandId = resolveBrandId(brandName);
+    const categoryId = resolveCategoryId(categoryName);
 
     if (!productName || !brandId || !categoryId) {
       for (const { rowIndex, row } of group) {
@@ -475,7 +513,7 @@ export async function uploadBatchImages(req: Request, res: Response, next: NextF
     // Pre-fetch all active product variants to match by SKU
     const { data: variants, error: varErr } = await supabaseAdmin
       .from('product_variants')
-      .select('id, product_id, sku, color, products(product_name)')
+      .select('id, product_id, sku, color, products(product_name, model_number)')
       .eq('is_active', true);
 
     if (varErr) {
@@ -512,17 +550,26 @@ export async function uploadBatchImages(req: Request, res: Response, next: NextF
           .sort((a, b) => b.sku.length - a.sku.length)[0];
       }
 
-      const ext = file.originalname.toLowerCase().match(/\.[^/.]+$/)?.[0] || '.jpg';
-      const r2FileName = matched
-        ? `${matched.product_id}-${matched.id}-${originalBase}${ext}`
-        : `${originalBase}${ext}`;
+      // Extract model number for subfolder organization: products/${modelNumber}/${filename}
+      let modelNumber = (matched?.products as any)?.model_number;
+      if (!modelNumber && matched?.sku) {
+        const parts = matched.sku.split('-');
+        modelNumber = parts.length >= 2 ? `${parts[0]}-${parts[1]}` : parts[0];
+      }
+      if (!modelNumber) {
+        const parts = originalBase.split('-');
+        modelNumber = parts.length >= 2 ? `${parts[0]}-${parts[1]}` : 'general';
+      }
 
-      // Upload to Cloudflare R2
-      const publicUrl = await StorageService.uploadFile(
-        'products',
-        r2FileName,
+      const cleanModel = modelNumber.replace(/[^a-zA-Z0-9_-]/g, '').trim() || 'general';
+      const cleanFileName = file.originalname.replace(/\s+/g, '_');
+
+      // Upload to Cloudflare R2 with model subfolder: products/${cleanModel}/${cleanFileName}
+      const publicUrl = await StorageService.uploadProductImage(
         file.buffer,
-        file.mimetype
+        cleanFileName,
+        file.mimetype,
+        cleanModel
       );
 
       if (matched) {

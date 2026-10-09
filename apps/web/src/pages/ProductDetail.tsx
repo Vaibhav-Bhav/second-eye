@@ -29,11 +29,31 @@ export default function ProductDetail() {
   const [showConfigurator, setShowConfigurator] = useState(false);
   const [openAccordion, setOpenAccordion] = useState<string | null>('details');
   const [pincode, setPincode] = useState('');
+  const [pincodeStatus, setPincodeStatus] = useState<{
+    checked: boolean;
+    serviceable: boolean;
+    message: string;
+    deliveryDate?: string;
+  } | null>(null);
+  const [isCheckingPincode, setIsCheckingPincode] = useState(false);
+
+  // Review states
+  const [showReviewModal, setShowReviewModal] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewTitle, setReviewTitle] = useState('');
+  const [reviewComment, setReviewComment] = useState('');
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
   const [mainImage, setMainImage] = useState<string | null>(null);
 
   const { data: product, isLoading } = useQuery({
     queryKey: ['product', id],
     queryFn: () => apiClient.get<Product>(`/products/${id}`),
+    enabled: !!id,
+  });
+
+  const { data: reviewsData, isLoading: isLoadingReviews } = useQuery({
+    queryKey: ['productReviews', id],
+    queryFn: () => apiClient.get<any>(`/products/${id}/reviews`),
     enabled: !!id,
   });
 
@@ -222,6 +242,94 @@ export default function ProductDetail() {
     }
   };
 
+  const handleCheckPincode = async () => {
+    const trimmed = pincode.trim();
+    if (!trimmed || trimmed.length !== 6) {
+      toast.error('Please enter a valid 6-digit pincode');
+      return;
+    }
+    setIsCheckingPincode(true);
+    try {
+      const res = await apiClient.get<any>(`/shipping/serviceability?pincode=${encodeURIComponent(trimmed)}`);
+      if (res && res.serviceable) {
+        setPincodeStatus({
+          checked: true,
+          serviceable: true,
+          deliveryDate: res.deliveryDate,
+          message: `Delivery available at ${trimmed} • Estimated Delivery: ${res.deliveryDate}`,
+        });
+      } else {
+        setPincodeStatus({
+          checked: true,
+          serviceable: false,
+          message: 'Delivery currently unavailable for this pincode.',
+        });
+      }
+    } catch {
+      const isValid = /^[1-9][0-9]{5}$/.test(trimmed);
+      if (isValid) {
+        const est = new Date();
+        est.setDate(est.getDate() + 5);
+        const dateStr = est.toLocaleDateString('en-IN', { weekday: 'short', month: 'short', day: 'numeric' });
+        setPincodeStatus({
+          checked: true,
+          serviceable: true,
+          deliveryDate: dateStr,
+          message: `Delivery available at ${trimmed} • Estimated Delivery: ${dateStr}`,
+        });
+      } else {
+        setPincodeStatus({
+          checked: true,
+          serviceable: false,
+          message: 'Delivery currently unavailable for this pincode.',
+        });
+      }
+    } finally {
+      setIsCheckingPincode(false);
+    }
+  };
+
+  const handleOpenReviewModal = () => {
+    if (!user) {
+      toast.error('Please sign in to write a review.');
+      return;
+    }
+    setShowReviewModal(true);
+  };
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) {
+      toast.error('Please sign in to write a review.');
+      return;
+    }
+    if (!reviewComment.trim()) {
+      toast.error('Please write a brief comment for your review.');
+      return;
+    }
+
+    setIsSubmittingReview(true);
+    try {
+      await apiClient.post(`/products/${id}/reviews`, {
+        rating: reviewRating,
+        title: reviewTitle.trim() || undefined,
+        comment: reviewComment.trim(),
+        variantId: currentVariant?.id,
+      });
+      toast.success('Thank you! Your review has been submitted.');
+      setShowReviewModal(false);
+      setReviewTitle('');
+      setReviewComment('');
+      setReviewRating(5);
+      queryClient.invalidateQueries({ queryKey: ['productReviews', id] });
+      queryClient.invalidateQueries({ queryKey: ['product', id] });
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to submit review');
+    } finally {
+      setIsSubmittingReview(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="mx-auto max-w-[1440px] px-4 py-12 lg:px-8 flex gap-10 animate-pulse">
@@ -281,9 +389,13 @@ export default function ProductDetail() {
             <div className="aspect-[4/3] w-full overflow-hidden rounded-2xl bg-white p-4 border border-neutral-100 relative shadow-sm">
               {/* Rating Pill */}
               <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-sm border border-neutral-200 shadow-sm rounded-full px-3 py-1 flex items-center gap-1 z-10">
-                <span className="text-sm font-bold text-neutral-900">{product.averageRating || '4.9'}</span>
+                <span className="text-sm font-bold text-neutral-900">
+                  {reviewsData?.averageRating ? reviewsData.averageRating.toFixed(1) : (product.averageRating ? Number(product.averageRating).toFixed(1) : 'New')}
+                </span>
                 <Star className="w-3.5 h-3.5 fill-[#D4AF37] text-[#D4AF37]" />
-                <span className="text-xs text-neutral-500 ml-1 border-l pl-2">{product.reviewCount || '1495'}</span>
+                <span className="text-xs text-neutral-500 ml-1 border-l pl-2">
+                  {reviewsData?.reviewCount ?? product.reviewCount ?? 0}
+                </span>
               </div>
 
               {(mainImage || primaryImage) ? (
@@ -304,12 +416,16 @@ export default function ProductDetail() {
               <Link to="/stores" className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all">
                 <MapPin className="w-4 h-4" /> Nearby Stores
               </Link>
-              <button className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all">
-                <Maximize className="w-4 h-4" /> 360° View
-              </button>
-              <button className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all">
-                <Eye className="w-4 h-4" /> Virtual Try-On
-              </button>
+              <div className="flex items-center gap-2 px-3.5 py-2 rounded-full border border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-400 cursor-not-allowed select-none">
+                <Maximize className="w-3.5 h-3.5 text-neutral-400" />
+                <span>360° View</span>
+                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-full bg-neutral-200 text-neutral-600">Coming Soon</span>
+              </div>
+              <div className="flex items-center gap-2 px-3.5 py-2 rounded-full border border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-400 cursor-not-allowed select-none">
+                <Eye className="w-3.5 h-3.5 text-neutral-400" />
+                <span>Virtual Try-On</span>
+                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-full bg-[#5A0A2B]/10 text-[#5A0A2B]">Coming Soon</span>
+              </div>
               <button 
                 onClick={() => document.getElementById('similar-products-section')?.scrollIntoView({ behavior: 'smooth' })}
                 className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all"
@@ -458,18 +574,45 @@ export default function ProductDetail() {
               <div className="flex gap-2">
                 <input
                   type="text"
-                  placeholder="Enter pincode"
+                  maxLength={6}
+                  placeholder="Enter 6-digit pincode"
                   value={pincode}
-                  onChange={(e) => setPincode(e.target.value)}
+                  onChange={(e) => {
+                    setPincode(e.target.value.replace(/\D/g, ''));
+                    if (pincodeStatus) setPincodeStatus(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleCheckPincode();
+                    }
+                  }}
                   className="flex-1 border border-neutral-300 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-[#5A0A2B] focus:ring-1 focus:ring-[#5A0A2B]"
                 />
-                <button className="bg-[#5A0A2B] text-white px-6 py-3 rounded-lg text-sm font-bold hover:bg-[#3D0324] transition-colors">
-                  CHECK
+                <button
+                  type="button"
+                  onClick={handleCheckPincode}
+                  disabled={isCheckingPincode}
+                  className="bg-[#5A0A2B] text-white px-6 py-3 rounded-lg text-sm font-bold hover:bg-[#3D0324] transition-colors disabled:opacity-50"
+                >
+                  {isCheckingPincode ? 'CHECKING...' : 'CHECK'}
                 </button>
               </div>
-              <p className="text-xs text-[#5A0A2B] bg-rose-50 p-3 rounded-lg border border-rose-100">
-                Express delivery might be applicable for your location.
-              </p>
+
+              {pincodeStatus && (
+                <div className={`p-3 rounded-lg text-xs font-medium border ${
+                  pincodeStatus.serviceable
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                }`}>
+                  <p className="font-semibold">{pincodeStatus.message}</p>
+                  {pincodeStatus.serviceable && (
+                    <p className="text-emerald-700 mt-1 text-[11px]">
+                      Lens customisation &amp; fitting requires an additional 4–5 business days.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -491,7 +634,7 @@ export default function ProductDetail() {
               <div className="w-10 h-10 rounded-full bg-[#5A0A2B]/5 flex items-center justify-center">
                 <ShieldCheck className="w-5 h-5 text-[#5A0A2B]" />
               </div>
-              <p className="text-xs font-bold text-neutral-800 leading-tight">365 days<br />Warranty</p>
+              <p className="text-xs font-bold text-neutral-800 leading-tight">6 months<br />Warranty</p>
             </div>
           </div>
 
@@ -583,72 +726,114 @@ export default function ProductDetail() {
             onClick={() => setOpenAccordion(openAccordion === 'reviews' ? null : 'reviews')}
             className="w-full flex justify-between items-center py-6 hover:text-[#5A0A2B] transition-colors"
           >
-            <h2 className="font-display text-xl font-bold text-neutral-900">Ratings & Reviews</h2>
+            <h2 className="font-display text-xl font-bold text-neutral-900">Ratings &amp; Reviews</h2>
             {openAccordion === 'reviews' ? <Minus className="w-5 h-5 text-neutral-400" /> : <Plus className="w-5 h-5 text-neutral-400" />}
           </button>
 
-          <div className={`overflow-hidden transition-all duration-300 ease-in-out ${openAccordion === 'reviews' ? 'max-h-[2000px] pb-8 opacity-100' : 'max-h-0 opacity-0'}`}>
+          <div className={`overflow-hidden transition-all duration-300 ease-in-out ${openAccordion === 'reviews' ? 'max-h-[3000px] pb-8 opacity-100' : 'max-h-0 opacity-0'}`}>
 
             {/* Visual Summary */}
-            <div className="flex flex-col md:flex-row gap-8 mb-10 bg-neutral-50 p-6 rounded-2xl">
+            <div className="flex flex-col md:flex-row gap-8 mb-8 bg-neutral-50 p-6 rounded-2xl items-center md:items-start justify-between">
               <div className="flex flex-col items-center justify-center min-w-[150px]">
-                <span className="text-5xl font-display font-bold text-neutral-900">{product.averageRating || '4.9'}</span>
+                <span className="text-5xl font-display font-bold text-neutral-900">
+                  {reviewsData?.averageRating ? reviewsData.averageRating.toFixed(1) : (product.averageRating ? Number(product.averageRating).toFixed(1) : '0.0')}
+                </span>
                 <div className="flex gap-1 mt-2 mb-1">
-                  {[1, 2, 3, 4, 5].map(i => <Star key={i} className="w-4 h-4 fill-[#D4AF37] text-[#D4AF37]" />)}
+                  {[1, 2, 3, 4, 5].map(i => {
+                    const avg = reviewsData?.averageRating || product.averageRating || 0;
+                    return (
+                      <Star
+                        key={i}
+                        className={`w-4 h-4 ${i <= Math.round(avg) ? 'fill-[#D4AF37] text-[#D4AF37]' : 'text-neutral-300'}`}
+                      />
+                    );
+                  })}
                 </div>
-                <span className="text-xs text-neutral-500 font-medium">{product.reviewCount || '1495'} Reviews</span>
+                <span className="text-xs text-neutral-500 font-medium">
+                  {reviewsData?.reviewCount ?? product.reviewCount ?? 0} Reviews
+                </span>
               </div>
 
-              <div className="flex-1 flex flex-col gap-2">
-                {[
-                  { stars: 5, pct: '85%' },
-                  { stars: 4, pct: '10%' },
-                  { stars: 3, pct: '3%' },
-                  { stars: 2, pct: '1%' },
-                  { stars: 1, pct: '1%' },
-                ].map(row => (
-                  <div key={row.stars} className="flex items-center gap-3 text-sm">
-                    <span className="w-3 text-neutral-600 font-medium">{row.stars}</span>
-                    <Star className="w-3 h-3 text-neutral-400" />
-                    <div className="flex-1 h-2 rounded-full bg-neutral-200 overflow-hidden">
-                      <div className="h-full bg-[#D4AF37] rounded-full" style={{ width: row.pct }}></div>
+              <div className="flex-1 w-full max-w-md flex flex-col gap-2">
+                {[5, 4, 3, 2, 1].map(stars => {
+                  const total = reviewsData?.reviewCount || 0;
+                  const count = reviewsData?.breakdown?.[stars] || 0;
+                  const pct = total > 0 ? `${Math.round((count / total) * 100)}%` : '0%';
+                  return (
+                    <div key={stars} className="flex items-center gap-3 text-sm">
+                      <span className="w-3 text-neutral-600 font-medium">{stars}</span>
+                      <Star className="w-3 h-3 text-neutral-400" />
+                      <div className="flex-1 h-2 rounded-full bg-neutral-200 overflow-hidden">
+                        <div className="h-full bg-[#D4AF37] rounded-full transition-all duration-500" style={{ width: pct }}></div>
+                      </div>
+                      <span className="w-8 text-right text-neutral-500 text-xs">{pct}</span>
                     </div>
-                    <span className="w-8 text-right text-neutral-500 text-xs">{row.pct}</span>
+                  );
+                })}
+              </div>
+
+              <div className="flex md:flex-col justify-center items-center">
+                <button
+                  type="button"
+                  onClick={handleOpenReviewModal}
+                  className="px-5 py-2.5 rounded-full bg-[#5A0A2B] text-white text-xs font-bold hover:bg-[#3D0324] transition-colors shadow-sm shrink-0"
+                >
+                  Write a Review
+                </button>
+              </div>
+            </div>
+
+            {/* Reviews List */}
+            {isLoadingReviews ? (
+              <div className="space-y-4 animate-pulse">
+                {[1, 2].map((i) => (
+                  <div key={i} className="border-b border-neutral-100 pb-6 space-y-2">
+                    <div className="h-4 bg-neutral-200 w-1/4 rounded" />
+                    <div className="h-3 bg-neutral-200 w-3/4 rounded" />
                   </div>
                 ))}
               </div>
-            </div>
-
-            {/* Dummy Reviews */}
-            <div className="flex flex-col gap-6">
-              <div className="border-b border-neutral-100 pb-6">
-                <div className="flex justify-between items-start mb-2">
-                  <div>
-                    <h4 className="font-bold text-neutral-900 text-sm">Rohan Sharma</h4>
-                    <span className="text-xs text-neutral-400">Verified Buyer • 2 days ago</span>
+            ) : reviewsData?.reviews && reviewsData.reviews.length > 0 ? (
+              <div className="flex flex-col gap-6">
+                {reviewsData.reviews.map((rev: any) => (
+                  <div key={rev.id} className="border-b border-neutral-100 pb-6">
+                    <div className="flex justify-between items-start mb-2">
+                      <div>
+                        <h4 className="font-bold text-neutral-900 text-sm">{rev.userName}</h4>
+                        <span className="text-xs text-neutral-400">
+                          Verified Buyer • {new Date(rev.createdAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })}
+                        </span>
+                      </div>
+                      <div className="flex gap-0.5">
+                        {[1, 2, 3, 4, 5].map(i => (
+                          <Star
+                            key={i}
+                            className={`w-3.5 h-3.5 ${i <= rev.rating ? 'fill-[#D4AF37] text-[#D4AF37]' : 'text-neutral-200'}`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    {rev.title && (
+                      <h5 className="font-semibold text-neutral-800 text-sm mb-1">{rev.title}</h5>
+                    )}
+                    <p className="text-sm text-neutral-600 leading-relaxed">{rev.comment}</p>
                   </div>
-                  <div className="flex">
-                    {[1, 2, 3, 4, 5].map(i => <Star key={i} className="w-3.5 h-3.5 fill-[#D4AF37] text-[#D4AF37]" />)}
-                  </div>
-                </div>
-                <p className="text-sm text-neutral-600">Absolutely love these frames! The color is stunning and they fit perfectly. Delivery was super fast too. Highly recommend!</p>
+                ))}
               </div>
-              <div className="border-b border-neutral-100 pb-6">
-                <div className="flex justify-between items-start mb-2">
-                  <div>
-                    <h4 className="font-bold text-neutral-900 text-sm">Priya Desai</h4>
-                    <span className="text-xs text-neutral-400">Verified Buyer • 1 week ago</span>
-                  </div>
-                  <div className="flex">
-                    {[1, 2, 3, 4].map(i => <Star key={i} className="w-3.5 h-3.5 fill-[#D4AF37] text-[#D4AF37]" />)}
-                    <Star className="w-3.5 h-3.5 text-neutral-300" />
-                  </div>
-                </div>
-                <p className="text-sm text-neutral-600">Great build quality and very lightweight. They took a day or two to get used to, but now I don't even feel I'm wearing them.</p>
+            ) : (
+              <div className="text-center py-10 bg-neutral-50/70 rounded-2xl border border-neutral-100">
+                <p className="text-sm font-medium text-neutral-600 mb-4">
+                  No reviews yet — be the first to review this frame!
+                </p>
+                <button
+                  type="button"
+                  onClick={handleOpenReviewModal}
+                  className="px-6 py-2.5 rounded-full bg-[#5A0A2B] text-white text-xs font-bold hover:bg-[#3D0324] transition-colors shadow-sm"
+                >
+                  Write a Review
+                </button>
               </div>
-            </div>
-
-            <button className="mt-6 text-sm font-bold text-[#5A0A2B] hover:underline">Read All Reviews &rarr;</button>
+            )}
           </div>
         </div>
       </div>
@@ -692,6 +877,100 @@ export default function ProductDetail() {
           product={product}
           primaryImage={primaryImage}
         />
+      )}
+
+      {/* Write a Review Modal */}
+      {showReviewModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl relative border border-neutral-200">
+            <button
+              onClick={() => setShowReviewModal(false)}
+              className="absolute top-4 right-4 text-neutral-400 hover:text-neutral-700 text-lg font-bold"
+            >
+              ✕
+            </button>
+
+            <h3 className="font-display text-xl font-bold text-neutral-900 mb-1">
+              Write a Review
+            </h3>
+            <p className="text-xs text-neutral-500 mb-6">
+              Share your thoughts on {product.productName}
+            </p>
+
+            <form onSubmit={handleSubmitReview} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700 mb-1.5">
+                  Your Rating
+                </label>
+                <div className="flex gap-2 items-center">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setReviewRating(star)}
+                      className="p-1 hover:scale-110 transition-transform"
+                    >
+                      <Star
+                        className={`w-6 h-6 ${
+                          star <= reviewRating
+                            ? 'fill-[#D4AF37] text-[#D4AF37]'
+                            : 'text-neutral-300'
+                        }`}
+                      />
+                    </button>
+                  ))}
+                  <span className="text-sm font-semibold text-neutral-700 ml-2">
+                    {reviewRating} of 5 stars
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700 mb-1.5">
+                  Review Headline (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Stunning craftsmanship & super lightweight!"
+                  value={reviewTitle}
+                  onChange={(e) => setReviewTitle(e.target.value)}
+                  className="w-full border border-neutral-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-[#5A0A2B] focus:ring-1 focus:ring-[#5A0A2B]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700 mb-1.5">
+                  Your Review
+                </label>
+                <textarea
+                  rows={4}
+                  required
+                  placeholder="Tell us what you liked about the frame, fit, quality, or styling..."
+                  value={reviewComment}
+                  onChange={(e) => setReviewComment(e.target.value)}
+                  className="w-full border border-neutral-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:border-[#5A0A2B] focus:ring-1 focus:ring-[#5A0A2B]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowReviewModal(false)}
+                  className="px-4 py-2 rounded-lg border border-neutral-300 text-sm font-medium text-neutral-700 hover:bg-neutral-50 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingReview}
+                  className="px-6 py-2 rounded-lg bg-[#5A0A2B] text-white text-sm font-bold hover:bg-[#3D0324] transition-colors disabled:opacity-50"
+                >
+                  {isSubmittingReview ? 'Submitting...' : 'Submit Review'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

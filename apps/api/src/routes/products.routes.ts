@@ -17,6 +17,8 @@ import {
   deleteProductImage,
   getSimilarProducts,
   getFaceShapeRecommendations,
+  getProductReviews,
+  createProductReview,
 } from '../controllers/products.controller';
 import {
   importProducts,
@@ -83,6 +85,8 @@ router.get('/:id', getProductById);                     // 4.2 Get Product Detai
 router.get('/:id/variants', getProductVariants);        // 4.3 Get Product Variants
 router.get('/:id/related', getRelatedProducts);         // 4.4 Get Related Products
 router.get('/:id/similar', getSimilarProducts);         // Fallback logic similarity
+router.get('/:id/reviews', getProductReviews);          // Real customer reviews & stats
+router.post('/:id/reviews', requireAuth, createProductReview); // Submit product review
 
 // Create a schema that allows variants array and supports categoryId/category_id & brandId/brand_id as UUID or name
 const createProductSchema = z.object({

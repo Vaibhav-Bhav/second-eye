@@ -14,12 +14,17 @@ export class StorageService {
    * Upload buffer to Cloudflare R2 and return the public URL
    */
   public static async uploadBuffer(
-    folder: 'products' | 'prescriptions' | 'invoices' | 'misc',
+    folder: 'products' | 'prescriptions' | 'invoices' | 'misc' | string,
     fileName: string,
     buffer: Buffer,
-    contentType: string
+    contentType: string,
+    subfolder?: string
   ): Promise<string> {
-    const key = `${folder}/${Date.now()}-${fileName.replace(/\s+/g, '_')}`;
+    const cleanFileName = fileName.replace(/\s+/g, '_').replace(/^\/+/, '');
+    const cleanSubfolder = subfolder ? subfolder.replace(/^\/+|\/+$/g, '').trim() : '';
+    const key = cleanSubfolder
+      ? `${folder}/${cleanSubfolder}/${cleanFileName}`
+      : `${folder}/${cleanFileName}`;
 
     await r2Client.send(
       new PutObjectCommand({
@@ -30,20 +35,35 @@ export class StorageService {
       })
     );
 
-    const publicDomain = (process.env.R2_PUBLIC_DOMAIN || '').replace(/\/+$/, '');
+    const publicDomain = (process.env.R2_PUBLIC_DOMAIN || 'https://assets.secondeye.in').replace(/\/+$/, '');
     return `${publicDomain}/${key}`;
+  }
+
+  /**
+   * Dedicated helper for product images with model subfolder:
+   * products/${modelNumber}/${fileName}
+   */
+  public static async uploadProductImage(
+    buffer: Buffer,
+    fileName: string,
+    contentType: string,
+    modelNumber?: string
+  ): Promise<string> {
+    const cleanModel = (modelNumber || 'general').replace(/[^a-zA-Z0-9_-]/g, '').trim() || 'general';
+    return this.uploadBuffer('products', fileName, buffer, contentType, cleanModel);
   }
 
   /**
    * Alias for uploadBuffer (matches StorageService.uploadFile)
    */
   public static async uploadFile(
-    folder: 'products' | 'prescriptions' | 'invoices' | 'misc',
+    folder: 'products' | 'prescriptions' | 'invoices' | 'misc' | string,
     fileName: string,
     buffer: Buffer,
-    contentType: string
+    contentType: string,
+    subfolder?: string
   ): Promise<string> {
-    return this.uploadBuffer(folder, fileName, buffer, contentType);
+    return this.uploadBuffer(folder, fileName, buffer, contentType, subfolder);
   }
 
   /**
@@ -57,7 +77,7 @@ export class StorageService {
         const parsed = new URL(key);
         key = parsed.pathname.replace(/^\/+/, '');
       } else {
-        const publicDomain = (process.env.R2_PUBLIC_DOMAIN || '').replace(/\/+$/, '');
+        const publicDomain = (process.env.R2_PUBLIC_DOMAIN || 'https://assets.secondeye.in').replace(/\/+$/, '');
         if (publicDomain && key.startsWith(publicDomain)) {
           key = key.slice(publicDomain.length).replace(/^\/+/, '');
         }

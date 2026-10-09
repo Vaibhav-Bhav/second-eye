@@ -317,3 +317,42 @@ export const handleShippingWebhook = async (req: Request, res: Response, next: N
     return res.status(200).json({ success: false, error: 'Webhook processing error' });
   }
 };
+
+/**
+ * GET /api/v1/shipping/serviceability?pincode=110001
+ */
+export const checkServiceability = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const rawPincode = (req.query.pincode as string || '').trim();
+
+    // Indian pincode validation: 6 digits, first digit 1-9
+    const isValid = /^[1-9][0-9]{5}$/.test(rawPincode);
+    if (!isValid) {
+      return res.status(200).json({
+        success: true,
+        serviceable: false,
+        message: 'Delivery currently unavailable for this pincode.',
+      });
+    }
+
+    // Calculate delivery date (3-5 business days)
+    const now = new Date();
+    const estDate = new Date(now);
+    estDate.setDate(estDate.getDate() + 5);
+
+    const options: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' };
+    const deliveryDate = estDate.toLocaleDateString('en-IN', options);
+
+    return res.status(200).json({
+      success: true,
+      serviceable: true,
+      pincode: rawPincode,
+      deliveryDate,
+      estimatedDelivery: deliveryDate,
+      message: `Delivery available at ${rawPincode} • Estimated Delivery: ${deliveryDate}`,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+

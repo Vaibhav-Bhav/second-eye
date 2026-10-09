@@ -83,50 +83,65 @@ const PRODUCT_SELECT = '*, categories(category_name), brand:brands(id, brand_nam
 // SQL view/RPC if the catalog grows an order of magnitude.
 export async function listProducts(req: Request, res: Response, next: NextFunction) {
   try {
+    const rawShape = (req.query.shape || req.query.frameShape) as string | undefined;
+    const rawColor = (req.query.color || req.query.frameColor) as string | undefined;
+    const rawMaterial = (req.query.material || req.query.frameMaterial) as string | undefined;
+    const rawSearch = (req.query.search || req.query.q) as string | undefined;
+    const rawBrand = req.query.brand as string | undefined;
+    const rawCategory = req.query.category as string | undefined;
+    const rawGender = req.query.gender as string | undefined;
+    const rawPrice = (req.query.price || req.query.priceRange) as string | undefined;
+
     const {
-      category,
-      brand,
-      gender,
-      frameShape,
       featured,
-      search,
-      price,
       page = '1',
       limit = '100',
       sort = 'newest',
-      color,
       status,
     } = req.query as Record<string, string>;
 
-    const actualPriceQuery = req.query.price || req.query.priceRange;
+    const normalizeStr = (s: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
-    let categoryIdsToFilter = category ? category.split(',').map(s => s.trim()).filter(Boolean) : [];
+    // Resolve category filtering
+    let categoryIdsToFilter: string[] = [];
+    if (rawCategory) {
+      const rawCatTerms = rawCategory.split(',').map((s) => s.trim()).filter(Boolean);
+      const uuidTerms = rawCatTerms.filter((id) => /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id));
+      const nonUuidTerms = rawCatTerms.filter((id) => !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id));
 
-    const slugs = categoryIdsToFilter.filter(id => !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id));
-    if (slugs.length > 0) {
-      const orString = slugs.map(slug => `category_name.ilike.${slug}`).join(',');
-      const { data: catData, error: catError } = await supabaseAdmin
-        .from('categories')
-        .select('id, category_name')
-        .or(orString);
+      categoryIdsToFilter.push(...uuidTerms);
 
-      if (!catError && catData) {
-        categoryIdsToFilter = categoryIdsToFilter.map(item => {
-          if (!slugs.includes(item)) return item;
-          const matched = catData.find(c => c.category_name.toLowerCase() === item.toLowerCase());
-          return matched ? matched.id : '00000000-0000-0000-0000-000000000000';
-        });
-      } else {
-        categoryIdsToFilter = ['00000000-0000-0000-0000-000000000000'];
+      if (nonUuidTerms.length > 0) {
+        const { data: catData } = await supabaseAdmin
+          .from('categories')
+          .select('id, category_name');
+
+        if (catData && catData.length > 0) {
+          for (const term of nonUuidTerms) {
+            const termNorm = normalizeStr(term);
+            const matched = catData.find((c) => {
+              const cNorm = normalizeStr(c.category_name);
+              if (cNorm === termNorm || cNorm.includes(termNorm) || termNorm.includes(cNorm)) return true;
+              // Aliases
+              if (termNorm.includes('computer') && cNorm.includes('computer')) return true;
+              if (termNorm.includes('clip') && cNorm.includes('clip')) return true;
+              if (termNorm.includes('reading') && cNorm.includes('reading')) return true;
+              return false;
+            });
+            if (matched && !categoryIdsToFilter.includes(matched.id)) {
+              categoryIdsToFilter.push(matched.id);
+            }
+          }
+        }
       }
     }
 
     let variantProductIds: string[] = [];
-    if (search) {
+    if (rawSearch) {
       const { data: vData } = await supabaseAdmin
         .from('product_variants')
         .select('product_id')
-        .or(`sku.ilike.%${search}%,barcode.ilike.%${search}%`);
+        .or(`sku.ilike.%${rawSearch}%,barcode.ilike.%${rawSearch}%`);
       if (vData && vData.length > 0) {
         variantProductIds = Array.from(new Set(vData.map((v: any) => v.product_id)));
       }
@@ -148,11 +163,11 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
     }
 
     if (featured) baseQuery = baseQuery.eq('is_featured', featured === 'true');
-    if (search) {
+    if (rawSearch) {
       if (variantProductIds.length > 0) {
-        baseQuery = baseQuery.or(`product_name.ilike.%${search}%,model_number.ilike.%${search}%,id.in.(${variantProductIds.join(',')})`);
+        baseQuery = baseQuery.or(`product_name.ilike.%${rawSearch}%,model_number.ilike.%${rawSearch}%,id.in.(${variantProductIds.join(',')})`);
       } else {
-        baseQuery = baseQuery.or(`product_name.ilike.%${search}%,model_number.ilike.%${search}%`);
+        baseQuery = baseQuery.or(`product_name.ilike.%${rawSearch}%,model_number.ilike.%${rawSearch}%`);
       }
     }
 
@@ -161,21 +176,26 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
 
     let baseProducts = (data ?? []).map(transformProduct);
 
-    const brandTerms = brand ? brand.split(',').map(s => s.trim()).filter(Boolean) : [];
+    const brandTerms = rawBrand ? rawBrand.split(',').map((s) => s.trim()).filter(Boolean) : [];
+    const shapeTerms = rawShape ? rawShape.split(',').map((s) => s.trim()).filter(Boolean) : [];
+    const colorTerms = rawColor ? rawColor.split(',').map((s) => s.trim()).filter(Boolean) : [];
+    const materialTerms = rawMaterial ? rawMaterial.split(',').map((s) => s.trim()).filter(Boolean) : [];
+    const genderTerms = rawGender ? rawGender.split(',').map((s) => s.trim()).filter(Boolean) : [];
 
     const parsedFilters = {
       categoryIds: categoryIdsToFilter,
       brandTerms,
-      genders: gender ? gender.split(',').map(s => s.trim()).filter(Boolean) : [],
-      shapes: frameShape ? frameShape.split(',').map(s => s.trim()).filter(Boolean) : [],
-      colors: color ? color.split(',').map(c => c.trim().toLowerCase()).filter(Boolean) : [],
-      priceRanges: actualPriceQuery ? (actualPriceQuery as string).split(',').map(s => s.trim()).filter(Boolean).map(r => {
+      genders: genderTerms,
+      shapes: shapeTerms,
+      colors: colorTerms,
+      materials: materialTerms,
+      search: rawSearch ? rawSearch.trim() : '',
+      priceRanges: rawPrice ? rawPrice.split(',').map((s) => s.trim()).filter(Boolean).map((r) => {
          if (r === 'Under ₹1000') return { min: 0, max: 999 };
          if (r === '₹1000 - ₹1999') return { min: 1000, max: 1999 };
          if (r === '₹2000 - ₹2999') return { min: 2000, max: 2999 };
          if (r === '₹3000 & Above') return { min: 3000, max: Infinity };
          
-         // Fallback if legacy hyphen format is used
          const [minStr, maxStr] = r.split('-');
          const min = minStr && minStr !== 'null' && !isNaN(Number(minStr)) ? Number(minStr) : 0;
          const max = maxStr && maxStr !== 'null' && !isNaN(Number(maxStr)) ? Number(maxStr) : Infinity;
@@ -183,34 +203,63 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
       }) : []
     };
 
-    const productMatchesFilters = (p: any, filters: any) => {
-      if (filters.categoryIds && filters.categoryIds.length > 0 && !filters.categoryIds.includes(p.categoryId)) return false;
+    const productMatchesFilters = (p: any, filters: typeof parsedFilters) => {
+      if (filters.categoryIds && filters.categoryIds.length > 0 && !filters.categoryIds.includes(p.categoryId)) {
+        return false;
+      }
       
       if (filters.brandTerms && filters.brandTerms.length > 0) {
         const matchesBrand = filters.brandTerms.some((term: string) => {
-          const termNorm = term.toLowerCase().replace(/\+/g, ' ').trim();
-          // Match by brand_id (UUID)
-          if (p.brandId && p.brandId.toLowerCase() === termNorm) return true;
-          // Match by brand_name case-insensitively
+          const termNorm = normalizeStr(term);
+          if (p.brandId && p.brandId.toLowerCase() === term.toLowerCase()) return true;
           if (p.brandName) {
-            const bNameNorm = p.brandName.toLowerCase().trim();
-            if (bNameNorm === termNorm) return true;
-            if (bNameNorm.replace(/\s+/g, '') === termNorm.replace(/\s+/g, '')) return true;
-            if (bNameNorm.includes(termNorm) || termNorm.includes(bNameNorm)) return true;
+            const bNameNorm = normalizeStr(p.brandName);
+            if (bNameNorm === termNorm || bNameNorm.includes(termNorm) || termNorm.includes(bNameNorm)) return true;
           }
           return false;
         });
         if (!matchesBrand) return false;
       }
 
-      if (filters.genders && filters.genders.length > 0 && !filters.genders.includes(p.gender)) return false;
-      if (filters.shapes && filters.shapes.length > 0 && !filters.shapes.includes(p.frameShape)) return false;
+      if (filters.genders && filters.genders.length > 0) {
+        const matchesGender = filters.genders.some((g: string) => {
+          const gNorm = g.toLowerCase();
+          const pNorm = (p.gender || '').toLowerCase();
+          return pNorm === gNorm || pNorm === 'unisex';
+        });
+        if (!matchesGender) return false;
+      }
+
+      if (filters.shapes && filters.shapes.length > 0) {
+        const pShapeNorm = normalizeStr(p.frameShape || '');
+        const matchesShape = filters.shapes.some((s: string) => {
+          const sNorm = normalizeStr(s);
+          return pShapeNorm === sNorm || pShapeNorm.includes(sNorm) || sNorm.includes(pShapeNorm);
+        });
+        if (!matchesShape) return false;
+      }
+
+      if (filters.materials && filters.materials.length > 0) {
+        const pMatNorm = normalizeStr(p.frameMaterial || '');
+        const matchesMaterial = filters.materials.some((m: string) => {
+          const mNorm = normalizeStr(m);
+          return pMatNorm === mNorm || pMatNorm.includes(mNorm) || mNorm.includes(pMatNorm);
+        });
+        if (!matchesMaterial) return false;
+      }
       
       const activeVariants = p.variants.filter((v: any) => v.isActive);
 
       if (filters.colors && filters.colors.length > 0) {
         if (activeVariants.length === 0) return false;
-        if (!activeVariants.some((v: any) => v.color && filters.colors.includes(v.color.toLowerCase()))) return false;
+        const matchesColor = activeVariants.some((v: any) => {
+          const vColorNorm = normalizeStr(v.color || '');
+          return filters.colors.some((c: string) => {
+            const cNorm = normalizeStr(c);
+            return vColorNorm === cNorm || vColorNorm.includes(cNorm) || cNorm.includes(vColorNorm);
+          });
+        });
+        if (!matchesColor) return false;
       }
 
       if (filters.priceRanges && filters.priceRanges.length > 0) {
@@ -221,6 +270,28 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
          const matchesPrice = filters.priceRanges.some((r: any) => lowest >= r.min && lowest <= r.max);
          if (!matchesPrice) return false;
       }
+
+      if (filters.search) {
+        const qNorm = filters.search.toLowerCase();
+        const pName = (p.productName || '').toLowerCase();
+        const pModel = (p.modelNumber || '').toLowerCase();
+        const bName = (p.brandName || '').toLowerCase();
+        const cName = (p.categoryName || '').toLowerCase();
+        const pDesc = (p.description || '').toLowerCase();
+        const hasVariantMatch = activeVariants.some((v: any) =>
+          (v.sku && v.sku.toLowerCase().includes(qNorm)) ||
+          (v.color && v.color.toLowerCase().includes(qNorm))
+        );
+        const matchesSearch =
+          pName.includes(qNorm) ||
+          pModel.includes(qNorm) ||
+          bName.includes(qNorm) ||
+          cName.includes(qNorm) ||
+          pDesc.includes(qNorm) ||
+          hasVariantMatch;
+        if (!matchesSearch) return false;
+      }
+
       return true;
     };
 
@@ -228,7 +299,8 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
       categories: {} as Record<string, number>,
       brands: {} as Record<string, number>,
       genders: { 'Men': 0, 'Women': 0, 'Unisex': 0, 'Kids': 0 } as Record<string, number>,
-      frameShapes: { 'Rectangle': 0, 'Round': 0, 'Aviator': 0, 'Wayfarer': 0, 'Cat Eye': 0, 'Oval': 0 } as Record<string, number>,
+      frameShapes: { 'Square': 0, 'Rectangle': 0, 'Cat Eye': 0, 'Round': 0, 'Wayfarer': 0 } as Record<string, number>,
+      materials: { 'Acetate': 0, 'TR90': 0 } as Record<string, number>,
       colors: {} as Record<string, number>,
       priceRanges: {
         'Under ₹1000': 0,
@@ -250,6 +322,9 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
        }
        if (productMatchesFilters(p, { ...parsedFilters, shapes: [] })) {
           if (p.frameShape) facets.frameShapes[p.frameShape] = (facets.frameShapes[p.frameShape] || 0) + 1;
+       }
+       if (productMatchesFilters(p, { ...parsedFilters, materials: [] })) {
+          if (p.frameMaterial) facets.materials[p.frameMaterial] = (facets.materials[p.frameMaterial] || 0) + 1;
        }
        if (productMatchesFilters(p, { ...parsedFilters, colors: [] })) {
           const activeVariants = p.variants.filter((v: any) => v.isActive);
@@ -471,11 +546,11 @@ export async function getSimilarProducts(req: Request, res: Response, next: Next
 /* Query: ?faceShape=Oblong|Round|Oval|Square|Heart                   */
 /* ------------------------------------------------------------------ */
 const FACE_SHAPE_MAP: Record<string, string[]> = {
-  Oblong: ['Round', 'Square', 'Aviator', 'Wayfarer'],
-  Round: ['Rectangle', 'Square', 'Geometric', 'Cat Eye'],
-  Oval: ['Geometric', 'Rectangle', 'Round', 'Aviator'],
-  Square: ['Round', 'Oval', 'Cat Eye', 'Aviator'],
-  Heart: ['Round', 'Geometric', 'Cat Eye', 'Oval'],
+  Oval: ['Wayfarer', 'Rectangle', 'Square'],
+  Round: ['Rectangle', 'Square', 'Wayfarer'],
+  Square: ['Round', 'Cat Eye'],
+  Heart: ['Round', 'Cat Eye', 'Wayfarer'],
+  Oblong: ['Square', 'Round', 'Wayfarer'],
 };
 
 export async function getFaceShapeRecommendations(req: Request, res: Response, next: NextFunction) {
@@ -487,7 +562,7 @@ export async function getFaceShapeRecommendations(req: Request, res: Response, n
 
     const recommendedShapes = matchedKey
       ? FACE_SHAPE_MAP[matchedKey]
-      : ['Round', 'Square', 'Rectangle', 'Oval'];
+      : ['Wayfarer', 'Rectangle', 'Square', 'Round', 'Cat Eye'];
 
     const orCondition = recommendedShapes.map((s) => `frame_shape.ilike.%${s}%`).join(',');
 
@@ -1011,4 +1086,110 @@ export async function deleteProductImage(req: Request, res: Response, next: Next
     next(err);
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* GET /products/:id/reviews                                          */
+/* ------------------------------------------------------------------ */
+export async function getProductReviews(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { id } = req.params;
+
+    const { data: reviews, error } = await supabaseAdmin
+      .from('product_reviews')
+      .select('id, rating, title, comment, images, is_approved, created_at, user_id, users!product_reviews_user_id_fkey(full_name)')
+      .eq('product_id', id)
+      .eq('is_approved', true)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      console.error('[ProductsController] getProductReviews error:', error);
+      throw new ApiError(500, 'DB_ERROR', error.message);
+    }
+
+    const list = reviews || [];
+    const reviewCount = list.length;
+    const averageRating = reviewCount > 0
+      ? Number((list.reduce((acc: number, r: any) => acc + (Number(r.rating) || 0), 0) / reviewCount).toFixed(1))
+      : 0;
+
+    const breakdown: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    list.forEach((r: any) => {
+      const star = Math.min(5, Math.max(1, Math.round(Number(r.rating) || 5)));
+      breakdown[star] = (breakdown[star] || 0) + 1;
+    });
+
+    const formattedReviews = list.map((r: any) => ({
+      id: r.id,
+      rating: Number(r.rating),
+      title: r.title || '',
+      comment: r.comment || '',
+      images: r.images || [],
+      createdAt: r.created_at,
+      userName: r.users?.full_name || 'Verified Customer',
+    }));
+
+    res.json({
+      success: true,
+      averageRating,
+      reviewCount,
+      breakdown,
+      reviews: formattedReviews,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* POST /products/:id/reviews (Authenticated)                         */
+/* ------------------------------------------------------------------ */
+export async function createProductReview(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { id } = req.params;
+    const user = req.user!;
+    const { rating, title, comment, variantId } = req.body;
+
+    const numRating = Math.min(5, Math.max(1, Math.round(Number(rating))));
+    if (isNaN(numRating) || numRating < 1 || numRating > 5) {
+      throw new ApiError(400, 'BAD_REQUEST', 'Rating must be a number between 1 and 5.');
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from('product_reviews')
+      .insert({
+        product_id: id,
+        product_variant_id: variantId || null,
+        user_id: user.id,
+        rating: numRating,
+        title: title ? String(title).trim() : null,
+        comment: comment ? String(comment).trim() : '',
+        images: [],
+        is_approved: true,
+      })
+      .select('*, users!product_reviews_user_id_fkey(full_name)')
+      .single();
+
+    if (error) {
+      console.error('[ProductsController] createProductReview error:', error);
+      throw new ApiError(500, 'DB_ERROR', error.message);
+    }
+
+    res.status(201).json({
+      success: true,
+      message: 'Review submitted successfully.',
+      review: {
+        id: data.id,
+        rating: Number(data.rating),
+        title: data.title || '',
+        comment: data.comment || '',
+        images: data.images || [],
+        createdAt: data.created_at,
+        userName: data.users?.full_name || 'Verified Customer',
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 
