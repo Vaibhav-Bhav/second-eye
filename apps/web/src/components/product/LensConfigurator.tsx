@@ -482,7 +482,6 @@ export default function LensConfigurator({ isOpen, onClose, variant, product, pr
                     onVerified={async (extractedData, file) => {
                       setIsSubmitting(true);
                       try {
-                        const { supabase } = await import('../../lib/supabase');
                         const fileExt = file.name.split('.').pop();
                         const fileName = `${Math.random().toString(36).substring(7)}_${Date.now()}.${fileExt}`;
                         const filePath = `user_uploads/${fileName}`;

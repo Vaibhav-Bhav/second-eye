@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { UploadCloud, FileText, Image as ImageIcon, Plus, Edit3, Trash2, ArrowLeft } from 'lucide-react';
 import { apiClient } from '../../lib/api-client';
+import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
 import { PrescriptionOcrUploader } from '../ai/PrescriptionOcrUploader';
 import { PrescriptionValuePicker } from '../ui/PrescriptionValuePicker';
@@ -90,7 +91,6 @@ export function PrescriptionTab() {
 
       let token = localStorage.getItem('accessToken') || localStorage.getItem('token');
       if (!token) {
-        const { supabase } = await import('../../lib/supabase');
         const { data: sessionData } = await supabase.auth.getSession();
         token = sessionData?.session?.access_token || null;
       }
@@ -353,7 +353,6 @@ export function PrescriptionTab() {
                   onVerified={async (extractedData, uploadedFile) => {
                     setIsSaving(true);
                     try {
-                      const { supabase } = await import('../../lib/supabase');
                       const fileExt = uploadedFile.name.split('.').pop();
                       const fileName = `${Math.random().toString(36).substring(7)}_${Date.now()}.${fileExt}`;
                       const filePath = `user_uploads/${fileName}`;

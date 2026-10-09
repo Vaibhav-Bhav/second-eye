@@ -87,11 +87,32 @@ export default function Home() {
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-hidden">
       {/* ---- Hero Banner ---- */}
-      <section className="w-full min-h-[60vh] lg:min-h-[80vh] bg-[#5A0A2B] flex flex-col lg:grid lg:grid-cols-12 items-stretch overflow-hidden relative">
+      <section className="w-full min-h-[46vh] sm:min-h-[54vh] lg:min-h-[80vh] bg-[#5A0A2B] flex flex-col lg:grid lg:grid-cols-12 items-stretch overflow-hidden relative">
+
+        {/* Left Column (Hidden on Mobile, Visible on Desktop) */}
+        <div className="hidden lg:flex lg:col-span-4 h-full flex-col items-start justify-center space-y-6 z-20 relative bg-black/40 backdrop-blur-md px-10 lg:px-14 py-12 lg:py-16 border-r border-white/10 text-left">
+          <p className="text-[#D4AF37] font-bold text-xs tracking-widest uppercase">
+            SECONDEYE OPTICALS
+          </p>
+          <h1 className="text-white font-serif text-3xl lg:text-5xl font-medium leading-tight">
+            Premium Eyewear for every Eye
+          </h1>
+          <p className="text-gray-200 text-sm lg:text-base leading-relaxed max-w-md">
+            Browse eyeglasses, sunglasses, and computer glasses across all three branches, or let our Face Shape AI find your perfect match in seconds.
+          </p>
+          <div className="flex flex-row gap-3 w-full justify-start pt-2">
+            <Link className="bg-black/40 hover:bg-black/60 text-white text-xs font-bold uppercase tracking-wider py-3 px-5 rounded-lg border border-white/10 transition-colors text-center" to="/products">
+              SHOP ALL FRAMES
+            </Link>
+            <Link className="bg-white hover:bg-gray-100 text-[#5A0A2B] text-xs font-bold uppercase tracking-wider py-3 px-5 rounded-lg transition-colors text-center shadow-md font-semibold" to="/face-shape-ai">
+              TRY FACE SHAPE AI
+            </Link>
+          </div>
+        </div>
 
         {/* Right Column (Expanded 3D Carousel) */}
         <div
-          className="order-1 lg:order-2 lg:col-span-8 h-[38vh] sm:h-[48vh] lg:h-full relative flex items-center justify-center w-full max-w-full overflow-hidden lg:overflow-visible py-4 lg:py-0"
+          className="lg:col-span-8 h-[46vh] sm:h-[54vh] lg:h-full relative flex items-center justify-center w-full max-w-full overflow-hidden lg:overflow-visible py-4 lg:py-0"
           style={{ perspective: '1200px', transformStyle: 'preserve-3d' }}
         >
           {HERO_IMAGES.map((src, i) => {
@@ -138,31 +159,6 @@ export default function Home() {
               </div>
             );
           })}
-        </div>
-
-        {/* Left Column (Text & CTA Buttons Overlay) */}
-        <div className="order-2 lg:order-1 lg:col-span-4 h-full flex flex-col items-center lg:items-start justify-center space-y-4 lg:space-y-6 z-20 relative bg-black/20 backdrop-blur px-6 lg:px-14 py-8 lg:py-16 text-center lg:text-left">
-          <p className="text-[#D4AF37] font-bold text-xs tracking-widest uppercase">
-            SECONDEYE OPTICALS
-          </p>
-
-          <h1 className="text-white font-serif text-2xl sm:text-4xl lg:text-5xl font-medium leading-tight">
-            Premium Eyewear for every Eye
-          </h1>
-
-          {/* Hidden on mobile, fully visible on desktop/tablet */}
-          <p className="hidden md:block text-gray-200 text-xs sm:text-sm lg:text-base leading-relaxed max-w-md">
-            Browse eyeglasses, sunglasses, and computer glasses across all three branches, or let our Face Shape AI find your perfect match in seconds.
-          </p>
-
-          <div className="flex flex-col sm:flex-row gap-3 w-full justify-center lg:justify-start pt-2">
-            <Link className="bg-black/40 hover:bg-black/60 text-white text-xs font-bold uppercase tracking-wider py-3 px-5 rounded-lg border border-white/10 transition-colors text-center" to="/products">
-              SHOP ALL FRAMES
-            </Link>
-            <Link className="bg-white hover:bg-gray-100 text-[#5A0A2B] text-xs font-bold uppercase tracking-wider py-3 px-5 rounded-lg transition-colors text-center shadow-md font-semibold" to="/face-shape-ai">
-              TRY FACE SHAPE AI
-            </Link>
-          </div>
         </div>
 
       </section>

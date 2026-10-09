@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { SlidersHorizontal, ArrowUpDown, LayoutGrid } from 'lucide-react';
+import { SlidersHorizontal, ArrowUpDown } from 'lucide-react';
 import { apiClient } from '../lib/api-client';
 import type { UIProduct } from '../types/ui-product';
 import { Drawer } from '../components/ui/Drawer';
@@ -17,9 +17,8 @@ export default function ProductListing() {
   const frameShape = searchParams.get('frameShape');
 
   const [isSortOpen, setIsSortOpen] = useState(false);
-  const [isFiltersOpen, setIsFiltersOpen] = useState(false);
-  const [isViewOpen, setIsViewOpen] = useState(false);
-  const [view, setView] = useState<'grid' | 'list'>('grid');
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [view] = useState<'grid' | 'list'>('grid');
 
   const frameSize = searchParams.get('frameSize');
   const brand = searchParams.get('brand');
@@ -87,9 +86,10 @@ export default function ProductListing() {
 
   const products = data?.products;
 
-  const filterCount = [categoryId, gender, frameShape, frameSize, brand, frameColor, frameType, material, priceRange]
+  const activeFilterCount = [categoryId, gender, frameShape, frameSize, brand, frameColor, frameType, material, priceRange]
     .filter(Boolean)
     .reduce((acc, curr) => acc + (curr ? curr.split(',').length : 0), 0);
+  const filterCount = activeFilterCount;
 
   return (
     <div className="bg-gray-50 min-h-screen pb-40">
@@ -176,43 +176,33 @@ export default function ProductListing() {
         </div>
       </div>
 
-      {/* Unified Sticky Bottom Container */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 flex flex-col">
+      {/* Compare Action Bar */}
+      <div className="fixed bottom-12 md:bottom-0 left-0 right-0 z-40">
         <CompareActionBar />
+      </div>
 
-        {/* Sort/Filter/View Action Bar */}
-        <div className="w-full bg-white/90 backdrop-blur-md border-t border-neutral-200/60 shadow-[0_-8px_30px_rgba(0,0,0,0.08)]">
-          <div className="max-w-[1440px] mx-auto grid grid-cols-3 divide-x divide-neutral-200/60">
-            <button
-              onClick={() => setIsSortOpen(true)}
-              className="flex items-center justify-center gap-2 py-4 text-xs font-bold tracking-widest text-neutral-800 hover:bg-neutral-50 transition-colors"
-            >
-              <ArrowUpDown className="w-4 h-4" />
-              SORT BY
-            </button>
+      {/* Mobile Bottom Action Bar */}
+      <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-neutral-200 grid grid-cols-2 divide-x divide-neutral-200 md:hidden shadow-lg">
+        <button
+          onClick={() => setIsSortOpen(true)}
+          className="flex items-center justify-center gap-2 py-3.5 text-xs font-bold uppercase tracking-wider text-neutral-800 hover:bg-neutral-50 active:bg-neutral-100 transition-colors"
+        >
+          <ArrowUpDown className="w-4 h-4 text-neutral-600"/>
+          <span>SORT BY</span>
+        </button>
 
-            <button
-              onClick={() => setIsFiltersOpen(true)}
-              className="flex items-center justify-center gap-2 py-4 text-xs font-bold tracking-widest text-neutral-800 hover:bg-neutral-50 transition-colors relative"
-            >
-              <SlidersHorizontal className="w-4 h-4" />
-              FILTERS
-              {filterCount > 0 && (
-                <span className="absolute top-2 right-4 w-4 h-4 flex items-center justify-center bg-neutral-900 text-white text-[10px] rounded-full">
-                  {filterCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => setIsViewOpen(true)}
-              className="flex items-center justify-center gap-2 py-4 text-xs font-bold tracking-widest text-neutral-800 hover:bg-neutral-50 transition-colors"
-            >
-              <LayoutGrid className="w-4 h-4" />
-              VIEW
-            </button>
-          </div>
-        </div>
+        <button
+          onClick={() => setIsFilterOpen(true)}
+          className="flex items-center justify-center gap-2 py-3.5 text-xs font-bold uppercase tracking-wider text-neutral-800 hover:bg-neutral-50 active:bg-neutral-100 transition-colors relative"
+        >
+          <SlidersHorizontal className="w-4 h-4 text-neutral-600"/>
+          <span>FILTERS</span>
+          {activeFilterCount > 0 && (
+            <span className="flex items-center justify-center w-4 h-4 text-[10px] font-bold text-white bg-[#3B0B24] rounded-full">
+              {activeFilterCount}
+            </span>
+          )}
+        </button>
       </div>
 
       {/* Drawers */}
@@ -240,25 +230,8 @@ export default function ProductListing() {
         </div>
       </Drawer>
 
-      <Drawer isOpen={isFiltersOpen} onClose={() => setIsFiltersOpen(false)} title="Filters">
-        <FilterPanel onClose={() => setIsFiltersOpen(false)} facets={data?.facets} />
-      </Drawer>
-
-      <Drawer isOpen={isViewOpen} onClose={() => setIsViewOpen(false)} title="View Layout">
-        <div className="space-y-4">
-          <button
-            onClick={() => { setView('grid'); setIsViewOpen(false); }}
-            className={`w-full text-left py-3 px-4 rounded-xl font-bold transition-colors flex items-center gap-3 ${view === 'grid' ? 'bg-[#3D0324] text-white' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'}`}
-          >
-            <LayoutGrid className="w-5 h-5" /> Grid View
-          </button>
-          <button
-            onClick={() => { setView('list'); setIsViewOpen(false); }}
-            className={`w-full text-left py-3 px-4 rounded-xl font-bold transition-colors flex items-center gap-3 ${view === 'list' ? 'bg-[#3D0324] text-white' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'}`}
-          >
-            <span className="text-xl leading-none">☰</span> List View
-          </button>
-        </div>
+      <Drawer isOpen={isFilterOpen} onClose={() => setIsFilterOpen(false)} title="Filters">
+        <FilterPanel onClose={() => setIsFilterOpen(false)} facets={data?.facets} />
       </Drawer>
     </div>
   );

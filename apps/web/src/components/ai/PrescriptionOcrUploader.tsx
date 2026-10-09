@@ -1,5 +1,4 @@
 import { useState, useRef } from 'react';
-import heic2any from 'heic2any';
 import { UploadCloud, ScanLine, CheckCircle2, AlertTriangle, X, Eye } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toast } from 'sonner';
@@ -54,6 +53,7 @@ export function PrescriptionOcrUploader({ onVerified }: Props) {
     ) {
       try {
         toast.info('Converting HEIC image...');
+        const { default: heic2any } = await import('heic2any');
         const convertedBlob = await heic2any({
           blob: selectedFile,
           toType: 'image/jpeg',
