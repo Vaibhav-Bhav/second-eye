@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router';
+import { BASE_COLORS, getSwatchStyle } from './ProductCard';
 
 const CATEGORIES = ['Eyeglasses', 'Sunglasses', 'Computer Lens', 'Reading Lenses', 'Contact Lens', 'Clip-ons'];
 const GENDERS = ['Men', 'Women', 'Unisex', 'Kids'];
@@ -9,21 +10,6 @@ const BRANDS = ['Second Eye', 'MUBA', 'Specs Air'];
 const FRAME_COLORS = ['Black', 'Blue', 'Brown', 'Green', 'Grey', 'Purple', 'Red', 'Pink', 'Gold', 'Transparent', 'Peach', 'White'];
 const MATERIALS = ['Acetate', 'TR90'];
 const PRICES = ['Under ₹1000', '₹1000 - ₹1999', '₹2000 - ₹2999', '₹3000 & Above'];
-
-const COLOR_SWATCH_MAP: Record<string, string> = {
-  Black: '#1A1A1A',
-  Blue: '#2563EB',
-  Brown: '#6B3E26',
-  Green: '#15803D',
-  Grey: '#6B7280',
-  Purple: '#7E22CE',
-  Red: '#DC2626',
-  Pink: '#EC4899',
-  Gold: '#D97706',
-  Transparent: '#E5E7EB',
-  Peach: '#FDBA74',
-  White: '#FFFFFF',
-};
 
 export default function FilterPanel({ onClose, facets }: { onClose?: () => void; facets?: Record<string, any> }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -67,12 +53,12 @@ export default function FilterPanel({ onClose, facets }: { onClose?: () => void;
     return currentArray.includes((value || '').toLowerCase());
   };
 
-  const handleApply = () => {
+  const handleApplyFilters = () => {
     setSearchParams(localParams);
-    onClose?.();
+    onClose?.(); // Close mobile/drawer panel immediately
   };
 
-  const handleClear = () => {
+  const handleClearFilters = () => {
     setLocalParams(new URLSearchParams());
     setSearchParams(new URLSearchParams());
     onClose?.();
@@ -98,14 +84,14 @@ export default function FilterPanel({ onClose, facets }: { onClose?: () => void;
             </div>
             <div className="flex-1 flex justify-between items-center">
               <span className="text-sm font-medium text-[#3A4A52]/70 group-hover:text-[#3A4A52] transition-colors flex items-center">
-                {isColorSection && COLOR_SWATCH_MAP[option] && (
+                {isColorSection && (
                   <span
                     className={`w-3.5 h-3.5 rounded-full inline-block mr-2 shrink-0 ${
-                      ['Transparent', 'White'].includes(option)
+                      ['transparent', 'white'].includes(option.toLowerCase())
                         ? 'border border-neutral-300'
                         : 'border border-black/10'
                     }`}
-                    style={{ backgroundColor: COLOR_SWATCH_MAP[option] }}
+                    style={getSwatchStyle(option)}
                   />
                 )}
                 {option}
@@ -142,13 +128,15 @@ export default function FilterPanel({ onClose, facets }: { onClose?: () => void;
 
       <div className="sticky bottom-0 bg-white border-t border-neutral-200 p-4 flex flex-col gap-3">
         <button
-          onClick={handleApply}
+          type="button"
+          onClick={handleApplyFilters}
           className="w-full bg-[#3B062C] hover:bg-[#3B062C]/90 text-white font-bold py-3.5 rounded-xl transition-colors shadow-sm"
         >
           Apply Filters
         </button>
         <button
-          onClick={handleClear}
+          type="button"
+          onClick={handleClearFilters}
           className="w-full text-neutral-500 hover:text-black hover:bg-neutral-50 font-bold py-3.5 rounded-xl transition-colors border border-transparent hover:border-neutral-200"
         >
           Clear Filters

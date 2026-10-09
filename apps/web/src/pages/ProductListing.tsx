@@ -34,9 +34,18 @@ export default function ProductListing() {
   };
 
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['ui-products', searchParams.toString()],
+    queryKey: ['products', searchParams.toString()],
     queryFn: async () => {
-      const response = await apiClient.get<{ products: any[], facets: any }>(`/products?${searchParams.toString()}`);
+      const params: Record<string, string> = {};
+      searchParams.forEach((val, key) => {
+        if (val) params[key] = val;
+      });
+      const effectiveSearch = searchParams.get('search') || searchParams.get('q');
+      if (effectiveSearch) {
+        params.search = effectiveSearch;
+      }
+
+      const response = await apiClient.get<{ products: any[], facets: any }>('/products', { params });
 
       const mapped = response.products.map((p: any) => {
         const variants = p.variants || [];
@@ -107,7 +116,7 @@ export default function ProductListing() {
                 </button>
               </div>
               <p className="text-neutral-500 tracking-wide font-medium mt-1">
-                {isLoading ? 'Searching styles...' : `Found ${products?.length || 0} matching items`}
+                {isLoading ? 'Searching styles...' : `Showing results for "${searchQuery}" • Found ${products?.length || 0} matching items`}
               </p>
             </div>
           </div>

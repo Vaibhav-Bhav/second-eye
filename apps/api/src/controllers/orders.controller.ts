@@ -63,7 +63,23 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
 
     let query = supabaseAdmin
       .from('orders')
-      .select('*, addresses(*), users(full_name, email, phone), payment_transactions(*), order_items(*, product_variants(*, products(*)), lens_packages(name), lens_options(lens_name), prescriptions!order_items_prescription_id_fkey(*))')
+      .select(`
+        *,
+        addresses (*),
+        payment_transactions (*),
+        users (full_name, email, phone),
+        order_items (
+          id, quantity, unit_price, total_price, variant_id, custom_name, prescription, prescription_id, prescription_status,
+          product_variants (
+            id, sku, color, selling_price, mrp,
+            products (id, product_name, model_number, brand_id, category_id),
+            product_images (image_url, is_primary)
+          ),
+          lens_options (id, lens_name),
+          lens_packages (id, name, price),
+          prescriptions (*)
+        )
+      `)
       .eq('id', id);
 
     if (user.role === 'Customer') {
@@ -73,9 +89,13 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
       query = query.eq('branch_id', user.branchId);
     }
 
-    const { data: order, error } = await query.single();
-    if (error || !order) {
-      throw new ApiError(404, 'NOT_FOUND', 'Order not found.');
+    const { data: order, error } = await query.maybeSingle();
+    if (error) {
+      console.error('[getOrderById] query error:', error);
+      throw error;
+    }
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
     }
 
     res.json({
@@ -87,6 +107,8 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
     next(err);
   }
 }
+
+export { createRazorpayOrder, createCodOrder } from './checkout.controller';
 
 // ── GET /orders/:id/invoice ──────────────────────────────────────────
 export async function downloadInvoice(req: Request, res: Response, next: NextFunction) {

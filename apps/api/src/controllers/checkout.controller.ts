@@ -66,7 +66,6 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
         lens_type_id,
         lens_package_id,
         prescription_id,
-        prescription_type,
         quantity,
         product_variants (
           id,
@@ -75,12 +74,13 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
         ),
         lens_options ( id, name:lens_name, additional_price ),
         lens_packages ( id, name, price ),
-        prescriptions:prescription_id (
+        prescriptions!cart_prescription_id_fkey (
           id,
-          prescription_name:name,
           prescription_type,
+          customer_name,
           details,
-          image_url
+          image_url,
+          name
         )
       `)
       .eq('user_id', userId);
@@ -223,7 +223,6 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
         lens_type_id,
         lens_package_id,
         prescription_id,
-        prescription_type,
         quantity,
         product_variants (
           id,
@@ -233,12 +232,13 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
         ),
         lens_options ( id, name:lens_name, additional_price ),
         lens_packages ( id, name, price ),
-        prescriptions:prescription_id (
+        prescriptions!cart_prescription_id_fkey (
           id,
-          prescription_name:name,
           prescription_type,
+          customer_name,
           details,
-          image_url
+          image_url,
+          name
         )
       `)
       .eq('user_id', userId);
@@ -275,11 +275,11 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
       subtotal += totalPrice;
 
       // Determine item prescription status
-      const presc = (item as any).prescriptions;
-      const pType = item.prescription_type || presc?.prescription_type;
+      const prescObj = Array.isArray(item.prescriptions) ? item.prescriptions[0] : (item as any).prescriptions;
+      const pType = prescObj?.prescription_type || (item as any).prescription?.prescription_type;
       const itemPrescriptionStatus = pType === 'later'
         ? 'Pending Submission'
-        : (item.prescription_id || pType === 'upload' || pType === 'manual' || pType === 'saved' || presc)
+        : (item.prescription_id || pType === 'upload' || pType === 'manual' || pType === 'saved' || prescObj)
         ? 'Pending Review'
         : 'Not Applicable';
 
@@ -288,7 +288,7 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
         lens_type_id: item.lens_type_id,
         lens_package_id: item.lens_package_id,
         prescription_id: item.prescription_id,
-        prescription: presc?.details || null,
+        prescription: prescObj?.details || null,
         prescription_status: itemPrescriptionStatus,
         quantity: item.quantity,
         unit_price: unitPrice,
@@ -643,7 +643,13 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
     const { data: cartItems, error: cartError } = await supabaseAdmin
       .from('cart')
       .select(`
-        *,
+        id,
+        user_id,
+        variant_id,
+        lens_type_id,
+        lens_package_id,
+        prescription_id,
+        quantity,
         product_variants (
           id,
           sku,
@@ -654,12 +660,13 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
         ),
         lens_options (*),
         lens_packages (*),
-        prescriptions:prescription_id (
+        prescriptions!cart_prescription_id_fkey (
           id,
-          prescription_name:name,
           prescription_type,
+          customer_name,
           details,
-          image_url
+          image_url,
+          name
         )
       `)
       .eq('user_id', userId);
@@ -704,10 +711,11 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
 
       subtotal += totalPrice;
 
-      const pType = item.prescription_type;
+      const prescObj = Array.isArray(item.prescriptions) ? item.prescriptions[0] : item.prescriptions;
+      const pType = prescObj?.prescription_type;
       const rxStatus = pType === 'later'
         ? 'Pending Submission'
-        : pType && pType !== 'none'
+        : (item.prescription_id || (pType && pType !== 'none'))
         ? 'Pending Review'
         : 'Not Applicable';
 

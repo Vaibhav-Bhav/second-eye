@@ -20,28 +20,8 @@ export default function OrderDetail() {
   const fetchOrderDetails = async () => {
     if (!id) return;
     try {
-      const { data, error: supabaseError } = await supabase
-        .from('orders')
-        .select(`
-          id, order_number, subtotal, discount, gst, delivery_charge, grand_total, order_status, payment_status, created_at, awb_code,
-          addresses (*),
-          payment_transactions (*),
-          order_items (
-            id, quantity, unit_price, total_price, prescription, prescription_id, prescription_status,
-            product_variants (
-              id, color, sku,
-              products ( product_name ),
-              product_images ( image_url, is_primary )
-            ),
-            lens_options ( lens_name ),
-            lens_packages ( name, price ),
-            prescriptions:prescription_id ( id, prescription_type, details, image_url )
-          )
-        `)
-        .eq('id', id)
-        .single();
-
-      if (supabaseError) throw supabaseError;
+      const res = await apiClient.get<any>(`/orders/${id}`);
+      const data = res?.data?.data || res?.data || res;
       if (data) setOrder(data);
     } catch (err) {
       console.error('Error refreshing order details:', err);
@@ -52,44 +32,22 @@ export default function OrderDetail() {
     let isMounted = true;
     if (!id) return;
 
-    const fetchOrderDetails = async () => {
+    const loadOrder = async () => {
       setLoading(true);
       setError(null);
       
       let attempts = 0;
-      const maxAttempts = 8;
+      const maxAttempts = 5;
       
       while (attempts < maxAttempts) {
         try {
-          const { data, error: supabaseError } = await supabase
-            .from('orders')
-            .select(`
-              id, order_number, subtotal, discount, gst, delivery_charge, grand_total, order_status, payment_status, created_at, awb_code,
-              addresses (*),
-              payment_transactions (*),
-              order_items (
-                id, quantity, unit_price, total_price, prescription, prescription_id, prescription_status,
-                product_variants (
-                  id, color, sku,
-                  products ( product_name ),
-                  product_images ( image_url, is_primary )
-                ),
-                lens_options ( lens_name ),
-                lens_packages ( name, price ),
-                prescriptions:prescription_id ( id, prescription_type, details, image_url )
-              )
-            `)
-            .eq('id', id)
-            .single();
-
-          if (supabaseError) throw supabaseError;
+          const res = await apiClient.get<any>(`/orders/${id}`);
+          const data = res?.data?.data || res?.data || res;
 
           if (
             data &&
             data.order_items &&
-            data.order_items.length > 0 &&
-            data.addresses &&
-            ((Array.isArray(data.addresses) && data.addresses.length > 0) || typeof data.addresses === 'object')
+            data.order_items.length > 0
           ) {
             if (isMounted) {
               setOrder(data);
@@ -108,37 +66,22 @@ export default function OrderDetail() {
       }
 
       if (isMounted) {
-        const { data: basicOrder, error: basicErr } = await supabase
-          .from('orders')
-          .select(`
-            id, order_number, subtotal, discount, gst, delivery_charge, grand_total, order_status, payment_status, created_at, awb_code,
-            addresses (*),
-            payment_transactions (*),
-            order_items (
-              id, quantity, unit_price, total_price, prescription, prescription_id, prescription_status,
-              product_variants (
-                id, color, sku,
-                products ( product_name ),
-                product_images ( image_url, is_primary )
-              ),
-              lens_options ( lens_name ),
-              lens_packages ( name, price ),
-              prescriptions:prescription_id ( id, prescription_type, details, image_url )
-            )
-          `)
-          .eq('id', id)
-          .single();
-
-        if (basicOrder && !basicErr) {
-          setOrder(basicOrder);
-        } else {
-          setError(basicErr || new Error('Order not found'));
+        try {
+          const res = await apiClient.get<any>(`/orders/${id}`);
+          const data = res?.data?.data || res?.data || res;
+          if (data && data.id) {
+            setOrder(data);
+          } else {
+            setError(new Error('Order not found'));
+          }
+        } catch (err: any) {
+          setError(err);
         }
         setLoading(false);
       }
     };
 
-    fetchOrderDetails();
+    loadOrder();
 
     const fetchTrackingDetails = async () => {
       try {
@@ -169,9 +112,11 @@ export default function OrderDetail() {
 
   const handleDownloadInvoice = async () => {
     try {
-      setIsDownloading(true);
-      const { data } = await supabase.auth.getSession();
-      const token = data.session?.access_token;
+      let token = localStorage.getItem('accessToken');
+      if (!token) {
+        const { data } = await supabase.auth.getSession();
+        token = data.session?.access_token || null;
+      }
       
       const res = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5000/api/v1'}/orders/${id}/invoice`, {
         headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}) }

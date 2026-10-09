@@ -136,15 +136,37 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
       }
     }
 
+    const search = String(req.query.search || req.query.q || '').trim();
     let variantProductIds: string[] = [];
-    if (rawSearch) {
-      const { data: vData } = await supabaseAdmin
+    let brandIds: string[] = [];
+    let categoryIds: string[] = [];
+
+    if (search) {
+      // Sanitize search string for PostgREST .or() filter
+      const cleanSearch = search.replace(/[,()]/g, ' ').trim();
+
+      // 1. Resolve matching Brands
+      const { data: matchedBrands } = await supabaseAdmin
+        .from('brands')
+        .select('id')
+        .ilike('brand_name', `%${cleanSearch}%`);
+      brandIds = (matchedBrands || []).map((b: any) => b.id);
+
+      // 2. Resolve matching Categories
+      const { data: matchedCategories } = await supabaseAdmin
+        .from('categories')
+        .select('id')
+        .ilike('category_name', `%${cleanSearch}%`);
+      categoryIds = (matchedCategories || []).map((c: any) => c.id);
+
+      // 3. Resolve matching Variants by Color or SKU
+      const { data: matchedVariants } = await supabaseAdmin
         .from('product_variants')
         .select('product_id')
-        .or(`sku.ilike.%${rawSearch}%,barcode.ilike.%${rawSearch}%`);
-      if (vData && vData.length > 0) {
-        variantProductIds = Array.from(new Set(vData.map((v: any) => v.product_id)));
-      }
+        .or(`color.ilike.%${cleanSearch}%,sku.ilike.%${cleanSearch}%`);
+      variantProductIds = Array.from(
+        new Set((matchedVariants || []).map((v: any) => v.product_id).filter(Boolean))
+      );
     }
 
     let baseQuery = supabaseAdmin
@@ -163,12 +185,30 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
     }
 
     if (featured) baseQuery = baseQuery.eq('is_featured', featured === 'true');
-    if (rawSearch) {
-      if (variantProductIds.length > 0) {
-        baseQuery = baseQuery.or(`product_name.ilike.%${rawSearch}%,model_number.ilike.%${rawSearch}%,id.in.(${variantProductIds.join(',')})`);
-      } else {
-        baseQuery = baseQuery.or(`product_name.ilike.%${rawSearch}%,model_number.ilike.%${rawSearch}%`);
+    if (search) {
+      const cleanSearch = search.replace(/[,()]/g, ' ').trim();
+
+      // 4. Build composite OR clause across all relevant product fields
+      const orClauses = [
+        `product_name.ilike.%${cleanSearch}%`,
+        `model_number.ilike.%${cleanSearch}%`,
+        `frame_shape.ilike.%${cleanSearch}%`,
+        `frame_material.ilike.%${cleanSearch}%`,
+        `gender.ilike.%${cleanSearch}%`,
+        `description.ilike.%${cleanSearch}%`
+      ];
+
+      if (brandIds.length > 0) {
+        orClauses.push(`brand_id.in.(${brandIds.join(',')})`);
       }
+      if (categoryIds.length > 0) {
+        orClauses.push(`category_id.in.(${categoryIds.join(',')})`);
+      }
+      if (variantProductIds.length > 0) {
+        orClauses.push(`id.in.(${variantProductIds.slice(0, 100).join(',')})`);
+      }
+
+      baseQuery = baseQuery.or(orClauses.join(','));
     }
 
     const { data, error } = await baseQuery;
@@ -189,7 +229,7 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
       shapes: shapeTerms,
       colors: colorTerms,
       materials: materialTerms,
-      search: rawSearch ? rawSearch.trim() : '',
+      search: search,
       priceRanges: rawPrice ? rawPrice.split(',').map((s) => s.trim()).filter(Boolean).map((r) => {
          if (r === 'Under ₹1000') return { min: 0, max: 999 };
          if (r === '₹1000 - ₹1999') return { min: 1000, max: 1999 };
@@ -278,6 +318,9 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
         const bName = (p.brandName || '').toLowerCase();
         const cName = (p.categoryName || '').toLowerCase();
         const pDesc = (p.description || '').toLowerCase();
+        const pShape = (p.frameShape || '').toLowerCase();
+        const pMat = (p.frameMaterial || '').toLowerCase();
+        const pGender = (p.gender || '').toLowerCase();
         const hasVariantMatch = activeVariants.some((v: any) =>
           (v.sku && v.sku.toLowerCase().includes(qNorm)) ||
           (v.color && v.color.toLowerCase().includes(qNorm))
@@ -288,6 +331,9 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
           bName.includes(qNorm) ||
           cName.includes(qNorm) ||
           pDesc.includes(qNorm) ||
+          pShape.includes(qNorm) ||
+          pMat.includes(qNorm) ||
+          pGender.includes(qNorm) ||
           hasVariantMatch;
         if (!matchesSearch) return false;
       }
@@ -1185,46 +1231,52 @@ export async function createProductReview(req: Request, res: Response, next: Nex
       }
     }
 
-    const { data, error } = await supabaseAdmin
+    const imageUrls = [
+      ...uploadedUrls,
+      ...(Array.isArray(req.body.imageUrls) ? req.body.imageUrls : req.body.imageUrls ? [req.body.imageUrls] : []),
+      ...(Array.isArray(req.body.images) ? req.body.images : typeof req.body.images === 'string' ? [req.body.images] : []),
+    ];
+
+    const { data: newReview, error: insertErr } = await supabaseAdmin
       .from('product_reviews')
       .insert({
-        product_id: id,
+        product_id: req.params.id,
         product_variant_id: variantId || null,
-        user_id: user.id,
-        rating: numRating,
-        title: title ? String(title).trim() : null,
-        comment: comment ? String(comment).trim() : '',
-        images: uploadedUrls,
+        user_id: (req as any).user.id,
+        rating: Number(rating),
+        title: title?.trim() || null,
+        comment: comment?.trim() || null,
+        images: imageUrls || [],
         is_approved: true,
       })
       .select('*, users!product_reviews_user_id_fkey(full_name)')
       .single();
 
-    if (error) {
-      console.error('[ProductsController] createProductReview error:', error);
-      throw new ApiError(500, 'DB_ERROR', error.message);
+    if (insertErr) {
+      console.error('[ProductsController] createProductReview error:', insertErr);
+      throw new ApiError(500, 'REVIEW_INSERT_FAILED', insertErr.message);
     }
 
     return res.status(201).json({
       success: true,
       message: 'Review submitted successfully.',
       data: {
-        id: data.id,
-        rating: Number(data.rating),
-        title: data.title || '',
-        comment: data.comment || '',
-        images: Array.isArray(data.images) ? data.images : uploadedUrls,
-        createdAt: data.created_at,
-        userName: data.users?.full_name || 'Verified Customer',
+        id: newReview.id,
+        rating: Number(newReview.rating),
+        title: newReview.title || '',
+        comment: newReview.comment || '',
+        images: Array.isArray(newReview.images) ? newReview.images : imageUrls,
+        createdAt: newReview.created_at,
+        userName: newReview.users?.full_name || 'Verified Customer',
       },
       review: {
-        id: data.id,
-        rating: Number(data.rating),
-        title: data.title || '',
-        comment: data.comment || '',
-        images: Array.isArray(data.images) ? data.images : uploadedUrls,
-        createdAt: data.created_at,
-        userName: data.users?.full_name || 'Verified Customer',
+        id: newReview.id,
+        rating: Number(newReview.rating),
+        title: newReview.title || '',
+        comment: newReview.comment || '',
+        images: Array.isArray(newReview.images) ? newReview.images : imageUrls,
+        createdAt: newReview.created_at,
+        userName: newReview.users?.full_name || 'Verified Customer',
       },
     });
   } catch (err) {
