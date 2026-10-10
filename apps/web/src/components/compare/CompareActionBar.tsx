@@ -11,8 +11,8 @@ export function CompareActionBar() {
     <div className="w-full bg-[#F9F6F0] border-b border-neutral-200 p-4 animate-in slide-in-from-bottom-2">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 overflow-hidden">
         <div className="flex items-center gap-4 overflow-x-auto pb-1 no-scrollbar">
-          {selectedProducts.map((p) => {
-            const cheapest = p.variants?.filter(v => v.isActive).reduce((min, v) => !min || v.sellingPrice < min.sellingPrice ? v : min, undefined as any);
+          {selectedProducts.map((p: any) => {
+            const cheapest = p.variants?.filter((v: any) => v.isActive).reduce((min: any, v: any) => !min || v.sellingPrice < min.sellingPrice ? v : min, undefined as any);
             const primaryImage = cheapest?.images?.find((img: any) => img.isPrimary)?.imageUrl ?? cheapest?.images?.[0]?.imageUrl;
             
             return (

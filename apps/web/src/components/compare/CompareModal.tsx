@@ -1,3 +1,4 @@
+import React from 'react';
 import { useCompare } from '../../contexts/CompareContext';
 import { X, Check } from 'lucide-react';
 import { formatCurrencyINR } from '@secondeye/utils';
@@ -35,11 +36,11 @@ export function CompareModal() {
                     <td className="w-40 border-b border-r py-4 pr-4 font-bold text-neutral-600 align-middle">
                       {attr.label}
                     </td>
-                    {selectedProducts.map((p) => {
-                      const activeVariants = p.variants?.filter(v => v.isActive) ?? [];
-                      const cheapest = activeVariants.reduce((min, v) => (!min || v.sellingPrice < min.sellingPrice) ? v : min, undefined as any);
+                    {selectedProducts.map((p: any) => {
+                      const activeVariants = p.variants?.filter((v: any) => v.isActive) ?? [];
+                      const cheapest = activeVariants.reduce((min: any, v: any) => (!min || v.sellingPrice < min.sellingPrice) ? v : min, undefined as any);
                       const primaryImage = cheapest?.images?.find((img: any) => img.isPrimary)?.imageUrl ?? cheapest?.images?.[0]?.imageUrl;
-                      const colors = Array.from(new Set(activeVariants.map(v => v.color))).filter(Boolean);
+                      const colors = Array.from(new Set(activeVariants.map((v: any) => v.color))).filter(Boolean);
 
                       return (
                         <td key={p.id} className="w-64 border-b px-4 py-4 align-top text-center relative group">
@@ -70,9 +71,9 @@ export function CompareModal() {
                           {attr.key === 'frameShape' && <span className="text-neutral-700 capitalize">{p.frameShape}</span>}
                           {attr.key === 'colors' && (
                             <div className="flex flex-wrap justify-center gap-1.5 mt-1">
-                              {colors.length > 0 ? colors.map(c => (
-                                <span key={c} className="rounded-full border bg-white px-2.5 py-0.5 text-xs font-medium text-neutral-700 capitalize shadow-sm">
-                                  {c}
+                              {colors.length > 0 ? colors.map((c: any) => (
+                                <span key={c as React.Key} className="rounded-full border bg-white px-2.5 py-0.5 text-xs font-medium text-neutral-700 capitalize shadow-sm">
+                                  {c as React.ReactNode}
                                 </span>
                               )) : <span className="text-neutral-400 text-xs">N/A</span>}
                             </div>

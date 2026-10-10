@@ -309,6 +309,6 @@ export function getFixtureProduct(id: string): Product | undefined {
 /** Get primary image URL for a product (first variant, primary image) */
 export function getProductPrimaryImage(product: Product): string {
   const firstVariant = product.variants?.[0];
-  const primaryImg = firstVariant?.images?.find((i) => i.isPrimary);
+  const primaryImg = firstVariant?.images?.find((i: any) => i.isPrimary);
   return primaryImg?.imageUrl ?? firstVariant?.images?.[0]?.imageUrl ?? 'https://picsum.photos/seed/0/600/400';
 }

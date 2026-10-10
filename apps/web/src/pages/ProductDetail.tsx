@@ -136,17 +136,17 @@ export default function ProductDetail() {
     enabled: !!id,
   });
 
-  const activeVariants = (product?.variants?.filter((v) => v.isActive) || []).sort(
+  const activeVariants = (product?.variants?.filter((v: any) => v.isActive) || []).sort(
     (a: any, b: any) => (a.display_order ?? a.displayOrder ?? 0) - (b.display_order ?? b.displayOrder ?? 0)
   );
   const currentVariant =
-    activeVariants.find((v) => v.id === selectedVariantId) || activeVariants[0];
+    activeVariants.find((v: any) => v.id === selectedVariantId) || activeVariants[0];
 
   const selectedVariant = currentVariant;
   const isCurrentVariantOutOfStock = ((selectedVariant as any)?.inventory_count ?? (selectedVariant as any)?.stock_quantity ?? (selectedVariant as any)?.stockQuantity ?? (selectedVariant as any)?.total_inventory ?? 1) <= 0;
 
   const primaryImage =
-    currentVariant?.images?.find((img) => img.isPrimary)?.imageUrl ||
+    currentVariant?.images?.find((img: any) => img.isPrimary)?.imageUrl ||
     currentVariant?.images?.[0]?.imageUrl;
 
   const images: string[] = (currentVariant?.images && currentVariant.images.length > 0)
@@ -894,7 +894,7 @@ export default function ProductDetail() {
                   <span className="text-sm text-neutral-500">{currentVariant?.color}</span>
                 </div>
                 <div className="flex flex-wrap gap-4">
-                  {activeVariants.map((variant) => {
+                  {activeVariants.map((variant: any) => {
                     const variantStock = (variant as any).inventory_count ?? (variant as any).stock_quantity ?? (variant as any).stockQuantity ?? (variant as any).total_inventory ?? 1;
                     const isVariantOutOfStock = variantStock <= 0;
 

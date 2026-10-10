@@ -5,7 +5,18 @@
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
     "types": ["vite/client"],
-    "noEmit": true
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@secondeye/types": ["../../packages/types/src/index.ts", "../../packages/types/src"],
+      "@secondeye/types/*": ["../../packages/types/src/*"],
+      "@secondeye/utils": ["../../packages/utils/src/index.ts", "../../packages/utils/src"],
+      "@secondeye/utils/*": ["../../packages/utils/src/*"],
+      "@secondeye/validation": ["../../packages/validation/src/index.ts", "../../packages/validation/src"],
+      "@secondeye/validation/*": ["../../packages/validation/src/*"],
+      "@secondeye/config": ["../../packages/config/src/index.ts", "../../packages/config/src"],
+      "@secondeye/config/*": ["../../packages/config/src/*"]
+    }
   },
   "include": ["src"]
 }

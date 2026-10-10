@@ -188,7 +188,7 @@ function OfferModal({
   const mutation = useMutation({
     mutationFn: (data: OfferFormData) => {
       if (offer) {
-        return apiClient.put(`/offers/${offer.id}`, data);
+        return apiClient.put(`/offers/${(offer as any).id}`, data);
       }
       return apiClient.post('/offers', data);
     },

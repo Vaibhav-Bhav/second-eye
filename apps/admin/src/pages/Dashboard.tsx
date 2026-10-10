@@ -166,7 +166,7 @@ export default function Dashboard() {
           </h3>
           {kpis.lowStockItems.length > 0 ? (
             <div className="space-y-2 max-h-[260px] overflow-y-auto scrollbar-thin">
-              {kpis.lowStockItems.map((item, i) => (
+              {kpis.lowStockItems.map((item: any, i: number) => (
                 <Link
                   to={`/inventory?search=${item.sku}`}
                   key={`${item.variantId}-${item.branchId}-${i}`}
@@ -211,7 +211,7 @@ export default function Dashboard() {
 
           {(kpis.topSellingProducts && kpis.topSellingProducts.length > 0) ? (
             <div className="space-y-2.5 max-h-[260px] overflow-y-auto scrollbar-thin pr-1">
-              {kpis.topSellingProducts.map((prod, idx) => (
+              {kpis.topSellingProducts.map((prod: any, idx: number) => (
                 <div
                   key={prod.productId || idx}
                   className="flex items-center justify-between rounded-lg bg-neutral-50/70 border border-neutral-200/60 p-2.5 hover:bg-neutral-100/70 transition-all"
