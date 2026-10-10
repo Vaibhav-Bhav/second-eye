@@ -1,38 +1,35 @@
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
-# Install system dependencies needed for native tools & Chromium for Puppeteer on Alpine
+# Install native dependencies required for Puppeteer / Chromium
 RUN apk add --no-cache chromium nss freetype harfbuzz ca-certificates ttf-freefont
 
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
 
-# Copy package files for monorepo caching
+# Copy root and workspace manifests
 COPY package*.json ./
 COPY apps/api/package*.json ./apps/api/
 COPY apps/admin/package*.json ./apps/admin/
 COPY apps/web/package*.json ./apps/web/
 COPY packages ./packages/
 
-# Install dependencies across workspaces
-RUN npm ci
+# Use npm install to gracefully handle workspace lockfile resolution
+RUN npm install
 
-# Copy full monorepo source
+# Copy full repository source
 COPY . .
 
-# 1. Build shared packages first
+# Build shared internal workspace packages first
 RUN npm run build --workspace=@secondeye/types --if-present
 RUN npm run build --workspace=@secondeye/config --if-present
 RUN npm run build --workspace=@secondeye/validation --if-present
 RUN npm run build --workspace=@secondeye/utils --if-present
 RUN npm run build --workspace=@secondeye/ui --if-present
 
-# 2. Build the API workspace
+# Build the API service
 RUN npm run build --workspace=@secondeye/api
-
-# Prune dev dependencies for production
-RUN npm prune --production
 
 EXPOSE 5000
 
