@@ -268,11 +268,17 @@ export default function ProductCard({
         </div>
         <h3 className="font-display text-base text-neutral-800 truncate">{product.name}</h3>
 
-        <div className="flex items-center gap-1 text-xs text-neutral-600 mb-2 mt-1">
-          <span className="text-yellow-600">★</span>
-          <span>{Number(product.rating || 4.5).toFixed(1)}</span>
-          <span>({product.reviewCount})</span>
-        </div>
+        {/* Render ONLY if the product has at least 1 real approved review */}
+        {((product as any).reviewCount ?? (product as any).review_count ?? 0) > 0 &&
+         ((product as any).rating ?? (product as any).average_rating ?? 0) > 0 ? (
+          <div className="flex items-center gap-1 text-xs text-neutral-600 mb-2 mt-1">
+            <span className="text-amber-500">★</span>
+            <span className="font-semibold text-neutral-800">
+              {Number((product as any).rating ?? (product as any).average_rating).toFixed(1)}
+            </span>
+            <span className="text-neutral-400">({(product as any).reviewCount ?? (product as any).review_count})</span>
+          </div>
+        ) : null}
 
         <div className="mt-auto flex items-end justify-between">
           <div>

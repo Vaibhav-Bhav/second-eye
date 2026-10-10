@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCart } from '../../contexts/CartContext';
 import { useQuery } from '@tanstack/react-query';
-import { Menu as MenuIcon, Heart as HeartIcon, ShoppingBag as ShoppingBagIcon, User as UserIcon, LogOut as LogOutIcon } from 'lucide-react';
+import { Menu as MenuIcon, Heart as HeartIcon, ShoppingBag as ShoppingBagIcon, User as UserIcon, LogOut as LogOutIcon, Search } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { apiClient } from '../../lib/api-client';
 import { CompareModal } from '../compare/CompareModal';
@@ -99,6 +99,7 @@ export default function SiteLayout() {
   }, []);
 
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   const handleSearch = (e: React.FormEvent) => {
@@ -148,8 +149,16 @@ export default function SiteLayout() {
             </Link>
           </div>
 
-          {/* Right: Wishlist + Cart + Profile Avatar */}
+          {/* Right: Search + Wishlist + Cart + Profile Avatar */}
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsMobileSearchOpen((prev) => !prev)}
+              className="p-2 text-neutral-800 hover:text-neutral-600 transition-colors md:hidden"
+              aria-label="Toggle Search"
+            >
+              <Search className="w-5 h-5"/>
+            </button>
             <Link className="p-1 text-neutral-700 relative" to="/wishlist" aria-label="Wishlist">
               <HeartIcon className="w-5 h-5"/>
               {wishlistCount > 0 && <span className="absolute -top-1 -right-1 text-[9px] bg-[#3B0B24] text-white rounded-full w-4 h-4 flex items-center justify-center font-bold">{wishlistCount}</span>}
@@ -163,6 +172,41 @@ export default function SiteLayout() {
             </Link>
           </div>
         </div>
+
+        {/* Expandable Search Bar Below Mobile Navbar */}
+        {isMobileSearchOpen && (
+          <div className="md:hidden bg-white border-t border-neutral-200 px-4 py-3 shadow-sm transition-all">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (searchQuery.trim()) {
+                  navigate(`/products?search=${encodeURIComponent(searchQuery.trim())}`);
+                  setIsMobileSearchOpen(false);
+                }
+              }}
+              className="relative flex items-center"
+            >
+              <Search className="w-4 h-4 absolute left-3 text-neutral-400"/>
+              <input
+                type="text"
+                autoFocus
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search eyewear, shapes, colors..."
+                className="w-full pl-9 pr-10 py-2 text-sm bg-neutral-100 rounded-lg border border-transparent focus:border-[#3B0B24] focus:bg-white outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-3 text-xs text-neutral-400 hover:text-neutral-600"
+                >
+                  ✕
+                </button>
+              )}
+            </form>
+          </div>
+        )}
 
         {/* Desktop Header Bar */}
         <div className="hidden md:flex mx-auto h-20 max-w-[1440px] items-center gap-6 px-4 lg:px-8">

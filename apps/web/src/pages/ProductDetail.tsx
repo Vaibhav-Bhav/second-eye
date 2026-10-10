@@ -95,8 +95,8 @@ export default function ProductDetail() {
           price,
           originalPrice,
           discount,
-          rating: p.averageRating || 4.5,
-          reviewCount: p.reviewCount || 120,
+          rating: p.averageRating ? Number(p.averageRating) : 0,
+          reviewCount: p.reviewCount ? Number(p.reviewCount) : 0,
           frameWidth: firstVariant.frameSize || 'Medium',
           faceWidth: firstVariant.fitSize || 'Average',
           colors,
@@ -415,15 +415,17 @@ export default function ProductDetail() {
           <div className="flex-1 flex flex-col gap-6">
             <div className="aspect-[4/3] w-full overflow-hidden rounded-2xl bg-white p-4 border border-neutral-100 relative shadow-sm">
               {/* Rating Pill */}
-              <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-sm border border-neutral-200 shadow-sm rounded-full px-3 py-1 flex items-center gap-1 z-10">
-                <span className="text-sm font-bold text-neutral-900">
-                  {averageRating > 0 ? Number(averageRating).toFixed(1) : 'New'}
-                </span>
-                <Star className="w-3.5 h-3.5 fill-[#D4AF37] text-[#D4AF37]" />
-                <span className="text-xs text-neutral-500 ml-1 border-l pl-2">
-                  {reviewCount}
-                </span>
-              </div>
+              {reviewCount > 0 && (
+                <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-sm border border-neutral-200 shadow-sm rounded-full px-3 py-1 flex items-center gap-1 z-10">
+                  <span className="text-sm font-bold text-neutral-900">
+                    {Number(averageRating).toFixed(1)}
+                  </span>
+                  <Star className="w-3.5 h-3.5 fill-[#D4AF37] text-[#D4AF37]" />
+                  <span className="text-xs text-neutral-500 ml-1 border-l pl-2">
+                    {reviewCount}
+                  </span>
+                </div>
+              )}
 
               {(mainImage || primaryImage) ? (
                 <img
@@ -497,6 +499,16 @@ export default function ProductDetail() {
             <h1 className="font-display text-3xl font-bold text-neutral-900 leading-tight">
               {product.productName}
             </h1>
+            {reviewCount > 0 ? (
+              <div className="flex items-center gap-1.5 mt-2">
+                <div className="flex items-center text-amber-500 text-xs">
+                  {'★'.repeat(Math.max(0, Math.min(5, Math.round(Number(averageRating) || 0))))}
+                  {'☆'.repeat(Math.max(0, 5 - Math.min(5, Math.round(Number(averageRating) || 0))))}
+                </div>
+                <span className="text-xs font-semibold text-neutral-700">{Number(averageRating).toFixed(1)}</span>
+                <span className="text-xs text-neutral-400">({reviewCount} reviews)</span>
+              </div>
+            ) : null}
           </div>
 
           {/* Pricing & Offer Banner */}
@@ -760,56 +772,7 @@ export default function ProductDetail() {
 
           <div className={`overflow-hidden transition-all duration-300 ease-in-out ${openAccordion === 'reviews' ? 'max-h-[3000px] pb-8 opacity-100' : 'max-h-0 opacity-0'}`}>
 
-            {/* Visual Summary */}
-            <div className="flex flex-col md:flex-row gap-8 mb-8 bg-neutral-50 p-6 rounded-2xl items-center md:items-start justify-between">
-              <div className="flex flex-col items-center justify-center min-w-[150px]">
-                <span className="text-5xl font-display font-bold text-neutral-900">
-                  {averageRating > 0 ? Number(averageRating).toFixed(1) : '0.0'}
-                </span>
-                <div className="flex gap-1 mt-2 mb-1">
-                  {[1, 2, 3, 4, 5].map((i) => (
-                    <Star
-                      key={i}
-                      className={`w-4 h-4 ${i <= Math.round(Number(averageRating)) ? 'fill-[#D4AF37] text-[#D4AF37]' : 'text-neutral-300'}`}
-                    />
-                  ))}
-                </div>
-                <span className="text-xs text-neutral-500 font-medium">
-                  {reviewCount} Reviews
-                </span>
-              </div>
-
-              <div className="flex-1 w-full max-w-md flex flex-col gap-2">
-                {[5, 4, 3, 2, 1].map((stars) => {
-                  const pct = typeof breakdown[stars] === 'number' ? breakdown[stars] : (parseInt(breakdown[stars]) || 0);
-                  return (
-                    <div key={stars} className="flex items-center gap-3 text-sm">
-                      <span className="w-3 text-neutral-600 font-medium">{stars}</span>
-                      <Star className="w-3 h-3 text-neutral-400" />
-                      <div className="flex-1 h-2 rounded-full bg-neutral-200 overflow-hidden">
-                        <div
-                          className="h-full bg-[#D4AF37] rounded-full transition-all duration-500"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                      <span className="w-8 text-right text-neutral-500 text-xs">{pct}%</span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="flex md:flex-col justify-center items-center">
-                <button
-                  type="button"
-                  onClick={handleOpenReviewModal}
-                  className="px-5 py-2.5 rounded-full bg-[#5A0A2B] text-white text-xs font-bold hover:bg-[#3D0324] transition-colors shadow-sm shrink-0"
-                >
-                  Write a Review
-                </button>
-              </div>
-            </div>
-
-            {/* Reviews List */}
+            {/* Reviews Content */}
             {isLoadingReviews ? (
               <div className="space-y-4 animate-pulse">
                 {[1, 2].map((i) => (
@@ -819,61 +782,118 @@ export default function ProductDetail() {
                   </div>
                 ))}
               </div>
-            ) : reviews.length > 0 ? (
-              <div className="space-y-6 mt-8">
-                {reviews.map((r: any) => (
-                  <div key={r.id} className="border-b border-neutral-100 pb-6 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-sm text-neutral-900">{r.userName}</span>
-                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-                          Verified Buyer
-                        </span>
-                      </div>
-                      <span className="text-xs text-neutral-400">
-                        {new Date(r.createdAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })}
-                      </span>
-                    </div>
-
-                    {/* Star Rating */}
-                    <div className="flex items-center text-amber-400 text-xs">
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <span key={star}>{star <= r.rating ? '★' : '☆'}</span>
-                      ))}
-                    </div>
-
-                    {/* Title & Comment */}
-                    {r.title && <h4 className="font-bold text-sm text-neutral-800">{r.title}</h4>}
-                    {r.comment && <p className="text-xs text-neutral-600 leading-relaxed">{r.comment}</p>}
-
-                    {/* Uploaded Customer Photos */}
-                    {r.images && r.images.length > 0 && (
-                      <div className="flex gap-2 pt-2">
-                        {r.images.map((imgUrl: string, idx: number) => (
-                          <a key={idx} href={imgUrl} target="_blank" rel="noopener noreferrer">
-                            <img
-                              src={imgUrl}
-                              alt={`Customer photo ${idx + 1}`}
-                              className="w-16 h-16 object-cover rounded-lg border border-neutral-200 hover:opacity-90 transition-opacity"
-                            />
-                          </a>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="text-center py-12">
-                <p className="text-sm text-neutral-500 mb-3">No reviews yet — be the first to review this frame!</p>
+            ) : (reviewCount === 0 || reviews.length === 0) ? (
+              <div className="border border-neutral-100 rounded-2xl p-8 text-center bg-neutral-50/50 my-6">
+                <h4 className="text-sm font-semibold text-neutral-800 mb-1">
+                  No reviews yet
+                </h4>
+                <p className="text-xs text-neutral-500 mb-4 max-w-sm mx-auto">
+                  Be the first to share your experience with this frame!
+                </p>
                 <button
                   type="button"
                   onClick={handleOpenReviewModal}
-                  className="px-5 py-2 bg-[#3B0B24] text-white rounded-xl text-xs font-semibold"
+                  className="px-5 py-2.5 bg-[#3B0B24] text-white text-xs font-semibold rounded-xl hover:bg-[#4E0E30] transition-colors"
                 >
                   Write a Review
                 </button>
               </div>
+            ) : (
+              <>
+                {/* Visual Summary */}
+                <div className="flex flex-col md:flex-row gap-8 mb-8 bg-neutral-50 p-6 rounded-2xl items-center md:items-start justify-between">
+                  <div className="flex flex-col items-center justify-center min-w-[150px]">
+                    <span className="text-5xl font-display font-bold text-neutral-900">
+                      {Number(averageRating).toFixed(1)}
+                    </span>
+                    <div className="flex gap-1 mt-2 mb-1">
+                      {[1, 2, 3, 4, 5].map((i) => (
+                        <Star
+                          key={i}
+                          className={`w-4 h-4 ${i <= Math.round(Number(averageRating)) ? 'fill-[#D4AF37] text-[#D4AF37]' : 'text-neutral-300'}`}
+                        />
+                      ))}
+                    </div>
+                    <span className="text-xs text-neutral-500 font-medium">
+                      {reviewCount} Reviews
+                    </span>
+                  </div>
+
+                  <div className="flex-1 w-full max-w-md flex flex-col gap-2">
+                    {[5, 4, 3, 2, 1].map((stars) => {
+                      const pct = typeof breakdown[stars] === 'number' ? breakdown[stars] : (parseInt(breakdown[stars]) || 0);
+                      return (
+                        <div key={stars} className="flex items-center gap-3 text-sm">
+                          <span className="w-3 text-neutral-600 font-medium">{stars}</span>
+                          <Star className="w-3 h-3 text-neutral-400" />
+                          <div className="flex-1 h-2 rounded-full bg-neutral-200 overflow-hidden">
+                            <div
+                              className="h-full bg-[#D4AF37] rounded-full transition-all duration-500"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <span className="w-8 text-right text-neutral-500 text-xs">{pct}%</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex md:flex-col justify-center items-center">
+                    <button
+                      type="button"
+                      onClick={handleOpenReviewModal}
+                      className="px-5 py-2.5 rounded-full bg-[#5A0A2B] text-white text-xs font-bold hover:bg-[#3D0324] transition-colors shadow-sm shrink-0"
+                    >
+                      Write a Review
+                    </button>
+                  </div>
+                </div>
+
+                {/* Reviews List */}
+                <div className="space-y-6 mt-8">
+                  {reviews.map((r: any) => (
+                    <div key={r.id} className="border-b border-neutral-100 pb-6 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-sm text-neutral-900">{r.userName}</span>
+                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                            Verified Buyer
+                          </span>
+                        </div>
+                        <span className="text-xs text-neutral-400">
+                          {new Date(r.createdAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })}
+                        </span>
+                      </div>
+
+                      {/* Star Rating */}
+                      <div className="flex items-center text-amber-400 text-xs">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <span key={star}>{star <= r.rating ? '★' : '☆'}</span>
+                        ))}
+                      </div>
+
+                      {/* Title & Comment */}
+                      {r.title && <h4 className="font-bold text-sm text-neutral-800">{r.title}</h4>}
+                      {r.comment && <p className="text-xs text-neutral-600 leading-relaxed">{r.comment}</p>}
+
+                      {/* Uploaded Customer Photos */}
+                      {r.images && r.images.length > 0 && (
+                        <div className="flex gap-2 pt-2">
+                          {r.images.map((imgUrl: string, idx: number) => (
+                            <a key={idx} href={imgUrl} target="_blank" rel="noopener noreferrer">
+                              <img
+                                src={imgUrl}
+                                alt={`Customer photo ${idx + 1}`}
+                                className="w-16 h-16 object-cover rounded-lg border border-neutral-200 hover:opacity-90 transition-opacity"
+                              />
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </>
             )}
           </div>
         </div>
