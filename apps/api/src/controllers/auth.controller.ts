@@ -13,11 +13,23 @@ export async function login(req: Request, res: Response, next: NextFunction) {
       throw new ApiError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
     }
 
-    const { data: profile, error: profileError } = await supabaseAdmin
+    let { data: profile, error: profileError } = await supabaseAdmin
       .from('users')
       .select('id, full_name, email, phone, gender, is_active, roles!users_role_id_fkey(role_name), branch_id, branches!users_branch_id_fkey(branch_name)')
       .eq('id', data.user.id)
-      .single();
+      .maybeSingle();
+
+    if (!profile && data.user.email) {
+      const { data: profileByEmail } = await supabaseAdmin
+        .from('users')
+        .select('id, full_name, email, phone, gender, is_active, roles!users_role_id_fkey(role_name), branch_id, branches!users_branch_id_fkey(branch_name)')
+        .ilike('email', data.user.email.toLowerCase().trim())
+        .maybeSingle();
+      if (profileByEmail) {
+        profile = profileByEmail;
+        profileError = null;
+      }
+    }
 
     if (profileError || !profile) {
       console.error('[Auth Error] Profile lookup failed:', profileError);
@@ -153,13 +165,14 @@ export async function googleSync(req: Request, res: Response, next: NextFunction
       throw new ApiError(400, 'BAD_REQUEST', 'Email is required.');
     }
 
-    const CUSTOMER_ROLE_ID = '8392c06a-7f67-4346-88df-94ce51b88301';
+    const cleanEmail = email.toLowerCase().trim();
+    const CUSTOMER_ROLE_ID = '8392c06a-7f67-4346-88df-9493419f79b4';
 
-    // 1. Check if user already exists in public.users by email
+    // 1. Check if user already exists in public.users by email (case-insensitive) using maybeSingle to avoid PGRST116
     const { data: existingUser, error: existingUserError } = await supabaseAdmin
       .from('users')
       .select('id, full_name, email, phone, gender, is_active, branch_id, roles!users_role_id_fkey(role_name)')
-      .eq('email', email)
+      .ilike('email', cleanEmail)
       .maybeSingle();
 
     if (existingUserError) {
@@ -180,27 +193,58 @@ export async function googleSync(req: Request, res: Response, next: NextFunction
 
     let userRecord = existingUser;
 
-    if (!userRecord) {
-      // Generate a new UUID and insert row in public.users
+    if (existingUser) {
+      // User already exists: update auth provider, full name and updated_at
+      await supabaseAdmin
+        .from('users')
+        .update({
+          auth_provider: 'google',
+          full_name: existingUser.full_name || name || cleanEmail.split('@')[0],
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', existingUser.id);
+      userRecord = existingUser;
+    } else {
+      // New user: insert cleanly
       const newUserId = crypto.randomUUID();
       const { data: insertedUser, error: insertError } = await supabaseAdmin
         .from('users')
         .insert({
           id: newUserId,
-          email,
-          full_name: name || email.split('@')[0],
+          email: cleanEmail,
+          full_name: name || cleanEmail.split('@')[0],
           phone: phone || null,
           role_id: roleId,
+          auth_provider: 'google',
           is_active: true,
         })
         .select('id, full_name, email, phone, gender, is_active, branch_id, roles!users_role_id_fkey(role_name)')
-        .single();
+        .maybeSingle();
 
-      if (insertError || !insertedUser) {
+      if (insertError) {
         console.error('Failed to insert new Google OAuth user:', insertError);
-        throw new ApiError(500, 'USER_CREATION_FAILED', insertError?.message || 'Failed to create user.');
+        // Handle 23505 collision gracefully
+        if (insertError.code === '23505') {
+          const { data: retryUser } = await supabaseAdmin
+            .from('users')
+            .select('id, full_name, email, phone, gender, is_active, branch_id, roles!users_role_id_fkey(role_name)')
+            .ilike('email', cleanEmail)
+            .maybeSingle();
+          if (retryUser) {
+            userRecord = retryUser;
+          } else {
+            return res.status(500).json({ success: false, message: 'OAuth user creation failed' });
+          }
+        } else {
+          return res.status(500).json({ success: false, message: 'OAuth user creation failed' });
+        }
+      } else {
+        userRecord = insertedUser;
       }
-      userRecord = insertedUser;
+    }
+
+    if (!userRecord) {
+      throw new ApiError(500, 'USER_CREATION_FAILED', 'Failed to resolve user profile.');
     }
 
     if (!userRecord.is_active) {
@@ -269,7 +313,7 @@ export async function getProfile(req: Request, res: Response, next: NextFunction
       .from('users')
       .select('id, full_name, email, phone, gender, is_active, roles!users_role_id_fkey(role_name), branch_id, branches!users_branch_id_fkey(branch_name)')
       .eq('id', userId)
-      .single();
+      .maybeSingle();
 
     if (error || !profile) {
       throw new ApiError(404, 'USER_NOT_FOUND', 'User profile not found.');
@@ -316,7 +360,7 @@ export async function changePassword(req: Request, res: Response, next: NextFunc
       .from('users')
       .select('email')
       .eq('id', userId)
-      .single();
+      .maybeSingle();
 
     if (profileError || !profile?.email) {
       throw new ApiError(404, 'USER_NOT_FOUND', 'User profile not found.');

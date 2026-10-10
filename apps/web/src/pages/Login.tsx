@@ -62,14 +62,22 @@ export default function Login() {
   const handleGoogleSignIn = async () => {
     setIsGoogleLoading(true);
     setError(null);
+
+    const redirectUrl = localStorage.getItem('secondeye_auth_redirect') || searchParams.get('redirect') || '/checkout';
+
+    // Ensure the redirect target is stored in localStorage as well
+    localStorage.setItem('secondeye_auth_redirect', redirectUrl);
+
     const { error: oauthErr } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: window.location.origin,
-        queryParams: { prompt: 'select_account' }
+        redirectTo: `${window.location.origin}/auth/callback?redirect=${encodeURIComponent(redirectUrl)}`,
+        queryParams: { prompt: 'select_account' },
       },
     });
+
     if (oauthErr) {
+      console.error('Google Sign-In Error:', oauthErr.message);
       setError(oauthErr.message);
       setIsGoogleLoading(false);
     }

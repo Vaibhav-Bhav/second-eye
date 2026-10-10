@@ -23,12 +23,14 @@ import VirtualTryOn from '../pages/VirtualTryOn';
 import PrivacyPolicy from '../pages/PrivacyPolicy';
 import TermsConditions from '../pages/TermsConditions';
 import Disclaimer from '../pages/Disclaimer';
+import AuthCallback from '../pages/AuthCallback';
 
 export const router = createBrowserRouter([
   // Auth pages — no SiteLayout (full-screen)
   { path: '/login', element: <Login /> },
   { path: '/register', element: <Register /> },
   { path: '/forgot-password', element: <ForgotPassword /> },
+  { path: '/auth/callback', element: <AuthCallback /> },
   { path: '/virtual-try-on', element: <VirtualTryOn /> },
 
   // Public routes — wrapped in SiteLayout
