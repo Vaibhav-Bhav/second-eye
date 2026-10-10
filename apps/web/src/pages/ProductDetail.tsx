@@ -18,6 +18,14 @@ import {
   ChevronDown, ChevronUp
 } from 'lucide-react';
 
+const getBrandBadge = (brandName?: string) => {
+  const normalized = (brandName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (normalized.includes('specsair')) return 'Specs Air Essential';
+  if (normalized.includes('secondeye')) return 'Second Eye Premium';
+  if (normalized.includes('muba')) return 'MUBA Exclusive';
+  return `${brandName || 'Second Eye'} Collection`;
+};
+
 export default function ProductDetail() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
@@ -105,7 +113,9 @@ export default function ProductDetail() {
     enabled: !!id,
   });
 
-  const activeVariants = product?.variants?.filter((v) => v.isActive) || [];
+  const activeVariants = (product?.variants?.filter((v) => v.isActive) || []).sort(
+    (a: any, b: any) => (a.display_order ?? a.displayOrder ?? 0) - (b.display_order ?? b.displayOrder ?? 0)
+  );
   const currentVariant =
     activeVariants.find((v) => v.id === selectedVariantId) || activeVariants[0];
 
@@ -460,9 +470,9 @@ export default function ProductDetail() {
           <div className="flex flex-col">
             <div className="flex justify-between items-start mb-2">
               <div className="flex items-center gap-2">
-                <p className="text-[#D4AF37] uppercase text-xs font-bold tracking-widest">
-                  {(product as any).brand?.name || 'SECONDEYE EXCLUSIVE'}
-                </p>
+                <span className="text-xs font-bold uppercase tracking-wider text-[#A3702C]">
+                  {getBrandBadge((product as any).brand?.brand_name || (product as any).brand?.name || (product as any).brandName || (product as any).brand)}
+                </span>
                 {isCurrentVariantOutOfStock && (
                   <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-rose-50 text-rose-700 border border-rose-200">
                     Out of Stock
@@ -517,9 +527,6 @@ export default function ProductDetail() {
                   SKU: {currentVariant.sku}
                 </p>
               )}
-              <p className="text-xs text-neutral-500 font-medium tracking-wide uppercase">
-                With 100% UV Protection
-              </p>
             </div>
           )}
 

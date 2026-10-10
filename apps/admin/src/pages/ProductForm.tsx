@@ -43,6 +43,7 @@ interface VariantRow {
   mrp: number;
   weight: number | undefined;
   barcode: string;
+  display_order?: number;
   images?: ImageItem[];
   isUploading?: boolean;
 }
@@ -171,8 +172,11 @@ export default function ProductForm() {
   // Populate variants when editing
   useEffect(() => {
     if (existingProduct && existingProduct.variants?.length) {
+      const sorted = [...existingProduct.variants].sort(
+        (a: any, b: any) => (a.display_order ?? a.displayOrder ?? 0) - (b.display_order ?? b.displayOrder ?? 0)
+      );
       setVariants(
-        existingProduct.variants.map((v: ProductVariant) => ({
+        sorted.map((v: ProductVariant) => ({
           id: v.id,
           color: v.color,
           frameSize: v.frameSize ?? '',
@@ -181,6 +185,7 @@ export default function ProductForm() {
           mrp: v.mrp,
           weight: v.weight,
           barcode: v.barcode ?? '',
+          display_order: (v as any).display_order ?? (v as any).displayOrder ?? 0,
           images: v.images?.map((img: any, i: number) => ({
             id: `existing-${img.imageUrl}-${i}`,
             imageUrl: img.imageUrl,
@@ -213,7 +218,7 @@ export default function ProductForm() {
           }
           return { imageUrl: img.imageUrl, displayOrder: img.displayOrder ?? (iIdx + 1) };
         });
-        return { ...v, images: cleanImages };
+        return { ...v, display_order: vIdx, images: cleanImages };
       });
 
       const payload = { ...data, variants: cleanVariants };
@@ -247,6 +252,28 @@ export default function ProductForm() {
   };
 
   // Variant helpers
+  const moveVariantUp = (index: number) => {
+    if (index === 0) return;
+    setVariants((prev) => {
+      const next = [...prev];
+      const temp = next[index - 1];
+      next[index - 1] = next[index];
+      next[index] = temp;
+      return next;
+    });
+  };
+
+  const moveVariantDown = (index: number) => {
+    if (index === variants.length - 1) return;
+    setVariants((prev) => {
+      const next = [...prev];
+      const temp = next[index + 1];
+      next[index + 1] = next[index];
+      next[index] = temp;
+      return next;
+    });
+  };
+
   const addVariant = () => {
     setVariants((prev) => [
       ...prev,
@@ -451,15 +478,35 @@ export default function ProductForm() {
                   <span className="text-xs font-medium text-neutral-600">
                     Variant {index + 1}
                   </span>
-                  {variants.length > 1 && (
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      className="text-xs text-error hover:underline"
-                      onClick={() => removeVariant(index)}
+                      disabled={index === 0}
+                      onClick={() => moveVariantUp(index)}
+                      className="px-2 py-1 text-xs font-semibold rounded border border-neutral-300 text-neutral-700 hover:bg-neutral-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                      title="Move Up"
                     >
-                      Remove
+                      ▲ Move Up
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      disabled={index === variants.length - 1}
+                      onClick={() => moveVariantDown(index)}
+                      className="px-2 py-1 text-xs font-semibold rounded border border-neutral-300 text-neutral-700 hover:bg-neutral-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                      title="Move Down"
+                    >
+                      ▼ Move Down
+                    </button>
+                    {variants.length > 1 && (
+                      <button
+                        type="button"
+                        className="text-xs text-error hover:underline ml-1"
+                        onClick={() => removeVariant(index)}
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <div>

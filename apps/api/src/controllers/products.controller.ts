@@ -39,6 +39,8 @@ function transformVariant(row: any) {
     barcode: row.barcode ?? undefined,
     averageRating: Number(row.average_rating),
     reviewCount: row.review_count,
+    displayOrder: row.display_order ?? 0,
+    display_order: row.display_order ?? 0,
     stockQuantity: totalStock,
     stock_quantity: totalStock,
     total_inventory: totalStock,
@@ -47,6 +49,11 @@ function transformVariant(row: any) {
 }
 
 function transformProduct(row: any) {
+  const rawVariants = row.product_variants ?? [];
+  const sortedVariants = [...rawVariants].sort(
+    (a: any, b: any) => (a.display_order ?? 0) - (b.display_order ?? 0)
+  );
+
   return {
     id: row.id,
     categoryId: row.category_id,
@@ -63,7 +70,7 @@ function transformProduct(row: any) {
     isActive: row.is_active,
     averageRating: Number(row.average_rating),
     reviewCount: row.review_count,
-    variants: (row.product_variants ?? []).map(transformVariant),
+    variants: sortedVariants.map(transformVariant),
     createdAt: row.created_at,
   };
 }
@@ -171,7 +178,8 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
 
     let baseQuery = supabaseAdmin
       .from('products')
-      .select(PRODUCT_SELECT);
+      .select(PRODUCT_SELECT)
+      .order('display_order', { referencedTable: 'product_variants', ascending: true });
 
     if (status === 'archived') {
       baseQuery = baseQuery.not('deleted_at', 'is', null);
@@ -447,6 +455,7 @@ export async function getProductById(req: Request, res: Response, next: NextFunc
       .select(PRODUCT_SELECT)
       .eq('id', id)
       .is('deleted_at', null)
+      .order('display_order', { referencedTable: 'product_variants', ascending: true })
       .maybeSingle();
 
     if (error) throw new ApiError(500, 'QUERY_ERROR', error.message);
@@ -468,11 +477,14 @@ export async function getProductVariants(req: Request, res: Response, next: Next
       .from('product_variants')
       .select('*, product_images(*), branch_inventory(available_quantity)')
       .eq('product_id', id)
-      .eq('is_active', true);
+      .eq('is_active', true)
+      .order('display_order', { ascending: true })
+      .order('created_at', { ascending: true });
 
     if (error) throw new ApiError(500, 'QUERY_ERROR', error.message);
 
-    res.json({ success: true, message: 'Variants retrieved.', data: (data ?? []).map(transformVariant) });
+    const sorted = (data ?? []).sort((a: any, b: any) => (a.display_order ?? 0) - (b.display_order ?? 0));
+    res.json({ success: true, message: 'Variants retrieved.', data: sorted.map(transformVariant) });
   } catch (err) {
     next(err);
   }
@@ -840,6 +852,7 @@ export async function createProduct(req: Request, res: Response, next: NextFunct
           mrp,
           weight: v.weight != null ? Number(v.weight) : null,
           barcode: v.barcode || null,
+          display_order: Number(v.display_order ?? v.displayOrder ?? idx) || 0,
         };
       });
 
@@ -975,19 +988,21 @@ export async function updateProduct(req: Request, res: Response, next: NextFunct
     if (!updated) throw new ApiError(404, 'NOT_FOUND', 'Product not found.');
 
     if (Array.isArray(variants)) {
-      for (const v of variants) {
-          const payload = {
-            id: v.id, // we ensure v.id exists from phase 1
-            product_id: id,
-            color: v.color,
-            frame_size: v.frameSize || null,
-            fit_size: v.fitSize || v.fit_size || calculateFitSize(v.frameSize),
-            sku: v.sku,
-            selling_price: Number(v.sellingPrice) || 0,
-            mrp: Number(v.mrp) || 0,
-            weight: v.weight != null ? Number(v.weight) : null,
-            barcode: v.barcode || null,
-          };
+      for (let vIdx = 0; vIdx < variants.length; vIdx++) {
+        const v = variants[vIdx];
+        const payload = {
+          id: v.id, // we ensure v.id exists from phase 1
+          product_id: id,
+          color: v.color,
+          frame_size: v.frameSize || null,
+          fit_size: v.fitSize || v.fit_size || calculateFitSize(v.frameSize),
+          sku: v.sku,
+          selling_price: Number(v.sellingPrice) || 0,
+          mrp: Number(v.mrp) || 0,
+          weight: v.weight != null ? Number(v.weight) : null,
+          barcode: v.barcode || null,
+          display_order: Number(v.display_order ?? v.displayOrder ?? vIdx) || 0,
+        };
 
         // Upsert variant
         const { error: upsertErr } = await supabaseAdmin.from('product_variants').upsert(payload);
@@ -1062,7 +1077,12 @@ export async function updateProduct(req: Request, res: Response, next: NextFunct
       }
     }
 
-    const { data: full } = await supabaseAdmin.from('products').select(PRODUCT_SELECT).eq('id', id).single();
+    const { data: full } = await supabaseAdmin
+      .from('products')
+      .select(PRODUCT_SELECT)
+      .eq('id', id)
+      .order('display_order', { referencedTable: 'product_variants', ascending: true })
+      .single();
 
     res.json({ success: true, message: 'Product updated.', data: transformProduct(full) });
   } catch (err) {

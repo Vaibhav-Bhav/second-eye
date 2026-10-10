@@ -74,6 +74,8 @@ export interface ProductVariant {
   weight?: number;
   isActive: boolean;
   barcode?: string;
+  displayOrder?: number;
+  display_order?: number;
   averageRating: number;
   reviewCount: number;
   images?: ProductImage[];
