@@ -6,8 +6,6 @@ import {
   useEffect,
   type ReactNode,
 } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from '../lib/api-client';
 import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
 import { toast } from 'sonner';
@@ -19,19 +17,30 @@ import type { ProductVariant, LensOption } from '@secondeye/types';
 
 export interface CartItem {
   id: string; // Cart item ID
-  variantId: string;
+  variantId?: string;
+  variant_id?: string;
+  productId?: string;
+  product_id?: string;
   quantity: number;
+  price?: number;
   lensTypeId?: string;
+  lens_type_id?: string;
   lensPackageId?: string;
+  lens_package_id?: string;
   prescriptionType?: string;
+  prescription_type?: string;
   prescriptionId?: string;
+  prescription_id?: string;
   prescription?: any;
   prescriptions?: any;
-  // Denormalized for display — populated from backend API query
-  variant: Pick<ProductVariant, 'id' | 'productId' | 'color' | 'frameSize' | 'sku' | 'sellingPrice' | 'mrp'> & {
-    productName: string;
+  lensCustomization?: any;
+  lens_customization?: any;
+  // Denormalized for display
+  variant?: Pick<ProductVariant, 'id' | 'productId' | 'color' | 'frameSize' | 'sku' | 'sellingPrice' | 'mrp'> & {
+    productName?: string;
     imageUrl?: string;
   };
+  product?: any;
   lensOption?: Pick<LensOption, 'id' | 'lensName' | 'additionalPrice'>;
   lensPackage?: { id: string; name: string; price: number };
 }
@@ -39,7 +48,7 @@ export interface CartItem {
 interface CartState {
   items: CartItem[];
   isLoading: boolean;
-  addItem: (item: Omit<CartItem, 'id' | 'variant'> & { variant?: any }) => void;
+  addItem: (item: any) => void;
   addToCart: (item: any) => Promise<void>;
   updateQuantity: (id: string, quantity: number) => void;
   removeItem: (id: string) => void;
@@ -52,33 +61,24 @@ interface CartState {
 
 const CartContext = createContext<CartState | null>(null);
 
-let isRestoringPendingCart = false;
+let isSyncingPending = false;
 
 export async function restorePendingCartItem(addToCartFn: (item: any) => Promise<void>) {
-  if (isRestoringPendingCart) return;
+  if (isSyncingPending) return;
 
-  const raw = localStorage.getItem('secondeye_pending_cart_item');
-  if (!raw) return;
+  const rawPending = localStorage.getItem('secondeye_pending_cart_item');
+  if (!rawPending) return;
 
-  // CRITICAL: Delete from localStorage IMMEDIATELY before starting the async insert
-  // This prevents any concurrent auth listener or login redirect from reading it twice.
   localStorage.removeItem('secondeye_pending_cart_item');
-  isRestoringPendingCart = true;
+  isSyncingPending = true;
 
   try {
-    const pendingItem = JSON.parse(raw);
+    const pendingItem = JSON.parse(rawPending);
     await addToCartFn(pendingItem);
-    const target = localStorage.getItem('secondeye_auth_redirect');
-    if (target) {
-      localStorage.removeItem('secondeye_auth_redirect');
-      if (!window.location.pathname.includes('/checkout')) {
-        window.location.href = target;
-      }
-    }
   } catch (err) {
-    console.error('[Pending Cart Restore Error]:', err);
+    console.error('Failed to parse/restore pending item:', err);
   } finally {
-    isRestoringPendingCart = false;
+    isSyncingPending = false;
   }
 }
 
@@ -88,9 +88,8 @@ export async function restorePendingCartItem(addToCartFn: (item: any) => Promise
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const queryClient = useQueryClient();
 
-  const [localItems, setLocalItems] = useState<CartItem[]>(() => {
+  const [cartItems, setCartItems] = useState<CartItem[]>(() => {
     try {
       const stored = localStorage.getItem('cart');
       return stored ? JSON.parse(stored) : [];
@@ -99,246 +98,265 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   });
 
-  const saveLocal = (newItems: CartItem[]) => {
-    setLocalItems(newItems);
-    if (newItems.length === 0) {
-      localStorage.removeItem('cart');
-    } else {
-      localStorage.setItem('cart', JSON.stringify(newItems));
+  const [isLoading, setIsLoading] = useState(false);
+
+  // Sync guest cart changes to localStorage
+  useEffect(() => {
+    if (!user) {
+      if (cartItems.length === 0) {
+        localStorage.removeItem('cart');
+      } else {
+        localStorage.setItem('cart', JSON.stringify(cartItems));
+      }
+    }
+  }, [cartItems, user]);
+
+  // 1. Auto-Deduplicate in fetchCart
+  const fetchCart = async () => {
+    if (!user) return;
+
+    try {
+      setIsLoading(true);
+      const { data, error } = await supabase
+        .from('cart')
+        .select(`
+          *,
+          product:products(*),
+          variant:product_variants(*)
+        `)
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+
+      // Group and find duplicates
+      const seenVariants = new Set<string>();
+      const uniqueItems: any[] = [];
+      const duplicateIds: string[] = [];
+
+      (data || []).forEach((item: any) => {
+        const key = `${item.variant_id || item.product_id}`;
+        if (seenVariants.has(key)) {
+          duplicateIds.push(item.id);
+        } else {
+          seenVariants.add(key);
+          uniqueItems.push(item);
+        }
+      });
+
+      // Asynchronously purge duplicate rows from Supabase
+      if (duplicateIds.length > 0) {
+        await supabase.from('cart').delete().in('id', duplicateIds);
+      }
+
+      // Format uniqueItems for UI consumers (Cart, Checkout)
+      const formattedItems: CartItem[] = uniqueItems.map((item: any) => {
+        const v = item.variant || {};
+        const p = item.product || {};
+        const cust = item.lens_customization || item.lensCustomization;
+        const pkg = item.lens_packages || item.lensPackage;
+        const opt = item.lens_options || item.lensOption;
+
+        return {
+          id: item.id,
+          variantId: item.variant_id || item.variantId || v.id,
+          productId: item.product_id || item.productId || p.id,
+          quantity: item.quantity || 1,
+          price: item.price,
+          lensTypeId: item.lens_type_id || item.lensTypeId,
+          lensPackageId: item.lens_package_id || item.lensPackageId,
+          prescriptionId: item.prescription_id || item.prescriptionId,
+          prescriptionType: item.prescription_type || item.prescriptionType,
+          prescription: item.prescription,
+          prescriptions: item.prescriptions,
+          lensCustomization: cust,
+          variant: {
+            id: v.id || item.variant_id,
+            productId: item.product_id || p.id || v.product_id,
+            color: v.color || cust?.color || '',
+            frameSize: v.frame_size || v.frameSize || '',
+            sku: v.sku || '',
+            sellingPrice: Number(v.selling_price || 0),
+            mrp: Number(v.mrp || 0),
+            productName: p.product_name || p.name || v.productName || item.productName || 'Eyewear Frame',
+            imageUrl: v.imageUrl || v.image_url || (v.product_images?.[0]?.image_url) || item.image || item.imageUrl,
+          },
+          lensOption: opt ? {
+            id: opt.id,
+            lensName: opt.lens_name || opt.name,
+            additionalPrice: Number(opt.additional_price || 0),
+          } : undefined,
+          lensPackage: pkg ? {
+            id: pkg.id,
+            name: pkg.name,
+            price: Number(pkg.price || 0),
+          } : (cust?.package_name ? {
+            id: cust.package_id || '',
+            name: cust.package_name,
+            price: Number(cust.package_price || 0),
+          } : undefined),
+        };
+      });
+
+      setCartItems(formattedItems);
+    } catch (err) {
+      console.error('[CartContext fetchCart error]:', err);
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  const { data: remoteItems = [], isLoading } = useQuery({
-    queryKey: ['cart-items', user?.id],
-    queryFn: async () => {
-      if (!user) return [];
-      try {
-        const data = await apiClient.get<CartItem[]>('/cart');
-        return data || [];
-      } catch (err) {
-        console.error('[CartContext] Fetch Error:', err);
-        return [];
-      }
-    },
-    enabled: !!user,
-  });
-
-  // Sync local cart items to backend when user logs in if local items exist
+  // Fetch cart whenever authenticated user changes
   useEffect(() => {
-    if (user && localItems.length > 0) {
-      const syncLocalCartToDatabase = async () => {
-        for (const item of localItems) {
-          try {
-            await apiClient.post('/cart', {
-              variantId: item.variantId,
-              lensTypeId: item.lensTypeId && item.lensTypeId.trim() !== '' ? item.lensTypeId : undefined,
-              lensPackageId: item.lensPackageId && item.lensPackageId.trim() !== '' ? item.lensPackageId : undefined,
-              prescriptionId: item.prescriptionId && item.prescriptionId.trim() !== '' ? item.prescriptionId : undefined,
-              prescriptionType: item.prescriptionType || undefined,
-              quantity: item.quantity || 1,
-            });
-          } catch (e) {
-            console.error('[CartContext] Failed to sync local cart item to backend:', e);
-          }
-        }
-        saveLocal([]);
-        queryClient.invalidateQueries({ queryKey: ['cart-items', user.id] });
-      };
-      syncLocalCartToDatabase();
+    if (user) {
+      fetchCart();
     }
   }, [user]);
 
-  const items = user ? remoteItems : localItems;
-
-  const addItemMutation = useMutation({
-    mutationFn: async (item: Omit<CartItem, 'id' | 'variant'> & { variant?: any }) => {
-      if (!user) {
-        const existing = localItems.find((i: CartItem) =>
-          i.variantId === item.variantId &&
-          i.lensTypeId === item.lensTypeId &&
-          i.lensPackageId === item.lensPackageId &&
-          i.prescriptionType === item.prescriptionType &&
-          i.prescriptionId === item.prescriptionId
-        );
-
-        if (existing) {
-          saveLocal(localItems.map((i: CartItem) => i.id === existing.id ? { ...i, quantity: i.quantity + item.quantity } : i));
-        } else {
-          saveLocal([...localItems, { ...item, id: crypto.randomUUID() } as CartItem]);
+  // 2. Upsert Prevention in addToCart
+  const addToCart = async (item: any) => {
+    if (!user) {
+      // When guest, only save in local state without duplication
+      setCartItems((prev) => {
+        const exists = prev.some((i) => i.variantId === item.variantId || i.productId === item.productId);
+        if (exists) {
+          return prev.map((i) =>
+            i.variantId === item.variantId || i.productId === item.productId ? { ...i, ...item, quantity: 1 } : i
+          );
         }
-        return;
-      }
-
-      await apiClient.post('/cart', {
-        variantId: item.variantId,
-        lensTypeId: item.lensTypeId && item.lensTypeId.trim() !== '' ? item.lensTypeId : undefined,
-        lensPackageId: item.lensPackageId && item.lensPackageId.trim() !== '' ? item.lensPackageId : undefined,
-        prescriptionId: item.prescriptionId && item.prescriptionId.trim() !== '' ? item.prescriptionId : undefined,
-        prescriptionType: item.prescriptionType || undefined,
-        quantity: item.quantity || 1,
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['cart-items'] });
-      toast.success('Added to cart');
-    },
-    onError: (err: any) => {
-      toast.error(err.message || 'Failed to add to cart.');
-    }
-  });
-
-  const addItem = (item: Omit<CartItem, 'id' | 'variant'> & { variant?: any }) => addItemMutation.mutate(item);
-
-  // Direct helper to add item (including serialized pending cart item) to database or local state
-  const addToCart = async (itemOrPending: any) => {
-    const variantId = itemOrPending.variantId || itemOrPending.variant_id;
-    const lensPackageId = itemOrPending.lensPackageId || itemOrPending.lens_package_id || itemOrPending.lensCustomization?.package_id;
-    const lensTypeId = itemOrPending.lensTypeId || itemOrPending.lens_type_id || itemOrPending.lensCustomization?.power_type_id;
-    const prescriptionId = itemOrPending.prescriptionId || itemOrPending.prescription_id;
-    const prescriptionType = itemOrPending.prescriptionType || itemOrPending.lensCustomization?.prescription_mode;
-    const customization = itemOrPending.lensCustomization || itemOrPending.customization;
-
-    let prescription = itemOrPending.prescription;
-    if (!prescription && customization?.prescription) {
-      const p = customization.prescription;
-      prescription = {
-        name: p.patient_name ? `Prescription - ${p.patient_name}` : 'Prescription',
-        type: customization.prescription_mode === 'upload' ? 'upload' : 'manual',
-        file_url: p.file_url,
-        image_url: p.file_url,
-        details: {
-          odSph: p.od?.sph || '',
-          odCyl: p.od?.cyl || '',
-          odAxis: p.od?.axis || '',
-          odAdd: p.od?.add || '',
-          osSph: p.os?.sph || '',
-          osCyl: p.os?.cyl || '',
-          osAxis: p.os?.axis || '',
-          osAdd: p.os?.add || '',
-          patientName: p.patient_name || '',
-          patientPhone: p.patient_phone || '',
-          ...p,
-        },
-      };
-    }
-
-    const hasAuth = !!user || !!localStorage.getItem('accessToken');
-
-    if (!hasAuth) {
-      addItem({
-        variantId,
-        quantity: itemOrPending.quantity || 1,
-        lensTypeId: lensTypeId && String(lensTypeId).trim() !== '' ? lensTypeId : undefined,
-        lensPackageId: lensPackageId && String(lensPackageId).trim() !== '' ? lensPackageId : undefined,
-        prescriptionType: prescriptionType || undefined,
-        prescriptionId: prescriptionId && String(prescriptionId).trim() !== '' ? prescriptionId : undefined,
-        variant: itemOrPending.variant || {
-          id: variantId,
-          productId: itemOrPending.productId || itemOrPending.product_id,
-          color: itemOrPending.color,
-          sku: itemOrPending.sku,
-          sellingPrice: itemOrPending.price || 0,
-          mrp: itemOrPending.price || 0,
-          productName: itemOrPending.productName || itemOrPending.product_name || 'Frame',
-          imageUrl: itemOrPending.image,
-        },
+        return [...prev, item];
       });
       return;
     }
 
-    await apiClient.post('/cart', {
-      variantId,
-      lensTypeId: lensTypeId && String(lensTypeId).trim() !== '' ? lensTypeId : undefined,
-      lensPackageId: lensPackageId && String(lensPackageId).trim() !== '' ? lensPackageId : undefined,
-      prescriptionId: prescriptionId && String(prescriptionId).trim() !== '' ? prescriptionId : undefined,
-      prescriptionType: prescriptionType || undefined,
-      prescription,
-      quantity: itemOrPending.quantity || 1,
-      customization,
-    });
+    try {
+      // Check if this variant already exists in the user's DB cart
+      const { data: existing } = await supabase
+        .from('cart')
+        .select('id')
+        .eq('user_id', user.id)
+        .eq('variant_id', item.variantId)
+        .maybeSingle();
 
-    queryClient.invalidateQueries({ queryKey: ['cart-items'] });
-    queryClient.invalidateQueries({ queryKey: ['cart'] });
+      const lensPackageId = item.lensPackageId || item.lens_package_id || item.lensCustomization?.package_id || null;
+      const lensTypeId = item.lensTypeId || item.lens_type_id || item.lensCustomization?.power_type_id || null;
+      const prescriptionId = item.prescriptionId || item.prescription_id || null;
+      const customization = item.lensCustomization || item.customization || null;
+
+      if (existing) {
+        // Update existing cart item rather than creating a duplicate row
+        await supabase
+          .from('cart')
+          .update({
+            quantity: 1,
+            price: item.price,
+            lens_customization: customization,
+            lens_package_id: lensPackageId,
+            lens_type_id: lensTypeId,
+            prescription_id: prescriptionId,
+            prescription: item.prescription || customization?.prescription || null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', existing.id);
+      } else {
+        // Insert new item
+        await supabase.from('cart').insert({
+          user_id: user.id,
+          product_id: item.productId || null,
+          variant_id: item.variantId,
+          quantity: 1,
+          price: item.price,
+          lens_customization: customization,
+          lens_package_id: lensPackageId,
+          lens_type_id: lensTypeId,
+          prescription_id: prescriptionId,
+          prescription: item.prescription || customization?.prescription || null,
+        });
+      }
+
+      await fetchCart();
+    } catch (err) {
+      console.error('[CartContext addToCart error]:', err);
+    }
   };
 
-  // Safety Fallback on Auth State Change (OTP / Google OAuth / Magic Link)
+  // 3. Atomic Pending-Cart Restorer
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      if (session?.user) {
-        await restorePendingCartItem(addToCart);
+    if (!user || isSyncingPending) return;
+
+    const rawPending = localStorage.getItem('secondeye_pending_cart_item');
+    if (!rawPending) return;
+
+    // Remove immediately before starting the async call to prevent duplicate executions
+    localStorage.removeItem('secondeye_pending_cart_item');
+    isSyncingPending = true;
+
+    const restore = async () => {
+      try {
+        const pendingItem = JSON.parse(rawPending);
+        await addToCart(pendingItem);
+      } catch (e) {
+        console.error('Failed to parse/restore pending item:', e);
+      } finally {
+        isSyncingPending = false;
       }
+    };
+
+    restore();
+  }, [user]);
+
+  const updateQuantity = async (id: string, quantity: number) => {
+    if (quantity < 1) return;
+    if (!user) {
+      setCartItems((prev) => prev.map((i) => (i.id === id ? { ...i, quantity } : i)));
+      return;
+    }
+    await supabase.from('cart').update({ quantity, updated_at: new Date().toISOString() }).eq('id', id);
+    await fetchCart();
+  };
+
+  const removeItem = async (id: string) => {
+    if (!user) {
+      setCartItems((prev) => prev.filter((i) => i.id !== id));
+      return;
+    }
+    await supabase.from('cart').delete().eq('id', id);
+    await fetchCart();
+    toast('Removed from cart', {
+      style: {
+        background: '#FFFFFF',
+        color: '#D4AF37', // Premium Gold text
+        borderColor: '#D4AF37', // Premium Gold border
+        fontWeight: '600',
+      },
     });
+  };
 
-    return () => subscription.unsubscribe();
-  }, [user]);
+  const clearCart = async () => {
+    if (!user) {
+      setCartItems([]);
+      return;
+    }
+    await supabase.from('cart').delete().eq('user_id', user.id);
+    await fetchCart();
+  };
 
-  // Secondary Fallback when user object becomes available
-  useEffect(() => {
-    if (!user) return;
-    restorePendingCartItem(addToCart);
-  }, [user]);
-
-  const updateQuantityMutation = useMutation({
-    mutationFn: async ({ id, quantity }: { id: string; quantity: number }) => {
-      if (quantity < 1) return;
-      if (!user) {
-        saveLocal(localItems.map((i: CartItem) => i.id === id ? { ...i, quantity } : i));
-        return;
-      }
-      await apiClient.put(`/cart/${id}`, { quantity });
-    },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['cart-items'] }),
-    onError: () => toast.error('Failed to update quantity.')
-  });
-
-  const removeItemMutation = useMutation({
-    mutationFn: async (id: string) => {
-      if (!user) {
-        saveLocal(localItems.filter((i: CartItem) => i.id !== id));
-        return;
-      }
-      await apiClient.delete(`/cart/${id}`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['cart-items'] });
-      toast('Removed from cart', {
-        style: {
-          background: '#FFFFFF',
-          color: '#D4AF37', // Premium Gold text
-          borderColor: '#D4AF37', // Premium Gold border
-          fontWeight: '600',
-        },
-      });
-    },
-    onError: () => toast.error('Failed to remove item.')
-  });
-
-  const clearCartMutation = useMutation({
-    mutationFn: async () => {
-      saveLocal([]);
-      if (!user) return;
-      await apiClient.delete('/cart');
-    },
-    onSuccess: () => {
-      saveLocal([]);
-      queryClient.invalidateQueries({ queryKey: ['cart-items'] });
-    },
-    onError: () => toast.error('Failed to clear cart.')
-  });
-
-  const itemCount = useMemo(() => items.reduce((sum: number, i: CartItem) => sum + i.quantity, 0), [items]);
+  const itemCount = useMemo(
+    () => cartItems.reduce((sum: number, i: CartItem) => sum + (i.quantity || 1), 0),
+    [cartItems]
+  );
 
   // 1. Calculate the final total (Festive Offer: Frame is ₹0, lens package is charged)
   const inclusiveTotal = useMemo(
     () =>
-      items.reduce((sum: number, i: CartItem) => {
+      cartItems.reduce((sum: number, i: CartItem) => {
         if (!i) return sum;
         const framePrice = 0; // Festive Offer: Frame is ₹0
         const lensOptPrice = i.lensOption?.additionalPrice ?? 0;
-        const lensPkgPrice = i.lensPackage?.price ?? 0;
-        return sum + (i.quantity || 0) * (framePrice + lensOptPrice + lensPkgPrice);
+        const lensPkgPrice = i.lensPackage?.price ?? (i as any).price ?? 0;
+        return sum + (i.quantity || 1) * (framePrice + lensOptPrice + lensPkgPrice);
       }, 0),
-    [items]
+    [cartItems]
   );
 
   // 2. Reverse-calculate the base price and GST (5% GST total)
@@ -348,13 +366,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
   return (
     <CartContext.Provider
       value={{
-        items,
+        items: cartItems,
         isLoading,
-        addItem: (item) => addItemMutation.mutate(item),
+        addItem: (item) => addToCart(item),
         addToCart,
-        updateQuantity: (id, quantity) => updateQuantityMutation.mutate({ id, quantity }),
-        removeItem: (id) => removeItemMutation.mutate(id),
-        clearCart: () => clearCartMutation.mutate(),
+        updateQuantity,
+        removeItem,
+        clearCart,
         itemCount,
         inclusiveTotal,
         baseTotal,
@@ -365,7 +383,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
     </CartContext.Provider>
   );
 }
-
 
 export function useCart(): CartState {
   const ctx = useContext(CartContext);

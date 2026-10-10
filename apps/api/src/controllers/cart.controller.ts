@@ -59,7 +59,8 @@ export async function getCart(req: Request, res: Response, next: NextFunction) {
         lens_options ( id, name:lens_name, additional_price ),
         lens_packages ( id, name, price )
       `)
-      .eq('user_id', userId);
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
 
     if (error) {
       console.error('[CartController] Failed to fetch cart:', error);
@@ -192,46 +193,43 @@ export async function addToCart(req: Request, res: Response, next: NextFunction)
     const finalPrescriptionType = prescriptionType || prescription_type || (resolvedPrescriptionId ? 'saved' : null);
     const finalQuantity = Math.max(1, Number(quantity) || 1);
 
-    // Check if matching cart row already exists for this user and configuration
-    let query = supabaseAdmin
+    // Check if matching cart row already exists for this user and variant
+    const { data: existing, error: findError } = await supabaseAdmin
       .from('cart')
       .select('id, quantity')
       .eq('user_id', userId)
-      .eq('variant_id', finalVariantId);
-
-    if (finalLensTypeId) query = query.eq('lens_type_id', finalLensTypeId);
-    else query = query.is('lens_type_id', null);
-
-    if (finalLensPackageId) query = query.eq('lens_package_id', finalLensPackageId);
-    else query = query.is('lens_package_id', null);
-
-    if (resolvedPrescriptionId) query = query.eq('prescription_id', resolvedPrescriptionId);
-    else query = query.is('prescription_id', null);
-
-    const { data: existing, error: findError } = await query.maybeSingle();
+      .eq('variant_id', finalVariantId)
+      .maybeSingle();
 
     if (findError) {
       console.error('[CartController] Error checking existing cart item:', findError);
     }
 
     if (existing) {
-      // Update quantity on existing row
-      const newQty = existing.quantity + finalQuantity;
+      // Update quantity and configuration on existing row rather than creating duplicate
+      const updateData: Record<string, any> = {
+        quantity: finalQuantity,
+        lens_type_id: finalLensTypeId,
+        lens_package_id: finalLensPackageId,
+        prescription_id: resolvedPrescriptionId,
+        updated_at: new Date().toISOString(),
+      };
+
       const { data: updated, error: updateError } = await supabaseAdmin
         .from('cart')
-        .update({ quantity: newQty, updated_at: new Date().toISOString() })
+        .update(updateData)
         .eq('id', existing.id)
         .select()
         .single();
 
       if (updateError) {
-        console.error('[CartController] Failed to update cart quantity:', updateError);
+        console.error('[CartController] Failed to update cart item:', updateError);
         throw new ApiError(500, 'CART_UPDATE_FAILED', updateError.message);
       }
 
       return res.status(200).json({
         success: true,
-        message: 'Cart item quantity updated.',
+        message: 'Cart item updated.',
         data: updated,
       });
     }

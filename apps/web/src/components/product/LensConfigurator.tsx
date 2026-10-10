@@ -4,6 +4,7 @@ import { X, Eye, Layers, ClipboardList, Check, Loader2, UploadCloud, Clock, Edit
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
+import { useCart } from '../../contexts/CartContext';
 import { toast } from 'sonner';
 import { formatCurrencyINR } from '@secondeye/utils';
 import type { ProductVariant, Product } from '@secondeye/types';
@@ -151,6 +152,7 @@ export default function LensConfigurator({
   initialPrescription,
 }: LensConfiguratorProps) {
   const { user } = useAuth();
+  const { addToCart } = useCart();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -438,18 +440,30 @@ export default function LensConfigurator({
         toast.success('Lens details updated!');
         onClose();
       } else {
-        // Add new cart item
-        await apiClient.post('/cart', {
-          variantId: variant.id,
+        // If user is already authenticated:
+        const currentVariant = variant;
+        const variantImg = currentVariant.images?.[0]
+          ? (typeof currentVariant.images[0] === 'string' ? currentVariant.images[0] : (currentVariant.images[0] as any).imageUrl || (currentVariant.images[0] as any).image_url)
+          : primaryImage;
+
+        const item = {
+          productId: product.id,
+          variantId: currentVariant.id,
+          productName: (product as any).product_name || (product as any).name || product.productName,
+          color: currentVariant.color,
+          sku: currentVariant.sku,
+          image: variantImg || primaryImage,
+          price: grandTotal,
           lensTypeId: cleanLensTypeId,
           lensPackageId: cleanLensPackageId,
           prescriptionId: cleanPrescriptionId,
           prescriptionType: finalPrescriptionType || undefined,
-          quantity: 1,
+          prescriptionData,
           customization,
-        });
-        queryClient.invalidateQueries({ queryKey: ['cart-items'] });
-        queryClient.invalidateQueries({ queryKey: ['cart'] });
+          lensCustomization: customization,
+        };
+
+        await addToCart(item);
         toast.success('Added to cart! Redirecting to checkout...');
         onClose();
         navigate('/checkout'); // Automatic redirect
