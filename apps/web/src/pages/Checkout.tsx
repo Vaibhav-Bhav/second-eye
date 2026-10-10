@@ -305,51 +305,48 @@ export default function Checkout() {
     setIsPaying(true);
     try {
       // 1. Create Razorpay order on backend
-      const orderData = await apiClient.post<any>(
+      const rawRes = await apiClient.post<any>(
         '/payments/razorpay/order',
         { coupon_code: appliedCoupon, address_id: selectedAddressId }
       );
+      const orderResponse = {
+        data: rawRes?.data || rawRes,
+      };
 
       const selectedAddress = addresses.find(a => a.id === selectedAddressId);
-      const effectiveOrderId = orderData.orderId || orderData.razorpayOrderId;
-      const targetOrderId = orderData.order?.id || effectiveOrderId;
 
       // 2. Open Razorpay checkout modal
       const options = {
-        key: orderData.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
-        amount: orderData.amount,
-        currency: orderData.currency || 'INR',
+        key: orderResponse.data.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
+        amount: orderResponse.data.amount,
+        currency: orderResponse.data.currency || 'INR',
         name: 'SecondEye Opticals',
         description: 'Eyewear Purchase',
-        order_id: effectiveOrderId,
+        order_id: orderResponse.data.orderId || orderResponse.data.razorpayOrderId,
         handler: async (response: any) => {
           try {
-            // Verify payment with backend
-            const verifyRes = await apiClient.post<any>('/orders/razorpay/verify', {
+            await apiClient.post('/orders/razorpay/verify', {
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
               address_id: selectedAddressId,
               coupon_code: appliedCoupon,
-              order_id: targetOrderId,
+              order_id: orderResponse.data.order?.id || orderResponse.data.orderId,
             });
-
             clearCart();
             queryClient.invalidateQueries({ queryKey: ['cart-items'] });
-            navigate(`/order-success/${verifyRes?.orderId || verifyRes?.data?.orderId || targetOrderId}`);
+            navigate(`/order-success/${orderResponse.data.order?.id || orderResponse.data.orderId}`);
           } catch (verifyErr: any) {
             console.error('Payment verification failed:', verifyErr);
             toast.error(verifyErr.message || 'Payment verification failed.');
           }
         },
         prefill: {
-          name: selectedAddress?.full_name || (selectedAddress as any)?.name || user?.fullName || (user as any)?.full_name,
+          name: (selectedAddress as any)?.name || selectedAddress?.full_name || user?.full_name || user?.fullName,
           contact: selectedAddress?.phone || user?.phone,
           email: user?.email,
         },
-        theme: {
-          color: '#3B0B24',
-        },
+        theme: { color: '#3B0B24' },
         modal: {
           ondismiss: () => {
             setIsPaying(false);

@@ -164,23 +164,23 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
       receipt: `se_${Date.now()}`,
     });
 
-    res.json({
+    return res.json({
       success: true,
       message: 'Razorpay order created.',
       data: {
         orderId: order.id,
         razorpayOrderId: order.id,
-        amount: amountInPaise,
-        currency: 'INR',
-        keyId: process.env.RAZORPAY_KEY_ID || env.RAZORPAY_KEY_ID, // Guarantees frontend uses the exact authorized key
+        amount: order.amount,
+        currency: order.currency || 'INR',
+        keyId: process.env.RAZORPAY_KEY_ID || env.RAZORPAY_KEY_ID, // Guarantees 100% match with backend order creator
         subtotal,
         discount,
         gst,
         grandTotal,
         order: {
           id: order.id,
-          amount: amountInPaise,
-          currency: 'INR',
+          amount: order.amount,
+          currency: order.currency || 'INR',
         },
       },
     });
