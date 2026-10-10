@@ -21,7 +21,14 @@ RUN npm ci
 # Copy full monorepo source
 COPY . .
 
-# Build the API workspace
+# 1. Build shared packages first
+RUN npm run build --workspace=@secondeye/types --if-present
+RUN npm run build --workspace=@secondeye/config --if-present
+RUN npm run build --workspace=@secondeye/validation --if-present
+RUN npm run build --workspace=@secondeye/utils --if-present
+RUN npm run build --workspace=@secondeye/ui --if-present
+
+# 2. Build the API workspace
 RUN npm run build --workspace=@secondeye/api
 
 # Prune dev dependencies for production
