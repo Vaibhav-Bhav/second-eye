@@ -103,8 +103,7 @@ export default function Wishlist() {
       const mrp = Number(variant?.mrp ?? item.product_variant?.mrp ?? item.product?.mrp ?? productData?.mrp ?? sellingPrice);
       const images = variant?.product_images || item.product_variant?.images || item.product?.images || [];
       const primaryImg = images.find((img: any) => img.is_primary || img.isPrimary)?.image_url ||
-        images[0]?.image_url || images[0]?.imageUrl || images[0] ||
-        'https://images.unsplash.com/photo-1572635196237-14b3f281503f?auto=format&fit=crop&q=80&w=400&h=400';
+        images[0]?.image_url || images[0]?.imageUrl || images[0] || '';
 
       const formattedProduct: UIProduct = {
         id: productId,

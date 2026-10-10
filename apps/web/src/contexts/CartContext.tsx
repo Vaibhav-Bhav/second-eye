@@ -45,7 +45,7 @@ interface CartState {
   itemCount: number;
   inclusiveTotal: number; // The final price the customer pays
   baseTotal: number;      // The price before GST
-  gstAmount: number;      // The 18% tax cut
+  gstAmount: number;      // The 5% GST tax cut
 }
 
 const CartContext = createContext<CartState | null>(null);
@@ -205,21 +205,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const itemCount = useMemo(() => items.reduce((sum: number, i: CartItem) => sum + i.quantity, 0), [items]);
 
-  // 1. Calculate the final total (which now already includes GST)
+  // 1. Calculate the final total (Festive Offer: Frame is ₹0, lens package is charged)
   const inclusiveTotal = useMemo(
     () =>
       items.reduce((sum: number, i: CartItem) => {
         if (!i) return sum;
-        const price = i.variant?.sellingPrice ?? 0;
+        const framePrice = 0; // Festive Offer: Frame is ₹0
         const lensOptPrice = i.lensOption?.additionalPrice ?? 0;
         const lensPkgPrice = i.lensPackage?.price ?? 0;
-        return sum + (i.quantity || 0) * (price + lensOptPrice + lensPkgPrice);
+        return sum + (i.quantity || 0) * (framePrice + lensOptPrice + lensPkgPrice);
       }, 0),
     [items]
   );
 
-  // 2. Reverse-calculate the base price and GST (Assuming 18% GST)
-  const baseTotal = useMemo(() => inclusiveTotal / 1.18, [inclusiveTotal]);
+  // 2. Reverse-calculate the base price and GST (5% GST total)
+  const baseTotal = useMemo(() => inclusiveTotal / 1.05, [inclusiveTotal]);
   const gstAmount = useMemo(() => inclusiveTotal - baseTotal, [inclusiveTotal, baseTotal]);
 
   return (

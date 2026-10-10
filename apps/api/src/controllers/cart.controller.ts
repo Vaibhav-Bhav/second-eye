@@ -150,6 +150,16 @@ export async function addToCart(req: Request, res: Response, next: NextFunction)
 
     const finalLensTypeId = cleanUuid(lensTypeId || lens_type_id);
     const finalLensPackageId = cleanUuid(lensPackageId || lens_package_id);
+
+    // Mandatory Lens Policy: Frames are free (₹0); standalone frame purchases are prohibited.
+    if (!finalLensPackageId) {
+      throw new ApiError(
+        400,
+        'LENS_PACKAGE_REQUIRED',
+        'Festive Offer: Frames are free (₹0)! A lens package must be selected to purchase a frame.'
+      );
+    }
+
     let resolvedPrescriptionId = cleanUuid(prescriptionId || prescription_id);
     const rawPresc = prescription || prescriptionData;
 

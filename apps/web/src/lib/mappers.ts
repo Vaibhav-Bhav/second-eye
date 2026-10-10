@@ -2,7 +2,7 @@ export const mapToUIProduct = (p: any): any => {
   const variants = p.variants || [];
   const firstVariant = variants.find((v: any) => v.isActive) || variants[0] || {};
   const images = firstVariant.images || [];
-  const primaryImg = images.find((i: any) => i.isPrimary)?.imageUrl || images[0]?.imageUrl || 'https://images.unsplash.com/photo-1572635196237-14b3f281503f?auto=format&fit=crop&q=80&w=400&h=400';
+  const primaryImg = images.find((i: any) => i.isPrimary)?.imageUrl || images[0]?.imageUrl || '';
   const price = firstVariant.sellingPrice || 0;
   const originalPrice = firstVariant.mrp || 0;
   return {

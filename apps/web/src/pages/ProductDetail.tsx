@@ -15,7 +15,7 @@ import { useCart } from '../contexts/CartContext';
 import {
   MapPin, Box, RefreshCw, ShieldCheck, Share2, Heart, Check,
   Star, Navigation, Maximize, Eye, Plus, Minus,
-  ChevronDown, ChevronUp, RotateCcw, Sparkles
+  ChevronDown, ChevronUp, RotateCcw, Sparkles, Glasses
 } from 'lucide-react';
 
 const getBrandBadge = (brandName?: string) => {
@@ -46,6 +46,7 @@ export default function ProductDetail() {
   }>({ checked: false, serviceable: false });
   const [isCheckingPincode, setIsCheckingPincode] = useState(false);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [imageError, setImageError] = useState(false);
   const carouselRef = useRef<HTMLDivElement>(null);
 
   const handleCarouselScroll = () => {
@@ -103,7 +104,7 @@ export default function ProductDetail() {
         const variants = p.variants || [];
         const firstVariant = variants.find((v: any) => v.isActive) || variants[0] || {};
         const images = firstVariant.images || [];
-        const primaryImg = images.find((i: any) => i.isPrimary)?.imageUrl || images[0]?.imageUrl || 'https://images.unsplash.com/photo-1572635196237-14b3f281503f?auto=format&fit=crop&q=80&w=400&h=400';
+        const primaryImg = images.find((i: any) => i.isPrimary)?.imageUrl || images[0]?.imageUrl || '';
 
         const price = firstVariant.sellingPrice || 0;
         const originalPrice = firstVariant.mrp || 0;
@@ -147,11 +148,11 @@ export default function ProductDetail() {
 
   const primaryImage =
     currentVariant?.images?.find((img: any) => img.isPrimary)?.imageUrl ||
-    currentVariant?.images?.[0]?.imageUrl;
+    currentVariant?.images?.[0]?.imageUrl || '';
 
   const images: string[] = (currentVariant?.images && currentVariant.images.length > 0)
-    ? currentVariant.images.map((img: any) => img.imageUrl)
-    : [primaryImage || 'https://images.unsplash.com/photo-1572635196237-14b3f281503f?auto=format&fit=crop&q=80&w=400&h=400'];
+    ? currentVariant.images.map((img: any) => img.imageUrl).filter(Boolean)
+    : (primaryImage ? [primaryImage] : []);
 
   const selectedImage = mainImage || primaryImage || images[0];
   const setSelectedImage = (url: string) => setMainImage(url);
@@ -473,19 +474,28 @@ export default function ProductDetail() {
               onScroll={handleCarouselScroll}
               className="flex w-full overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar rounded-2xl bg-white border border-neutral-100 shadow-sm aspect-[4/3] max-h-[300px]"
             >
-              {images.map((imgUrl: string, idx: number) => (
-                <div
-                  key={idx}
-                  className="min-w-full h-full flex-shrink-0 snap-center flex items-center justify-center p-3"
-                >
-                  <img
-                    src={imgUrl}
-                    alt={`${(product as any).product_name || product.productName} view ${idx + 1}`}
-                    className="max-w-full max-h-full w-auto h-auto object-contain pointer-events-none select-none"
-                    loading="eager"
-                  />
+              {images.length > 0 ? (
+                images.map((imgUrl: string, idx: number) => (
+                  <div
+                    key={idx}
+                    className="min-w-full h-full flex-shrink-0 snap-center flex items-center justify-center p-3"
+                  >
+                    <img
+                      src={imgUrl}
+                      alt={`${(product as any).product_name || product.productName} view ${idx + 1}`}
+                      className="max-w-full max-h-full w-auto h-auto object-contain pointer-events-none select-none"
+                      loading="eager"
+                    />
+                  </div>
+                ))
+              ) : (
+                <div className="min-w-full h-full flex-shrink-0 snap-center flex items-center justify-center p-3">
+                  <div className="w-full h-full flex flex-col items-center justify-center bg-neutral-50 text-neutral-400 p-4 border border-dashed border-neutral-200 rounded-xl">
+                    <Glasses className="w-10 h-10 stroke-1 mb-1 text-neutral-300" />
+                    <span className="text-xs font-medium text-neutral-500 text-center">{product.productName || 'Spectacle Frame'}</span>
+                  </div>
                 </div>
-              ))}
+              )}
             </div>
 
             {/* Dots Indicator */}
@@ -547,20 +557,17 @@ export default function ProductDetail() {
             {/* Price & SKU */}
             <div className="border-b border-neutral-100 pb-3">
               <div className="flex items-baseline gap-2.5">
-                <span className="text-2xl font-bold text-neutral-900 tracking-tight">
-                  ₹{(currentVariant?.sellingPrice ?? (currentVariant as any)?.selling_price ?? (product as any).price ?? 0).toLocaleString('en-IN')}
+                <span className="text-3xl font-extrabold text-emerald-700">₹0</span>
+                <span className="text-sm text-neutral-400 line-through">
+                  ₹{Number(currentVariant?.mrp || (product as any).mrp || 3000).toLocaleString('en-IN')}
                 </span>
-                {currentVariant?.mrp && currentVariant.mrp > (currentVariant.sellingPrice ?? (currentVariant as any).selling_price) && (
-                  <>
-                    <span className="text-sm text-neutral-400 line-through">
-                      ₹{currentVariant.mrp.toLocaleString('en-IN')}
-                    </span>
-                    <span className="text-xs font-bold text-[#A3702C] bg-amber-50 px-2 py-0.5 rounded-md">
-                      {Math.round(((currentVariant.mrp - (currentVariant.sellingPrice ?? (currentVariant as any).selling_price)) / currentVariant.mrp) * 100)}% OFF
-                    </span>
-                  </>
-                )}
+                <span className="text-xs font-bold text-emerald-800 bg-emerald-100/70 px-2.5 py-1 rounded-full">
+                  🎉 100% OFF FESTIVE OFFER
+                </span>
               </div>
+              <p className="text-xs font-medium text-amber-700 mt-1">
+                *Frame is 100% free with any prescription or zero-power lens package.
+              </p>
               <p className="text-[11px] text-neutral-400 mt-1 uppercase font-mono">
                 SKU: {currentVariant?.sku || 'N/A'}
               </p>
@@ -711,33 +718,18 @@ export default function ProductDetail() {
             </div>
 
             {/* Action CTAs */}
-            <div className="flex flex-col gap-2.5 pt-2">
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  onClick={handleBuyNow}
-                  disabled={!currentVariant || isCurrentVariantOutOfStock}
-                  className={`h-12 font-bold rounded-xl text-sm transition-all shadow-sm ${
-                    isCurrentVariantOutOfStock
-                      ? 'opacity-50 cursor-not-allowed bg-neutral-200 text-neutral-500'
-                      : 'bg-[#3B0B24] text-white hover:bg-[#2A0719] active:scale-[0.98]'
-                  }`}
-                >
-                  {isCurrentVariantOutOfStock ? 'Out of Stock' : 'Buy Now'}
-                </button>
-                <button
-                  onClick={handleSelectLenses}
-                  disabled={!currentVariant || isCurrentVariantOutOfStock}
-                  className={`h-12 font-bold rounded-xl text-sm transition-all ${
-                    isCurrentVariantOutOfStock
-                      ? 'opacity-50 cursor-not-allowed border border-neutral-200 bg-neutral-100 text-neutral-400'
-                      : 'bg-white text-[#3B0B24] border-2 border-[#3B0B24] hover:bg-neutral-50 active:scale-[0.98]'
-                  }`}
-                >
-                  {isCurrentVariantOutOfStock ? 'Out of Stock' : 'Add Power'}
-                </button>
-              </div>
+            <div className="w-full mt-4">
+              <button
+                type="button"
+                onClick={() => setShowConfigurator(true)}
+                disabled={!currentVariant || isCurrentVariantOutOfStock}
+                className="w-full py-4 bg-[#3B0B24] text-white text-sm font-bold rounded-2xl shadow-lg hover:bg-[#4E0E30] active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <span>Select Lens & Add Power (Claim Free Frame)</span>
+                <span>→</span>
+              </button>
               {isCurrentVariantOutOfStock && (
-                <p className="text-xs text-rose-600 font-medium text-center">
+                <p className="text-xs text-rose-600 font-medium text-center mt-2">
                   This selected variant is currently out of stock. Please select another variant or check back soon.
                 </p>
               )}
@@ -784,15 +776,17 @@ export default function ProductDetail() {
                   </div>
                 )}
 
-                {selectedImage ? (
+                {selectedImage && !imageError ? (
                   <img
                     src={selectedImage}
                     alt={product.productName}
+                    onError={() => setImageError(true)}
                     className="max-h-full max-w-full object-contain"
                   />
                 ) : (
-                  <div className="flex h-full items-center justify-center text-sm text-neutral-400">
-                    No image available
+                  <div className="w-full h-full flex flex-col items-center justify-center bg-neutral-50 text-neutral-400 p-4 border border-dashed border-neutral-200 rounded-xl">
+                    <Glasses className="w-12 h-12 stroke-1 mb-2 text-neutral-300" />
+                    <span className="text-sm font-medium text-neutral-500 text-center">{product.productName || 'Spectacle Frame'}</span>
                   </div>
                 )}
               </div>
@@ -871,27 +865,19 @@ export default function ProductDetail() {
 
           {/* Pricing & Offer Banner */}
           {currentVariant && (
-            <div className="flex flex-col gap-4">
-              <div className="flex items-center gap-3">
-                <span className="text-3xl font-bold text-neutral-900">
-                  {formatCurrencyINR(currentVariant.sellingPrice)}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-baseline gap-2.5">
+                <span className="text-3xl font-extrabold text-emerald-700">₹0</span>
+                <span className="text-sm text-neutral-400 line-through">
+                  ₹{Number(currentVariant?.mrp || (product as any).mrp || 3000).toLocaleString('en-IN')}
                 </span>
-                {currentVariant.mrp > currentVariant.sellingPrice && (
-                  <>
-                    <span className="text-base text-neutral-400 line-through font-medium">
-                      {formatCurrencyINR(currentVariant.mrp)}
-                    </span>
-                    <span className="text-sm font-bold text-[#D4AF37]">
-                      {Math.round(((currentVariant.mrp - currentVariant.sellingPrice) / currentVariant.mrp) * 100)}% OFF
-                    </span>
-                  </>
-                )}
-                {isCurrentVariantOutOfStock && (
-                  <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-rose-100 text-rose-800 border border-rose-300">
-                    Out of Stock
-                  </span>
-                )}
+                <span className="text-xs font-bold text-emerald-800 bg-emerald-100/70 px-2.5 py-1 rounded-full">
+                  🎉 100% OFF FESTIVE OFFER
+                </span>
               </div>
+              <p className="text-xs font-medium text-amber-700">
+                *Frame is 100% free with any prescription or zero-power lens package.
+              </p>
               {currentVariant.sku && (
                 <p className="text-xs text-neutral-400 font-mono">
                   SKU: {currentVariant.sku}
@@ -1055,33 +1041,18 @@ export default function ProductDetail() {
           </div>
 
           {/* Action CTAs */}
-          <div className="flex flex-col gap-3 pt-4">
-            <div className="grid grid-cols-2 gap-4">
-              <button
-                onClick={handleBuyNow}
-                disabled={!currentVariant || isCurrentVariantOutOfStock}
-                className={`font-bold py-4 rounded-lg transition-colors shadow-md ${
-                  isCurrentVariantOutOfStock
-                    ? 'opacity-50 cursor-not-allowed bg-neutral-300 text-neutral-500'
-                    : 'bg-[#5A0A2B] text-white hover:bg-[#3D0324] hover:shadow-lg'
-                }`}
-              >
-                {isCurrentVariantOutOfStock ? 'Selected Variant Out of Stock' : 'Buy Now'}
-              </button>
-              <button
-                onClick={handleSelectLenses}
-                disabled={!currentVariant || isCurrentVariantOutOfStock}
-                className={`font-bold py-4 rounded-lg transition-colors ${
-                  isCurrentVariantOutOfStock
-                    ? 'opacity-50 cursor-not-allowed border border-neutral-300 bg-neutral-100 text-neutral-400'
-                    : 'bg-white text-[#5A0A2B] border border-[#5A0A2B] hover:bg-gray-50'
-                }`}
-              >
-                {isCurrentVariantOutOfStock ? 'Selected Variant Out of Stock' : 'Add Power'}
-              </button>
-            </div>
+          <div className="w-full mt-6">
+            <button
+              type="button"
+              onClick={() => setShowConfigurator(true)}
+              disabled={!currentVariant || isCurrentVariantOutOfStock}
+              className="w-full py-4 bg-[#3B0B24] text-white text-sm font-bold rounded-2xl shadow-lg hover:bg-[#4E0E30] active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <span>Select Lens & Add Power (Claim Free Frame)</span>
+              <span>→</span>
+            </button>
             {isCurrentVariantOutOfStock && (
-              <p className="text-xs text-rose-600 font-medium text-center">
+              <p className="text-xs text-rose-600 font-medium text-center mt-2">
                 This selected variant is currently out of stock. Please select another variant or check back soon.
               </p>
             )}

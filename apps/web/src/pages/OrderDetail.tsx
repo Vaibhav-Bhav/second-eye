@@ -395,8 +395,12 @@ export default function OrderDetail() {
               </div>
             )}
             <div className="flex justify-between items-center">
-              <span>GST (18%)</span>
+              <span>GST (5%)</span>
               <span className="font-medium text-neutral-900">₹{Number(order.tax_amount || order.gst || 0).toLocaleString('en-IN')}</span>
+            </div>
+            <div className="flex justify-between items-center text-[10px] text-neutral-400 pl-1">
+              <span>CGST (2.5%) + SGST (2.5%)</span>
+              <span>₹{(Number(order.tax_amount || order.gst || 0) / 2).toFixed(2)} each</span>
             </div>
             <div className="flex justify-between items-center">
               <span>Delivery</span>

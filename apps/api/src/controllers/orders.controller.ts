@@ -108,11 +108,20 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
     const shippingAddress = Array.isArray(order.addresses) ? order.addresses[0] : (order.addresses || null);
     const customer = Array.isArray(order.users) ? order.users[0] : (order.users || null);
 
+    const grandTotal = Number(order.grand_total || order.total_amount || 0);
+    // For GST-inclusive selling prices (5% GST):
+    const calculatedSubtotal = Number((grandTotal / 1.05).toFixed(2));
+    const taxAmount = Number((grandTotal - calculatedSubtotal).toFixed(2));
+    const cgst = Number((taxAmount / 2).toFixed(2));
+    const sgst = Number((taxAmount / 2).toFixed(2));
+
     const formattedOrder = {
       ...order,
-      subtotal: Number(order.subtotal || 0),
-      tax_amount: Number(order.gst || 0),
-      total_amount: Number(order.grand_total || 0),
+      subtotal: order.subtotal ? Number(order.subtotal) : calculatedSubtotal,
+      tax_amount: order.gst ? Number(order.gst) : taxAmount,
+      cgst,
+      sgst,
+      total_amount: grandTotal,
       customer,
       customer_email: customer?.email || order.customer_email || null,
       shipping_address: shippingAddress,

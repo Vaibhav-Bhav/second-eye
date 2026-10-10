@@ -28,7 +28,11 @@ export const serverEnvSchema = z.object({
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
 
-export const GST_DEFAULT_RATE_PERCENT = 0; // Phase 1: 0 until client's CA confirms rate
+export const GST_RATE = 0.05; // 5% total
+export const CGST_RATE = 0.025; // 2.5%
+export const SGST_RATE = 0.025; // 2.5%
+export const GST_DEFAULT_RATE_PERCENT = 5;
 export const EXCHANGE_WARRANTY_MONTHS = 6;
 export const MAX_COMPARISON_PRODUCTS = 4;
 export const EYE_TEST_RATE_LIMIT_PER_PHONE_PER_HOUR = 1;
+

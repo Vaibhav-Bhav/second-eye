@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Scale, ShoppingBag, Check, Heart } from 'lucide-react';
-import { useCart } from '../../contexts/CartContext';
+import { Scale, Heart, Glasses } from 'lucide-react';
 import { useCompare } from '../../contexts/CompareContext';
 import { toast } from 'sonner';
 import { useAuth } from '../../contexts/AuthContext';
@@ -66,66 +65,17 @@ export default function ProductCard({
   onRemoveFromWishlist,
   onWishlistToggle,
 }: ProductCardProps) {
-  const { items, addItem, removeItem } = useCart();
   const { selectedProducts, toggleProduct } = useCompare();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { wishlistIds } = useWishlistIds();
-  const [isAdding, setIsAdding] = useState(false);
+  const [imageError, setImageError] = useState(false);
 
   const currentVariantId = product.defaultVariantId;
-  const currentVariant = product._raw?.variants?.find((v: any) => v.id === currentVariantId)
-    || product._raw?.product_variants?.find((v: any) => v.id === currentVariantId)
-    || product._raw?.variants?.[0]
-    || product._raw?.product_variants?.[0];
-
-  const stock = (currentVariant as any)?.stock_quantity ?? (currentVariant as any)?.stockQuantity ?? (currentVariant as any)?.total_inventory;
-  const isOutOfStock = stock !== undefined ? stock <= 0 : false;
-
-  const cartItem = items.find((item) => item.variantId === currentVariantId);
-  const isInCart = !isInCartHelper(isOutOfStock) && !!cartItem;
   const isCompared = selectedProducts.some(p => p.id === product.id);
-
-  function isInCartHelper(outOfStock: boolean) {
-    return outOfStock;
-  }
 
   // Use global state
   const isWishlisted = wishlistIds.some((item: any) => item.variant_id === currentVariantId) || isWishlistedProp;
-
-  const handleCartToggle = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    if (!currentVariantId || isOutOfStock) {
-      toast.error('Product is out of stock.');
-      return;
-    }
-
-    if (isInCart) {
-      removeItem(cartItem!.id);
-    } else {
-      addItem({
-        variantId: currentVariantId,
-        quantity: 1,
-        variant: {
-          id: currentVariantId,
-          productId: product.id,
-          color: product.colors?.[0] || '',
-          frameSize: product.frameWidth || '',
-          sku: '',
-          sellingPrice: product.price,
-          mrp: product.originalPrice,
-          productName: product.name,
-          imageUrl: product.imageUrl,
-        }
-      });
-      setIsAdding(true);
-      setTimeout(() => {
-        setIsAdding(false);
-      }, 1000);
-    }
-  };
 
   const handleCompare = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -188,7 +138,7 @@ export default function ProductCard({
 
         toast.success('Added to wishlist', {
           style: { background: '#F0FDF4', color: '#166534', border: '1px solid #BBF7D0', fontWeight: '600' },
-          icon: <Check className="w-4 h-4 text-[#166534]" />
+          icon: <Heart className="w-4 h-4 text-[#166534] fill-[#166534]" />
         });
       }
 
@@ -235,30 +185,19 @@ export default function ProductCard({
           <Heart className={`w-5 h-5 ${isWishlisted ? 'fill-current' : ''}`} />
         </button>
 
-        {/* Add to Cart Overlay (Bottom Right on Image) */}
-        <button
-          onClick={handleCartToggle}
-          className={`absolute bottom-3 right-3 z-10 flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-all duration-300 ${
-            isAdding
-              ? 'bg-white text-[#3D0324] ring-2 ring-[#3D0324] scale-110' // STATE 2: Animating Pop
-              : isInCart
-                ? 'bg-[#3D0324] text-white hover:bg-white hover:text-[#3D0324] hover:ring-2 hover:ring-[#3D0324]' // STATE 3: In Cart
-                : 'bg-white text-[#3D0324] hover:bg-[#3D0324] hover:text-white' // STATE 1: Default
-            }`}
-          title={isInCart ? 'Remove from cart' : 'Add to Cart'}
-        >
-          {isAdding ? (
-            <Check strokeWidth={3} className="w-5 h-5 transition-transform duration-300 scale-100" />
-          ) : (
-            <ShoppingBag className={`w-5 h-5 transition-transform duration-300 ${isInCart ? 'scale-100' : 'hover:scale-110'}`} />
-          )}
-        </button>
-
-        <img
-          src={product.imageUrl}
-          alt={product.name}
-          className="w-full h-full object-contain mix-blend-multiply brightness-105 contrast-105 group-hover:scale-105 transition-transform duration-500"
-        />
+        {product.imageUrl && !imageError ? (
+          <img
+            src={product.imageUrl}
+            alt={product.name || 'Spectacle Frame'}
+            onError={() => setImageError(true)}
+            className="w-full h-full object-contain mix-blend-multiply brightness-105 contrast-105 group-hover:scale-105 transition-transform duration-500"
+          />
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center bg-neutral-50 text-neutral-400 p-4 border border-dashed border-neutral-200 rounded-xl">
+            <Glasses className="w-10 h-10 stroke-1 mb-1 text-neutral-300" />
+            <span className="text-xs font-medium text-neutral-500 text-center">{product.name || 'Spectacle Frame'}</span>
+          </div>
+        )}
       </div>
 
       {/* Details Area - Soft Beige */}
@@ -282,11 +221,14 @@ export default function ProductCard({
 
         <div className="mt-auto flex items-end justify-between">
           <div>
-            <div className="flex items-baseline gap-2 mt-2">
-              <span className="text-base font-bold text-neutral-900">₹{product.price}</span>
-              {product.originalPrice > product.price && (
-                <span className="text-xs font-medium text-neutral-400 line-through">₹{product.originalPrice}</span>
-              )}
+            <div className="flex items-baseline gap-2 mt-1">
+              <span className="text-base font-bold text-emerald-700">₹0</span>
+              <span className="text-xs text-neutral-400 line-through">
+                ₹{Number(product.mrp || product.originalPrice || product.price || 2000).toLocaleString('en-IN')}
+              </span>
+              <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">
+                FREE FRAME
+              </span>
             </div>
           </div>
 

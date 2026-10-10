@@ -256,7 +256,7 @@ export default function Checkout() {
   }, [appliedCoupon, cartItems]);
 
   const payableTotal = Math.max(0, inclusiveTotal - couponDiscount);
-  const payableBaseTotal = payableTotal / 1.18;
+  const payableBaseTotal = payableTotal / 1.05;
   const payableGstAmount = payableTotal - payableBaseTotal;
 
   // ── Remove cart item ──
@@ -713,7 +713,12 @@ export default function Checkout() {
                         <p className="text-[10px] text-primary/80 truncate">Package: {item.lensPackage.name}</p>
                       )}
                     </div>
-                    <p className="text-xs font-bold text-neutral-900">{formatCurrencyINR(item.variant?.sellingPrice ?? 0)}</p>
+                    <div className="text-right">
+                      <p className="text-xs font-bold text-emerald-700">₹0 <span className="text-[10px] text-neutral-400 line-through">₹{Number(item.variant?.mrp || item.variant?.sellingPrice || 2000).toLocaleString('en-IN')}</span></p>
+                      {item.lensPackage && item.lensPackage.price > 0 && (
+                        <p className="text-[10px] font-semibold text-neutral-600">Lens: ₹{item.lensPackage.price.toLocaleString('en-IN')}</p>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -767,7 +772,7 @@ export default function Checkout() {
 
             <div className="space-y-3 text-sm border-t border-gray-200 pt-5">
               <div className="flex justify-between text-neutral-600">
-                <span>Subtotal (Excl. GST)</span>
+                <span>Subtotal (Excl. 5% GST)</span>
                 <span className="font-medium text-neutral-900">{formatCurrencyINR(payableBaseTotal)}</span>
               </div>
               {couponDiscount > 0 && (
@@ -777,8 +782,12 @@ export default function Checkout() {
                 </div>
               )}
               <div className="flex justify-between text-neutral-600">
-                <span>GST (18%)</span>
+                <span>GST (5%)</span>
                 <span className="font-medium text-neutral-900">{formatCurrencyINR(payableGstAmount)}</span>
+              </div>
+              <div className="flex justify-between text-[11px] text-neutral-400 pl-2">
+                <span>CGST (2.5%) + SGST (2.5%)</span>
+                <span>{formatCurrencyINR(payableGstAmount / 2)} each</span>
               </div>
               <div className="flex justify-between text-neutral-600">
                 <span>Delivery</span>

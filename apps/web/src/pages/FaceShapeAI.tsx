@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { Link } from 'react-router';
-import { ScanFace, Upload, Camera, Sparkles, RefreshCcw, ShoppingBag, Star, AlertCircle } from 'lucide-react';
+import { ScanFace, Upload, Camera, Sparkles, RefreshCcw, ShoppingBag, Star, AlertCircle, Glasses } from 'lucide-react';
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 import { analyzeFaceShape, FaceAnalysisResult, LandmarkPoint } from '../components/ai/faceShapeMath';
 import { apiClient } from '../lib/api-client';
@@ -22,14 +22,26 @@ function ProductCardSkeleton() {
 }
 
 function ProductCard({ product }: { product: UIProduct }) {
+  const [imageError, setImageError] = useState(false);
+
   return (
     <Link to={`/products/${product.id}`} className="group rounded-2xl border border-neutral-200 bg-white overflow-hidden hover:shadow-lg hover:border-primary/30 transition-all duration-200">
-      <div className="relative aspect-square bg-white overflow-hidden">
-        <img src={product.imageUrl} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy"
-          onError={(e) => { (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1572635196237-14b3f281503f?auto=format&fit=crop&q=80&w=400&h=400'; }} />
-        {product.discount > 0 && (
-          <span className="absolute top-2 left-2 rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-white">{product.discount}% OFF</span>
+      <div className="relative aspect-square bg-neutral-50 overflow-hidden flex items-center justify-center p-2">
+        {product.imageUrl && !imageError ? (
+          <img
+            src={product.imageUrl}
+            alt={product.name || 'Spectacle Frame'}
+            className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
+            loading="lazy"
+            onError={() => setImageError(true)}
+          />
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center bg-neutral-50 text-neutral-400 p-4 border border-dashed border-neutral-200 rounded-xl">
+            <Glasses className="w-8 h-8 stroke-1 mb-1 text-neutral-300" />
+            <span className="text-[11px] font-medium text-neutral-500 text-center line-clamp-1">{product.name || 'Spectacle Frame'}</span>
+          </div>
         )}
+        <span className="absolute top-2 left-2 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white uppercase tracking-wider">FREE FRAME</span>
       </div>
       <div className="p-3">
         <p className="text-[11px] font-semibold uppercase tracking-wider text-primary/60 truncate">{product.brand}</p>
@@ -40,10 +52,11 @@ function ProductCard({ product }: { product: UIProduct }) {
           <span className="text-xs text-neutral-400">({product.reviewCount})</span>
         </div>
         <div className="mt-2 flex items-baseline gap-1.5">
-          <span className="text-base font-bold text-neutral-800">&#8377;{product.price.toLocaleString('en-IN')}</span>
-          {product.originalPrice > product.price && (
-            <span className="text-xs text-neutral-400 line-through">&#8377;{product.originalPrice.toLocaleString('en-IN')}</span>
-          )}
+          <span className="text-base font-bold text-emerald-700">&#8377;0</span>
+          <span className="text-xs text-neutral-400 line-through">&#8377;{(product.originalPrice || product.price || 2000).toLocaleString('en-IN')}</span>
+          <span className="text-[10px] font-extrabold uppercase px-1 py-0.5 rounded bg-emerald-50 text-emerald-700">
+            100% OFF
+          </span>
         </div>
       </div>
     </Link>

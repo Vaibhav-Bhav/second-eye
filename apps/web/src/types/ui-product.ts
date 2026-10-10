@@ -4,6 +4,7 @@ export interface UIProduct {
   brand: string;
   price: number;
   originalPrice: number;
+  mrp?: number;
   discount: number;
   rating: number;
   reviewCount: number;

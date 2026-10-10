@@ -26,8 +26,8 @@ export function renderTaxInvoiceHtml(order: any): string {
       .join(' ');
     const sku = item.product_variants?.sku || (item.custom_name || item.custom_item_name ? 'CUSTOM' : 'N/A');
 
-    const rate = Number(item.gst_rate || 18) === 5 ? 1.05 : 1.18;
-    const gstPercentage = Number(item.gst_rate || 18) === 5 ? 5 : 18;
+    const gstPercentage = Number(item.gst_rate) === 18 ? 18 : 5;
+    const rate = gstPercentage === 18 ? 1.18 : 1.05;
     const splitPercentage = gstPercentage / 2;
 
     const totalPrice = Number(item.total_price || Number(item.unit_price || 0) * (item.quantity || 1));
@@ -287,8 +287,8 @@ export function renderTaxInvoiceHtml(order: any): string {
             <th class="right" style="width: 10%;">Rate</th>
             <th class="right" style="width: 8%;">Discount</th>
             <th class="right" style="width: 10%;">SubTotal</th>
-            <th class="right" style="width: 12%;">CGST (Amt & %)</th>
-            <th class="right" style="width: 12%;">SGST (Amt & %)</th>
+            <th class="right" style="width: 12%;">CGST (2.5%)</th>
+            <th class="right" style="width: 12%;">SGST (2.5%)</th>
             <th class="right" style="width: 10%;">Total</th>
           </tr>
         </thead>

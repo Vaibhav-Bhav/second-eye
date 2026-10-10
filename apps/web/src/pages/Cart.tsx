@@ -60,7 +60,6 @@ export default function Cart() {
                 {items.map((item) => {
                   const primaryImage = item.variant?.imageUrl || (item as any).imageUrl;
                   const qty = item.quantity || 1;
-                  const price = item.variant?.sellingPrice ?? (item as any).sellingPrice ?? 0;
                   const mrp = item.variant?.mrp ?? (item as any).mrp ?? 0;
                   const productName = item.variant?.productName || (item as any).productName || 'Unknown Product';
                   const color = item.variant?.color || (item as any).color || 'Unknown Color';
@@ -68,6 +67,7 @@ export default function Cart() {
                   const lensPrice = item.lensOption?.additionalPrice ?? 0;
                   const lensPkgPrice = item.lensPackage?.price ?? 0;
                   const totalUpgradeCost = lensPrice + lensPkgPrice;
+                  const price = 0; // Festive Offer: Frame is ₹0
                   const itemTotal = price + totalUpgradeCost;
 
                   return (
@@ -105,8 +105,8 @@ export default function Cart() {
                                     Prescription: <span className="font-medium text-gray-900">OD: {item.prescriptions.details?.odSph || item.prescriptions.od_sph || 0} | OS: {item.prescriptions.details?.osSph || item.prescriptions.os_sph || 0}</span>
                                   </p>
                                 )}
-                                <p className="text-xs font-medium text-neutral-500 mt-1">
-                                  Frame: {formatCurrencyINR(price)} {totalUpgradeCost > 0 && `| Lens Upgrade: ${formatCurrencyINR(totalUpgradeCost)}`}
+                                <p className="text-xs font-medium text-emerald-700 mt-1">
+                                  Frame: <span className="font-bold">₹0 (FREE)</span> {totalUpgradeCost > 0 && `| Lens Package: ${formatCurrencyINR(totalUpgradeCost)}`}
                                 </p>
                               </div>
                             )}
@@ -115,9 +115,9 @@ export default function Cart() {
                             <p className="text-lg font-bold text-gray-900">
                               {formatCurrencyINR(itemTotal)}
                             </p>
-                            {mrp > price && (
-                              <p className="text-xs text-neutral-500 line-through mt-1">
-                                {formatCurrencyINR(mrp + totalUpgradeCost)}
+                            {mrp > 0 && (
+                              <p className="text-xs text-neutral-400 line-through mt-1">
+                                {formatCurrencyINR(mrp)}
                               </p>
                             )}
                           </div>
@@ -173,11 +173,11 @@ export default function Cart() {
 
               <div className="space-y-4 text-sm">
                 <div className="flex justify-between text-gray-500">
-                  <span>Subtotal (Excl. GST)</span>
+                  <span>Subtotal (Excl. 5% GST)</span>
                   <span className="font-medium text-gray-800">{formatCurrencyINR(baseTotal)}</span>
                 </div>
                 <div className="flex justify-between text-gray-500">
-                  <span>GST (18%)</span>
+                  <span>GST (5%)</span>
                   <span className="font-medium text-gray-800">{formatCurrencyINR(gstAmount)}</span>
                 </div>
                 <div className="flex justify-between text-gray-500">

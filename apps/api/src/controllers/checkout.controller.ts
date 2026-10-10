@@ -128,7 +128,18 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
       }
     }
 
-    // Calculate subtotal from DB data
+    // Mandatory Lens Policy: Frames are free (₹0); standalone frame purchases are blocked.
+    for (const item of cartItems) {
+      if (!item.lens_package_id) {
+        return res.status(400).json({
+          success: false,
+          message: 'Frames are free with lens selection! A lens package is required for all frames.',
+          error: { code: 'LENS_PACKAGE_REQUIRED' },
+        });
+      }
+    }
+
+    // Calculate subtotal from DB data (Festive Offer: frame is ₹0)
     let subtotal = 0;
     for (const item of cartItems) {
       const variant = Array.isArray(item.product_variants)
@@ -141,7 +152,7 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
         ? (Array.isArray(item.lens_packages) ? item.lens_packages[0] : item.lens_packages)
         : null;
 
-      const framePrice = (variant as any)?.selling_price ?? 0;
+      const framePrice = 0; // Festive Offer: Frame is ₹0
       const lensOptPrice = (lensOpt as any)?.additional_price ?? 0;
       const lensPkgPrice = (lensPkg as any)?.price ?? 0;
 
@@ -153,8 +164,8 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
     const discount = calculateCouponDiscount(cartItems, couponCode);
     const grandTotal = Math.max(0, subtotal - discount);
 
-    // Prices are GST-inclusive — extract the GST component for display purposes
-    const gstRatePreview = 0.18; // GST_DEFAULT_RATE_PERCENT / 100
+    // Prices are GST-inclusive (5% GST total) — extract the GST component for display purposes
+    const gstRatePreview = 0.05; // 5% GST (2.5% CGST + 2.5% SGST)
     const gst = Math.round((grandTotal - grandTotal / (1 + gstRatePreview)) * 100) / 100;
     const amountInPaise = Math.round(grandTotal * 100);
 
@@ -272,6 +283,17 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
       });
     }
 
+    // Mandatory Lens Policy: Frames are free (₹0); standalone frame purchases are blocked.
+    for (const item of cartItems) {
+      if (!item.lens_package_id) {
+        return res.status(400).json({
+          success: false,
+          message: 'Frames are free with lens selection! A lens package is required for all frames.',
+          error: { code: 'LENS_PACKAGE_REQUIRED' },
+        });
+      }
+    }
+
     // 3. Recalculate totals and determine prescription status per item
     let subtotal = 0;
     const orderItemsData: any[] = [];
@@ -287,7 +309,7 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
         ? (Array.isArray(item.lens_packages) ? item.lens_packages[0] : item.lens_packages)
         : null;
 
-      const framePrice = (variant as any)?.selling_price ?? 0;
+      const framePrice = 0; // Festive Offer: Frame is ₹0
       const lensOptPrice = (lensOpt as any)?.additional_price ?? 0;
       const lensPkgPrice = (lensPkg as any)?.price ?? 0;
       const unitPrice = framePrice + lensOptPrice + lensPkgPrice;
@@ -329,8 +351,8 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
     const discount = calculateCouponDiscount(cartItems, couponCode);
     const grandTotal = Math.max(0, subtotal - discount);
 
-    // Prices are GST-inclusive — back-calculate the GST component to store it
-    const gstRate = 0.18; // GST_DEFAULT_RATE_PERCENT / 100  
+    // Prices are GST-inclusive — back-calculate the GST component to store it (5% GST total)
+    const gstRate = 0.05; // 5% GST (2.5% CGST + 2.5% SGST)
     const gst = Math.round((grandTotal - grandTotal / (1 + gstRate)) * 100) / 100;
 
     // Generate order number
@@ -515,7 +537,7 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
         const emailItems = cartItems.map((item: any) => {
           const variant = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
           const product = variant?.products ? (Array.isArray(variant.products) ? variant.products[0] : variant.products) : null;
-          const framePrice = variant?.selling_price ?? 0;
+          const framePrice = 0; // Festive Offer: Frame is ₹0
           const lensOptPrice = item.lens_options ? (Array.isArray(item.lens_options) ? item.lens_options[0].additional_price : item.lens_options.additional_price) : 0;
           const lensPkgPrice = item.lens_packages ? (Array.isArray(item.lens_packages) ? item.lens_packages[0].price : item.lens_packages.price) : 0;
           

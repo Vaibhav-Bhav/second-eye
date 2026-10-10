@@ -183,8 +183,8 @@ export default function OfflineBilling() {
       payable += itemUnitPrice * itemQty;
     });
 
-    // 18% GST inclusive calculation: Amount - (Amount / 1.18)
-    const gst = payable > 0 ? Math.round((payable - payable / 1.18) * 100) / 100 : 0;
+    // 5% GST inclusive calculation: Amount - (Amount / 1.05)
+    const gst = payable > 0 ? Math.round((payable - payable / 1.05) * 100) / 100 : 0;
 
     return { totalPayable: payable, totalQty: qty, gstAmount: gst };
   }, [items, variantOptions]);
@@ -848,8 +848,12 @@ export default function OfflineBilling() {
               <span className="font-semibold text-neutral-800">{totalQty} pcs</span>
             </div>
             <div className="flex justify-between text-neutral-600 text-xs">
-              <span>Extracted GST Component (18% inclusive):</span>
+              <span>Extracted GST Component (5% inclusive):</span>
               <span className="font-semibold text-neutral-800">{formatCurrencyINR(gstAmount)}</span>
+            </div>
+            <div className="flex justify-between text-neutral-500 text-[11px] pl-2">
+              <span>CGST (2.5%) + SGST (2.5%):</span>
+              <span>{formatCurrencyINR(gstAmount / 2)} each</span>
             </div>
             <div className="border-t border-neutral-300/60 pt-2 flex justify-between items-center">
               <span className="text-base font-bold text-neutral-900">Total Payable (GST-inclusive):</span>

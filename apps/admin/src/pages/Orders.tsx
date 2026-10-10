@@ -302,8 +302,12 @@ function OrderDetailModal({ order, onClose }: { order: any; onClose: () => void 
               <span>{formatCurrencyINR(Number(order.grandTotal ?? order.grand_total ?? 0) - Number(order.gst ?? 0))}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-neutral-600">GST</span>
+              <span className="text-neutral-600">GST (5%)</span>
               <span>{formatCurrencyINR(Number(order.gst ?? 0))}</span>
+            </div>
+            <div className="flex justify-between text-xs text-neutral-400 pl-2">
+              <span>CGST (2.5%) + SGST (2.5%)</span>
+              <span>{formatCurrencyINR(Number(order.gst ?? 0) / 2)} each</span>
             </div>
             <div className="flex justify-between">
               <span className="text-neutral-600">Delivery</span>

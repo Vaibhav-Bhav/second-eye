@@ -166,7 +166,50 @@ export default function Home() {
       {/* ---- Shop by Category & Gender ---- */}
       <section className="mx-auto max-w-6xl px-0 md:px-6 lg:px-8 py-10 md:py-16">
         <div className="space-y-12 md:space-y-16">
-          {CATEGORY_SECTIONS.map((section) => (
+          {/* 1. Eyeglasses Category Section */}
+          {CATEGORY_SECTIONS.slice(0, 1).map((section) => (
+            <div key={section.title}>
+              <div className="flex items-center gap-3 mb-4 md:mb-6 px-4 md:px-0">
+                <h2 className="font-display text-2xl md:text-3xl font-bold text-gray-900 capitalize">
+                  {section.title}
+                </h2>
+              </div>
+              <div className="grid grid-cols-3 md:grid-cols-3 gap-2.5 md:gap-6 px-4 md:px-0">
+                {section.items.map((item) => (
+                  <Link
+                    key={item.id}
+                    to={item.link || '/products'}
+                    className="aspect-[3/4] rounded-xl md:rounded-2xl overflow-hidden relative group cursor-pointer shadow-sm block bg-neutral-200 transition-transform duration-300 hover:-translate-y-1 hover:shadow-lg"
+                  >
+                    <img
+                      src={item.imgSrc}
+                      alt={`${item.label} ${section.title}`}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      loading="lazy"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+                    <div className="absolute bottom-2 left-2 md:bottom-4 md:left-4">
+                      <span className="text-white text-xs md:text-lg font-bold tracking-wide">{item.label}</span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ))}
+
+          {/* 2. Navratri Festive Promo Banner */}
+          <section className="py-2 px-4 max-w-7xl mx-auto">
+            <Link className="block overflow-hidden rounded-2xl shadow-sm hover:shadow-md transition-shadow" to="/products">
+              <img
+                src="/promo-banner.png"
+                alt="Navratri Offer: Free Frames with Lens Purchase (11 Oct to 19 Oct)"
+                className="w-full h-auto object-cover rounded-2xl"
+              />
+            </Link>
+          </section>
+
+          {/* 3. Computer Lens & Remaining Sections */}
+          {CATEGORY_SECTIONS.slice(1).map((section) => (
             <div key={section.title}>
               {section.isComingSoon ? (
                 <>
@@ -232,11 +275,6 @@ export default function Home() {
           ))}
         </div>
       </section>
-
-      {/* ---- Promo Banner ---- */}
-      <div className="w-full max-w-full overflow-hidden my-10 md:my-16 block">
-        <img src="/promo-banner.png" alt="Promotional Banner" className="w-full h-auto object-cover block" />
-      </div>
 
       {/* ---- Promo strip: AI + Eye Test + Stores ---- */}
       <section className="mx-auto max-w-[1440px] px-4 py-8 md:py-16 lg:px-8">

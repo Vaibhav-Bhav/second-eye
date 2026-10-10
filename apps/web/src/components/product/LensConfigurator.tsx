@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router';
 import { X, Eye, Layers, ClipboardList, Check, Loader2, UploadCloud, Clock, Edit3, FileText } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
@@ -97,6 +98,7 @@ export default function LensConfigurator({
   initialPrescription,
 }: LensConfiguratorProps) {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   // ── State Management ──
@@ -204,11 +206,11 @@ export default function LensConfigurator({
   // Available packages filtered by category
   const availablePackages = packages.filter((pkg) => pkg.category === selectedOption?.category);
 
-  // Price calculations
-  const framePrice = variant?.sellingPrice ?? (variant as any)?.selling_price ?? (product as any)?.price ?? 0;
+  // Price calculations (Frame is ₹0 in Festive Offer)
+  const framePrice = 0;
   const packagePrice = selectedPackage?.price ? Number(selectedPackage.price) : 0;
   const addonPrice = selectedAddon?.price ? Number(selectedAddon.price) : 0;
-  const grandTotal = framePrice + packagePrice + addonPrice;
+  const grandTotal = packagePrice + addonPrice;
 
   // Step 3 validation
   const canProceedStep3 = () => {
@@ -314,8 +316,10 @@ export default function LensConfigurator({
           customization,
         });
         queryClient.invalidateQueries({ queryKey: ['cart-items'] });
-        toast.success('Added to cart with lens configuration!');
+        queryClient.invalidateQueries({ queryKey: ['cart'] });
+        toast.success('Added to cart! Redirecting to checkout...');
         onClose();
+        navigate('/checkout'); // Automatic redirect
       }
     } catch (err: any) {
       console.error('Cart insert failed:', err);
@@ -338,7 +342,7 @@ export default function LensConfigurator({
             )}
             <div>
               <h2 className="font-display text-base font-bold text-neutral-900">{product.productName}</h2>
-              <p className="text-xs text-neutral-500">{variant.color} • {formatCurrencyINR(framePrice)}</p>
+              <p className="text-xs text-neutral-500">{variant.color} • <span className="font-bold text-emerald-700">Frame: ₹0 (FREE)</span></p>
             </div>
           </div>
           <button onClick={onClose} className="rounded-full p-2 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 transition-colors">
@@ -920,7 +924,7 @@ export default function LensConfigurator({
         <div className="border-t border-neutral-200 bg-white px-6 py-4 flex items-center justify-between shrink-0">
           <div>
             <div className="flex items-baseline gap-2 text-xs text-neutral-500">
-              <span>Frame: ₹{framePrice.toLocaleString('en-IN')}</span>
+              <span className="font-semibold text-emerald-700">Frame: ₹0 (FREE)</span>
               {packagePrice > 0 && <span>+ Lens: ₹{packagePrice.toLocaleString('en-IN')}</span>}
               {addonPrice > 0 && <span>+ Treatment: ₹{addonPrice.toLocaleString('en-IN')}</span>}
             </div>
