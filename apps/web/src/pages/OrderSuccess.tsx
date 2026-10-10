@@ -13,12 +13,19 @@ export default function OrderSuccess() {
     queryKey: ['order', orderId],
     queryFn: async () => {
       if (!orderId || !user) return null;
-      const { data, error } = await supabase
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orderId);
+      let query = supabase
         .from('orders')
-        .select('id, order_number, grand_total, order_status, payment_status, created_at')
-        .eq('id', orderId)
-        .eq('user_id', user.id)
-        .single();
+        .select('id, order_number, grand_total, order_status, payment_status, created_at, razorpay_order_id')
+        .eq('user_id', user.id);
+
+      if (isUuid) {
+        query = query.or(`id.eq.${orderId},order_number.eq.${orderId}`);
+      } else {
+        query = query.or(`order_number.eq.${orderId},razorpay_order_id.eq.${orderId}`);
+      }
+
+      const { data, error } = await query.maybeSingle();
 
       if (error) throw error;
       return data;
@@ -90,7 +97,7 @@ export default function OrderSuccess() {
 
       <div className="flex flex-col sm:flex-row gap-4 justify-center">
         <Link
-          to={`/orders/${orderId}`}
+          to={`/orders/${order?.order_number || order?.id || orderId}`}
           className="flex items-center justify-center gap-2 rounded-lg bg-primary px-8 py-3.5 text-sm font-bold text-white hover:bg-primary-hover transition-colors"
         >
           <Package className="h-4 w-4" /> View Order Details

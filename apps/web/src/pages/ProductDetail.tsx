@@ -419,7 +419,7 @@ export default function ProductDetail() {
   }
 
   return (
-    <div className="mx-auto max-w-[1440px] px-0 lg:px-8 py-4 lg:py-8 bg-white min-h-screen">
+    <div className="mx-auto max-w-[1440px] w-full max-w-full overflow-x-hidden px-4 lg:px-8 py-4 lg:py-8 bg-white min-h-screen">
       {/* Breadcrumbs */}
       <nav className="mb-4 px-4 lg:px-0 flex text-xs text-neutral-500 font-medium">
         <Link to="/" className="hover:text-[#5A0A2B] transition-colors">Home</Link>
@@ -471,17 +471,17 @@ export default function ProductDetail() {
             <div
               ref={carouselRef}
               onScroll={handleCarouselScroll}
-              className="flex w-full overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar rounded-2xl bg-white border border-neutral-100 shadow-sm aspect-[4/3] relative"
+              className="aspect-[4/3] w-full max-w-full overflow-x-auto snap-x snap-mandatory flex scroll-smooth no-scrollbar rounded-2xl bg-white border border-neutral-100 shadow-sm relative"
             >
               {images.map((imgUrl: string, idx: number) => (
                 <div
                   key={idx}
-                  className="min-w-full h-full flex-shrink-0 snap-center flex items-center justify-center p-4 bg-gradient-to-b from-neutral-50/50 to-white"
+                  className="min-w-full h-full flex-shrink-0 snap-center flex items-center justify-center p-2 bg-gradient-to-b from-neutral-50/50 to-white"
                 >
                   <img
                     src={imgUrl}
                     alt={`${product.productName} view ${idx + 1}`}
-                    className="w-full h-full object-contain"
+                    className="max-w-full max-h-full object-contain mx-auto"
                   />
                 </div>
               ))}
@@ -507,14 +507,14 @@ export default function ProductDetail() {
           {/* Mobile Action Pills (Streamlined horizontal strip) */}
           <div className="block lg:hidden px-4 mt-3">
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
-              {/* Nearby Stores */}
-              <Link
+              {/* Similar */}
+              <button
+                onClick={scrollToSimilar}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-neutral-200 bg-white text-[11px] font-medium text-neutral-700 whitespace-nowrap active:bg-neutral-50"
-                to="/stores"
               >
-                <MapPin className="w-3.5 h-3.5 text-[#3B0B24]" />
-                <span>Nearby Stores</span>
-              </Link>
+                <Sparkles className="w-3.5 h-3.5 text-[#A3702C]" />
+                <span>Similar</span>
+              </button>
 
               {/* 360 View */}
               <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-neutral-100 bg-neutral-50/80 text-[11px] font-medium text-neutral-500 whitespace-nowrap">
@@ -526,18 +526,18 @@ export default function ProductDetail() {
               {/* Virtual Try-On */}
               <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-neutral-100 bg-neutral-50/80 text-[11px] font-medium text-neutral-500 whitespace-nowrap">
                 <Eye className="w-3.5 h-3.5 text-neutral-400" />
-                <span>Try-On</span>
+                <span>Virtual Try-On</span>
                 <span className="text-[9px] bg-neutral-200/80 text-neutral-600 px-1.5 py-0.2 rounded-full font-bold">SOON</span>
               </div>
 
-              {/* Similar */}
-              <button
-                onClick={scrollToSimilar}
+              {/* Nearby Stores */}
+              <Link
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-neutral-200 bg-white text-[11px] font-medium text-neutral-700 whitespace-nowrap active:bg-neutral-50"
+                to="/stores"
               >
-                <Sparkles className="w-3.5 h-3.5 text-[#A3702C]" />
-                <span>Similar</span>
-              </button>
+                <MapPin className="w-3.5 h-3.5 text-[#3B0B24]" />
+                <span>Nearby Stores</span>
+              </Link>
             </div>
           </div>
 
@@ -607,14 +607,28 @@ export default function ProductDetail() {
               </div>
               <div className="flex items-center gap-2">
                 {['S', 'M', 'L'].map((sz) => {
-                  const isAvailable = ((currentVariant as any)?.frame_size_category || currentVariant?.frameSize || 'M') === sz;
+                  const matchingVariant = product.variants?.find((v: any) => 
+                    (v.frame_size_category || '').toUpperCase() === sz || 
+                    (v.frame_size || '').toUpperCase().includes(sz) ||
+                    (v.frameSize || '').toUpperCase().includes(sz)
+                  );
+                  const isSelected =
+                    ((currentVariant as any)?.frame_size_category || '').toUpperCase() === sz ||
+                    ((currentVariant as any)?.frame_size || '').toUpperCase().includes(sz) ||
+                    ((currentVariant as any)?.frameSize || '').toUpperCase().includes(sz) ||
+                    (((currentVariant as any)?.frame_size_category || 'M') === sz);
+
                   return (
                     <button
                       key={sz}
-                      disabled={!isAvailable}
+                      type="button"
+                      onClick={() => matchingVariant && handleSelectVariant(matchingVariant)}
+                      disabled={!matchingVariant}
                       className={`w-10 h-10 rounded-xl text-xs font-bold transition-all flex items-center justify-center ${
-                        isAvailable
-                          ? 'bg-[#3B0B24] text-white shadow-sm'
+                        isSelected
+                          ? 'bg-[#3B0B24] text-white shadow-sm ring-2 ring-[#3B0B24]/20'
+                          : matchingVariant
+                          ? 'bg-neutral-100 text-neutral-800 hover:bg-neutral-200 border border-neutral-200'
                           : 'bg-neutral-50 text-neutral-300 border border-neutral-100 cursor-not-allowed line-through'
                       }`}
                     >
@@ -783,9 +797,12 @@ export default function ProductDetail() {
 
               {/* Action Chips */}
               <div className="flex flex-wrap gap-3">
-                <Link to="/stores" className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all">
-                  <MapPin className="w-4 h-4" /> Nearby Stores
-                </Link>
+                <button 
+                  onClick={scrollToSimilar}
+                  className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all"
+                >
+                  <Sparkles className="w-4 h-4 text-[#A3702C]" /> Similar
+                </button>
                 <div className="flex items-center gap-2 px-3.5 py-2 rounded-full border border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-400 cursor-not-allowed select-none">
                   <Maximize className="w-3.5 h-3.5 text-neutral-400" />
                   <span>360° View</span>
@@ -796,12 +813,9 @@ export default function ProductDetail() {
                   <span>Virtual Try-On</span>
                   <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-full bg-[#5A0A2B]/10 text-[#5A0A2B]">Coming Soon</span>
                 </div>
-                <button 
-                  onClick={scrollToSimilar}
-                  className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all"
-                >
-                  <Sparkles className="w-4 h-4 text-[#A3702C]" /> Similar
-                </button>
+                <Link to="/stores" className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all">
+                  <MapPin className="w-4 h-4" /> Nearby Stores
+                </Link>
               </div>
             </div>
           </div>
@@ -927,19 +941,34 @@ export default function ProductDetail() {
               <div className="flex justify-between items-end">
                 <h3 className="text-sm font-bold text-neutral-900">Frame Size</h3>
               </div>
-              <div className="flex gap-3">
-                {['S', 'M', 'L'].map((size) => {
-                  const isAvailable = size === 'M'; // Mock: Only M is available
+              <div className="flex items-center gap-2">
+                {['S', 'M', 'L'].map((sz) => {
+                  const matchingVariant = product.variants?.find((v: any) => 
+                    (v.frame_size_category || '').toUpperCase() === sz || 
+                    (v.frame_size || '').toUpperCase().includes(sz) ||
+                    (v.frameSize || '').toUpperCase().includes(sz)
+                  );
+                  const isSelected =
+                    ((currentVariant as any)?.frame_size_category || '').toUpperCase() === sz ||
+                    ((currentVariant as any)?.frame_size || '').toUpperCase().includes(sz) ||
+                    ((currentVariant as any)?.frameSize || '').toUpperCase().includes(sz) ||
+                    (((currentVariant as any)?.frame_size_category || 'M') === sz);
+
                   return (
                     <button
-                      key={size}
-                      disabled={!isAvailable}
-                      className={`w-12 h-12 rounded-full font-bold text-sm transition-colors ${isAvailable
-                        ? 'bg-[#3D0324] text-white border-2 border-[#3D0324]'
-                        : 'relative overflow-hidden opacity-40 cursor-not-allowed bg-gray-50 text-gray-500 after:content-[\'\'] after:absolute after:w-full after:h-[1px] after:bg-gray-400 after:-rotate-45 after:top-1/2 after:left-0'
-                        }`}
+                      key={sz}
+                      type="button"
+                      onClick={() => matchingVariant && handleSelectVariant(matchingVariant)}
+                      disabled={!matchingVariant}
+                      className={`w-12 h-12 rounded-xl text-xs font-bold transition-all flex items-center justify-center ${
+                        isSelected
+                          ? 'bg-[#3B0B24] text-white shadow-sm ring-2 ring-[#3B0B24]/20'
+                          : matchingVariant
+                          ? 'bg-neutral-100 text-neutral-800 hover:bg-neutral-200 border border-neutral-200'
+                          : 'bg-neutral-50 text-neutral-300 border border-neutral-100 cursor-not-allowed line-through'
+                      }`}
                     >
-                      {size}
+                      {sz}
                     </button>
                   );
                 })}

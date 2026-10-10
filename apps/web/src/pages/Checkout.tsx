@@ -325,7 +325,7 @@ export default function Checkout() {
         order_id: orderResponse.data.orderId || orderResponse.data.razorpayOrderId,
         handler: async (response: any) => {
           try {
-            await apiClient.post('/orders/razorpay/verify', {
+            const verifyRes: any = await apiClient.post('/orders/razorpay/verify', {
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
@@ -335,7 +335,17 @@ export default function Checkout() {
             });
             clearCart();
             queryClient.invalidateQueries({ queryKey: ['cart-items'] });
-            navigate(`/order-success/${orderResponse.data.order?.id || orderResponse.data.orderId}`);
+            // Use internal DB order ID or order number, NEVER razorpay_order_id
+            const targetOrderId = 
+              verifyRes?.data?.orderNumber || 
+              verifyRes?.data?.orderId || 
+              verifyRes?.data?.order?.order_number || 
+              verifyRes?.data?.order?.id || 
+              verifyRes?.orderNumber || 
+              verifyRes?.orderId ||
+              orderResponse.data.order?.order_number ||
+              orderResponse.data.order?.id;
+            navigate(`/order-success/${targetOrderId}`);
           } catch (verifyErr: any) {
             console.error('Payment verification failed:', verifyErr);
             toast.error(verifyErr.message || 'Payment verification failed.');

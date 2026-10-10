@@ -251,7 +251,7 @@ export function renderTaxInvoiceHtml(order: any): string {
           <p>Shop No. 3, Neco Garden Society - Tulip,</p>
           <p>Viman Nagar, Pune, Maharashtra 411014</p>
           <p>GST NO: 27GAFPD5620A1Z9</p>
-          <p>Mobile: 7030654027 | Email: secondeye.co@gmail.com</p>
+          <p>Mobile: 7030654027 | <span>Email: <!--email_off-->secondeye.co@gmail.com<!--/email_off--></span></p>
         </div>
         <div class="invoice-title">
           <h2>TAX INVOICE</h2>

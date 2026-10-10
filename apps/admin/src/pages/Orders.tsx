@@ -214,8 +214,8 @@ function OrderDetailModal({ order, onClose }: { order: any; onClose: () => void 
   const paymentStatus = order.paymentStatus || order.payment_status;
   const awbCode = order.awbCode || order.awb_code;
   const isShipped = status?.toLowerCase() === 'shipped' || status?.toLowerCase() === 'dispatched';
-  const isCancelled = status === 'Cancelled';
-  const canAdminCancel = !['Shipped', 'Delivered', 'Cancelled'].includes(status);
+  const isCancelled = status?.toLowerCase() === 'cancelled' || order.status?.toLowerCase() === 'cancelled';
+  const canAdminCancel = !['shipped', 'delivered', 'cancelled'].includes(status?.toLowerCase());
 
   // Check refund transaction details if present
   const refundTxn = Array.isArray(order.payment_transactions)

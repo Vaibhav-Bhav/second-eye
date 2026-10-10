@@ -242,20 +242,20 @@ export default function OrderDetail() {
               </span>
 
               {/* Invoice / Receipt Button */}
-              <button
-                onClick={handleDownloadInvoice}
-                disabled={isDownloading}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-300 text-xs font-medium text-neutral-700 hover:bg-neutral-50 transition-colors shadow-sm disabled:opacity-50"
-              >
-                {isDownloading ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
-                  </svg>
-                )}
-                <span>{isDownloading ? 'Downloading...' : (isCodPending ? 'Order Receipt' : 'Download Tax Invoice')}</span>
-              </button>
+              {order.status !== 'cancelled' && order.status !== 'CANCELLED' && order.order_status?.toLowerCase() !== 'cancelled' && order.orderStatus?.toLowerCase() !== 'cancelled' && (
+                <button
+                  onClick={handleDownloadInvoice}
+                  disabled={isDownloading}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-300 text-xs font-medium text-neutral-700 hover:bg-neutral-50 transition-colors shadow-sm disabled:opacity-50"
+                >
+                  {isDownloading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  <span>{isDownloading ? 'Downloading...' : (isCodPending ? 'Order Receipt' : 'Download Tax Invoice')}</span>
+                </button>
+              )}
 
               {/* Cancel Order Button (if eligible) */}
               {canCancel && (

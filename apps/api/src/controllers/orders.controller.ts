@@ -8,6 +8,7 @@ import { renderTaxInvoiceHtml } from '../services/invoice-template.service';
 import { ShiprocketService } from '../services/shiprocket.service';
 import { NotificationService, resend } from '../services/notification.service';
 import { StorageService } from '../services/storage.service';
+import { processRazorpayRefund } from '../services/razorpay.service';
 
 const razorpay = new Razorpay({
   key_id: env.RAZORPAY_KEY_ID,
@@ -79,8 +80,14 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
           lens_packages (id, name, price),
           prescriptions (*)
         )
-      `)
-      .eq('id', id);
+      `);
+
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+    if (isUuid) {
+      query = query.or(`id.eq.${id},order_number.eq.${id}`);
+    } else {
+      query = query.or(`order_number.eq.${id},razorpay_order_id.eq.${id}`);
+    }
 
     if (user.role === 'Customer') {
       query = query.eq('user_id', user.id);
@@ -220,50 +227,44 @@ export async function cancelOrder(req: Request, res: Response, next: NextFunctio
     }
 
     // 3. Payment & Razorpay Refund
-    let newPaymentStatus = 'Cancelled';
+    let newPaymentStatus = 'cancelled';
     let refundId: string | null = null;
+    const isPaid = (order.payment_status === 'paid' || order.payment_status === 'Success' || order.payment_status === 'Paid') && !!order.razorpay_payment_id;
+    const amountToRefund = Number(order.total_amount || order.grand_total || 0);
 
-    if (order.payment_status === 'Success' && order.razorpay_payment_id) {
+    if (isPaid && order.razorpay_payment_id) {
       try {
-        const refund = await razorpay.payments.refund(order.razorpay_payment_id, {
-          amount: Math.round(Number(order.grand_total) * 100), // in paise
-          notes: {
-            reason: isStaff ? 'Staff cancelled order' : 'Customer cancelled order within 24 hours',
-            order_number: order.order_number,
-          },
-        });
+        const refund = await processRazorpayRefund(order.razorpay_payment_id, amountToRefund);
         refundId = (refund as any)?.id || null;
-      } catch (refundErr) {
-        console.error('[Razorpay Refund Error]:', refundErr);
-      }
+        newPaymentStatus = 'refunded';
 
-      // Record in payment_transactions
-      const paymentTxnPayload = {
-        order_id: order.id,
-        payment_method: 'Razorpay Refund',
-        amount: order.grand_total,
-        payment_status: 'Refunded',
-        transaction_id: refundId,
-      };
+        await supabaseAdmin.from('orders').update({
+          order_status: 'cancelled',
+          payment_status: 'refunded',
+          refund_id: refundId,
+          cancelled_at: new Date().toISOString(),
+        }).eq('id', order.id);
 
-      const { error: txnErr } = await supabaseAdmin
-        .from('payment_transactions')
-        .insert(paymentTxnPayload);
-
-      if (txnErr && txnErr.code === '23514') {
-        // Fallback if check constraint doesn't accept 'Refunded'
+        // Record in payment_transactions
         await supabaseAdmin
           .from('payment_transactions')
           .insert({
-            ...paymentTxnPayload,
-            payment_status: 'Success',
+            order_id: order.id,
+            payment_method: 'Razorpay Refund',
+            amount: amountToRefund,
+            payment_status: 'Refunded',
+            transaction_id: refundId,
           });
+      } catch (err: any) {
+        console.error('[Refund Error]:', err.message);
+        throw new Error('Failed to process Razorpay refund: ' + err.message);
       }
-
-      newPaymentStatus = 'Refunded';
     } else {
-      // If COD or other unpaid
-      newPaymentStatus = 'Cancelled';
+      await supabaseAdmin.from('orders').update({
+        order_status: 'cancelled',
+        payment_status: newPaymentStatus,
+        cancelled_at: new Date().toISOString(),
+      }).eq('id', order.id);
     }
 
     // 4. Inventory Restocking
@@ -322,37 +323,18 @@ export async function cancelOrder(req: Request, res: Response, next: NextFunctio
       }
     }
 
-    // 5. Update Order Record
-    let { error: updateError } = await supabaseAdmin
-      .from('orders')
-      .update({
-        order_status: 'Cancelled',
-        payment_status: newPaymentStatus,
-      })
-      .eq('id', order.id);
-
-    if (updateError && updateError.code === '23514') {
-      // If payment_status constraint rejects 'Refunded' or 'Cancelled', fallback to updating only order_status
-      const { error: fallbackErr } = await supabaseAdmin
-        .from('orders')
-        .update({
-          order_status: 'Cancelled',
-        })
-        .eq('id', order.id);
-      if (fallbackErr) throw new ApiError(500, 'UPDATE_ERROR', fallbackErr.message);
-    } else if (updateError) {
-      throw new ApiError(500, 'UPDATE_ERROR', updateError.message);
-    }
-
     // 6. Automated Multi-Channel Alerts
     const customerName = order.users?.full_name || (Array.isArray(order.addresses) ? order.addresses[0]?.full_name : order.addresses?.full_name) || 'Valued Customer';
     const customerPhone = order.users?.phone || (Array.isArray(order.addresses) ? order.addresses[0]?.phone : order.addresses?.phone) || '';
     const customerEmail = order.users?.email || '';
-    const isPrepaid = newPaymentStatus === 'Refunded' || order.payment_status === 'Success';
+    const isPrepaid = newPaymentStatus === 'refunded' || newPaymentStatus === 'Refunded' || order.payment_status === 'Success' || order.payment_status === 'paid';
 
     // A. Customer WhatsApp Alert
     if (customerPhone) {
-      const customerMsg = `Hello ${customerName}, your SecondEye order #${order.order_number} has been cancelled successfully. ${isPrepaid ? 'A full refund of ₹' + order.grand_total + ' has been initiated and will reflect in 5-7 working days.' : 'No charges will be collected.'}`;
+      const customerMsg = NotificationService.generateCancellationWhatsApp({
+        orderNumber: order.order_number,
+        total: order.grand_total || order.total_amount || 0,
+      });
       try {
         await NotificationService.sendTextMessage(customerPhone, customerMsg);
       } catch (custWaErr) {
@@ -360,32 +342,16 @@ export async function cancelOrder(req: Request, res: Response, next: NextFunctio
       }
     }
 
-    // B. Customer Email Alert
-    if (customerEmail) {
-      try {
-        if (!process.env.RESEND_API_KEY || process.env.RESEND_API_KEY.includes('mock')) {
-          console.log(`[Email Preview] Customer cancellation email for order #${order.order_number} would be sent to ${customerEmail}`);
-        } else {
-          await resend.emails.send({
-            from: 'SecondEye Optical <orders@secondeye.co>',
-            to: customerEmail,
-            subject: `Order #${order.order_number} Cancelled - SecondEye Optical`,
-            html: `
-              <div style="font-family: Arial, sans-serif; color: #1a1a1a; max-width: 600px; margin: 0 auto; padding: 20px;">
-                <h2 style="color: #3B0B24;">Order #${order.order_number} Cancelled</h2>
-                <p>Hello ${customerName},</p>
-                <p>Your order #${order.order_number} placed on SecondEye Optical has been cancelled successfully.</p>
-                <p><strong>Total Amount:</strong> ₹${order.grand_total}</p>
-                <p>${isPrepaid ? 'A full refund has been initiated and will reflect in your account within 5–7 working days.' : 'As this was a Cash on Delivery order, no amount was charged.'}</p>
-                <p>If you have any questions, feel free to reply to this email or reach us on WhatsApp at +91 91722 94410.</p>
-                <p>Warm regards,<br><strong>SecondEye Optical Team</strong></p>
-              </div>
-            `,
-          });
-        }
-      } catch (custEmailErr) {
-        console.error('[Customer Email Cancellation Error]:', custEmailErr);
-      }
+    // B. Centralized Email Alerts (Customer + Store Owner)
+    try {
+      await NotificationService.sendOrderCancellationEmail(customerEmail, {
+        customerName,
+        orderNumber: order.order_number,
+        grandTotal: order.grand_total || order.total_amount || 0,
+        isPrepaid,
+      });
+    } catch (emailErr) {
+      console.error('[Order Cancellation Email Error]:', emailErr);
     }
 
     // C. Store Owner WhatsApp Alerts
@@ -393,7 +359,7 @@ export async function cancelOrder(req: Request, res: Response, next: NextFunctio
 `⚠️ *ORDER CANCELLED BY CUSTOMER* ⚠️
 • Order #: ${order.order_number}
 • Customer: ${customerName} (${customerPhone || 'N/A'})
-• Amount: ₹${order.grand_total}
+• Amount: ₹${order.grand_total || order.total_amount || 0}
 • Stock: Automatically restored to inventory
 • Shiprocket: Cancelled in courier dashboard`;
 
@@ -408,32 +374,6 @@ export async function cancelOrder(req: Request, res: Response, next: NextFunctio
       } catch (ownerWaErr) {
         console.error(`[Owner WhatsApp Cancellation Error for ${num}]:`, ownerWaErr);
       }
-    }
-
-    // D. Store Owner Email Alert
-    try {
-      if (!process.env.RESEND_API_KEY || process.env.RESEND_API_KEY.includes('mock')) {
-        console.log(`[Email Preview] Owner cancellation alert for order #${order.order_number} would be sent to secondeye.co@gmail.com`);
-      } else {
-        await resend.emails.send({
-          from: 'SecondEye System <alerts@secondeye.co>',
-          to: 'secondeye.co@gmail.com',
-          subject: `⚠️ Order #${order.order_number} Cancelled by Customer`,
-          html: `
-            <div style="font-family: Arial, sans-serif; color: #1a1a1a; max-width: 600px; margin: 0 auto; padding: 20px;">
-              <h2 style="color: #c53030;">⚠️ Order Cancelled by Customer</h2>
-              <p><strong>Order #:</strong> ${order.order_number}</p>
-              <p><strong>Customer:</strong> ${customerName} (${customerPhone || 'N/A'})</p>
-              <p><strong>Total Amount:</strong> ₹${order.grand_total}</p>
-              <p><strong>Payment Status:</strong> ${newPaymentStatus}</p>
-              <p><strong>Inventory:</strong> Restocked back to fulfilling branch.</p>
-              <p><strong>Shiprocket:</strong> ${order.shipment_id ? 'Cancelled in Shiprocket dashboard.' : 'No shipment created yet.'}</p>
-            </div>
-          `,
-        });
-      }
-    } catch (ownerEmailErr) {
-      console.error('[Owner Email Cancellation Error]:', ownerEmailErr);
     }
 
     res.json({
