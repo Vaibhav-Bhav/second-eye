@@ -98,64 +98,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       syncGoogleUser(session);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
       if (session) {
         await syncGoogleUser(session);
-      }
-      if (event === 'SIGNED_IN') {
-        const pendingRaw = localStorage.getItem('secondeye_pending_cart_item');
-        if (pendingRaw && session?.user) {
-          try {
-            const item = JSON.parse(pendingRaw);
-            const variantId = item.variantId || item.variant_id;
-            const lensPackageId = item.lensPackageId || item.lens_package_id || item.lensCustomization?.package_id;
-            const lensTypeId = item.lensTypeId || item.lens_type_id || item.lensCustomization?.power_type_id;
-            const prescriptionId = item.prescriptionId || item.prescription_id;
-            const customization = item.lensCustomization || item.customization;
-            let prescription = item.prescription;
-            if (!prescription && customization?.prescription) {
-              const p = customization.prescription;
-              prescription = {
-                name: p.patient_name ? `Prescription - ${p.patient_name}` : 'Prescription',
-                type: customization.prescription_mode === 'upload' ? 'upload' : 'manual',
-                file_url: p.file_url,
-                image_url: p.file_url,
-                details: {
-                  odSph: p.od?.sph || '',
-                  odCyl: p.od?.cyl || '',
-                  odAxis: p.od?.axis || '',
-                  odAdd: p.od?.add || '',
-                  osSph: p.os?.sph || '',
-                  osCyl: p.os?.cyl || '',
-                  osAxis: p.os?.axis || '',
-                  osAdd: p.os?.add || '',
-                  patientName: p.patient_name || '',
-                  patientPhone: p.patient_phone || '',
-                  ...p,
-                },
-              };
-            }
-
-            await apiClient.post('/cart', {
-              variantId,
-              lensTypeId: lensTypeId && String(lensTypeId).trim() !== '' ? lensTypeId : undefined,
-              lensPackageId: lensPackageId && String(lensPackageId).trim() !== '' ? lensPackageId : undefined,
-              prescriptionId: prescriptionId && String(prescriptionId).trim() !== '' ? prescriptionId : undefined,
-              prescription,
-              quantity: item.quantity || 1,
-              customization,
-            });
-
-            localStorage.removeItem('secondeye_pending_cart_item');
-            const target = localStorage.getItem('secondeye_auth_redirect');
-            if (target) {
-              localStorage.removeItem('secondeye_auth_redirect');
-              window.location.href = target;
-            }
-          } catch (e) {
-            console.error('Failed to sync pending item on auth state change in AuthContext:', e);
-          }
-        }
       }
     });
 

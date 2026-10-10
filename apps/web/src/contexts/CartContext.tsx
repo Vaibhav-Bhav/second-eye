@@ -52,6 +52,36 @@ interface CartState {
 
 const CartContext = createContext<CartState | null>(null);
 
+let isRestoringPendingCart = false;
+
+export async function restorePendingCartItem(addToCartFn: (item: any) => Promise<void>) {
+  if (isRestoringPendingCart) return;
+
+  const raw = localStorage.getItem('secondeye_pending_cart_item');
+  if (!raw) return;
+
+  // CRITICAL: Delete from localStorage IMMEDIATELY before starting the async insert
+  // This prevents any concurrent auth listener or login redirect from reading it twice.
+  localStorage.removeItem('secondeye_pending_cart_item');
+  isRestoringPendingCart = true;
+
+  try {
+    const pendingItem = JSON.parse(raw);
+    await addToCartFn(pendingItem);
+    const target = localStorage.getItem('secondeye_auth_redirect');
+    if (target) {
+      localStorage.removeItem('secondeye_auth_redirect');
+      if (!window.location.pathname.includes('/checkout')) {
+        window.location.href = target;
+      }
+    }
+  } catch (err) {
+    console.error('[Pending Cart Restore Error]:', err);
+  } finally {
+    isRestoringPendingCart = false;
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Provider                                                            */
 /* ------------------------------------------------------------------ */
@@ -233,23 +263,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   // Safety Fallback on Auth State Change (OTP / Google OAuth / Magic Link)
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (event === 'SIGNED_IN' && session?.user) {
-        const pendingRaw = localStorage.getItem('secondeye_pending_cart_item');
-        if (pendingRaw) {
-          try {
-            const item = JSON.parse(pendingRaw);
-            await addToCart(item);
-            localStorage.removeItem('secondeye_pending_cart_item');
-            const target = localStorage.getItem('secondeye_auth_redirect');
-            if (target) {
-              localStorage.removeItem('secondeye_auth_redirect');
-              window.location.href = target;
-            }
-          } catch (e) {
-            console.error('Failed to sync pending item on auth state change:', e);
-          }
-        }
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      if (session?.user) {
+        await restorePendingCartItem(addToCart);
       }
     });
 
@@ -259,24 +275,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   // Secondary Fallback when user object becomes available
   useEffect(() => {
     if (!user) return;
-    const pendingRaw = localStorage.getItem('secondeye_pending_cart_item');
-    if (pendingRaw) {
-      try {
-        const item = JSON.parse(pendingRaw);
-        addToCart(item).then(() => {
-          localStorage.removeItem('secondeye_pending_cart_item');
-          const target = localStorage.getItem('secondeye_auth_redirect');
-          if (target) {
-            localStorage.removeItem('secondeye_auth_redirect');
-            if (!window.location.pathname.includes('/checkout')) {
-              window.location.href = target;
-            }
-          }
-        });
-      } catch (e) {
-        console.error('[CartContext] Failed to sync pending item on user change:', e);
-      }
-    }
+    restorePendingCartItem(addToCart);
   }, [user]);
 
   const updateQuantityMutation = useMutation({

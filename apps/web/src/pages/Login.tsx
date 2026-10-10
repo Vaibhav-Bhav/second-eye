@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { useCart } from '../contexts/CartContext';
 import { supabase } from '../lib/supabase';
 
 // ── Google Icon SVG ────────────────────────────────────────────────────────────
@@ -33,7 +32,6 @@ export default function Login() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { login } = useAuth();
-  const { addToCart } = useCart();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -51,20 +49,8 @@ export default function Login() {
     try {
       await login(email, password);
 
-      const pendingCartItemRaw = localStorage.getItem('secondeye_pending_cart_item');
       const redirectTarget = localStorage.getItem('secondeye_auth_redirect') || searchParams.get('redirect') || '/checkout';
-
-      if (pendingCartItemRaw) {
-        try {
-          const pendingItem = JSON.parse(pendingCartItemRaw);
-          await addToCart(pendingItem);
-          localStorage.removeItem('secondeye_pending_cart_item');
-          localStorage.removeItem('secondeye_auth_redirect');
-        } catch (err) {
-          console.error('[Pending Cart Restore Error]:', err);
-        }
-      }
-
+      localStorage.removeItem('secondeye_auth_redirect');
       navigate(redirectTarget, { replace: true });
     } catch (err: any) {
       setError(err.message || 'Invalid email or password. Please try again.');

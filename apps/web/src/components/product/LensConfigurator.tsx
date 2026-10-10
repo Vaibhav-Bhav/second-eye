@@ -18,10 +18,63 @@ import { PrescriptionOcrUploader } from '../ai/PrescriptionOcrUploader';
 export interface LensOption {
   id: string;
   lens_name: string;
+  name?: string;
   description: string;
   category: 'single_vision_group' | 'progressive_group';
   display_order: number;
 }
+
+export interface PowerTypeOption {
+  id: string;
+  name: string;
+  lens_name?: string;
+  description: string;
+  category: 'single_vision_group' | 'progressive_group';
+  display_order?: number;
+}
+
+export const POWER_TYPE_OPTIONS: PowerTypeOption[] = [
+  {
+    id: 'single_vision',
+    name: 'Single Vision',
+    lens_name: 'Single Vision',
+    description: 'Corrective lenses for a single field of vision (near or distance).',
+    category: 'single_vision_group',
+    display_order: 1,
+  },
+  {
+    id: 'progressive',
+    name: 'Progressive Lenses',
+    lens_name: 'Progressive Lenses',
+    description: 'Seamless multifocal lenses for distance, intermediate, and near vision without dividing lines.',
+    category: 'progressive_group',
+    display_order: 2,
+  },
+  {
+    id: 'zero_power',
+    name: 'Zero Power',
+    lens_name: 'Zero Power',
+    description: 'Non-prescription blue-cut & anti-glare lenses for style or digital screens.',
+    category: 'single_vision_group',
+    display_order: 3,
+  },
+  {
+    id: 'reading',
+    name: 'Reading',
+    lens_name: 'Reading',
+    description: 'Dedicated near-vision magnification for clear, strain-free reading.',
+    category: 'single_vision_group',
+    display_order: 4,
+  },
+  {
+    id: 'bifocal',
+    name: 'Bifocal',
+    lens_name: 'Bifocal',
+    description: 'Dual-segment lenses with distinct reading zone and distance vision.',
+    category: 'progressive_group',
+    display_order: 5,
+  },
+];
 
 export interface LensPackage {
   id: string;
@@ -123,7 +176,7 @@ export default function LensConfigurator({
 
   // ── Supabase Queries ──
   // Load active power types
-  const { data: options = [] } = useQuery<LensOption[]>({
+  const { data: optionsData } = useQuery<LensOption[]>({
     queryKey: ['lens-options-configurator'],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -136,6 +189,18 @@ export default function LensConfigurator({
     },
     enabled: isOpen,
   });
+
+  const sortedOptions: LensOption[] = ((optionsData && optionsData.length > 0) ? optionsData : POWER_TYPE_OPTIONS).map((opt, idx) => ({
+    id: opt.id,
+    lens_name: opt.lens_name || (opt as any).name || '',
+    name: (opt as any).name || opt.lens_name || '',
+    description: opt.description,
+    category: opt.category,
+    display_order: opt.display_order || idx + 1,
+  })).sort(
+    (a, b) => (a.display_order || 0) - (b.display_order || 0)
+  );
+  const options = sortedOptions;
 
   // Load active packages
   const { data: packages = [] } = useQuery<LensPackage[]>({
@@ -463,7 +528,7 @@ export default function LensConfigurator({
               </div>
 
               <div className="space-y-3">
-                {options.map((opt) => {
+                {sortedOptions.map((opt) => {
                   const isSelected = selectedOption?.id === opt.id;
                   return (
                     <div
@@ -488,7 +553,7 @@ export default function LensConfigurator({
                         {isSelected && <span className="w-2 h-2 rounded-full bg-[#3B0B24]" />}
                       </span>
                       <div className="flex-1">
-                        <p className="font-bold text-neutral-900 text-sm">{opt.lens_name}</p>
+                        <p className="font-bold text-neutral-900 text-sm">{opt.lens_name || opt.name}</p>
                         {opt.description && (
                           <p className="mt-1 text-xs text-neutral-500 leading-relaxed">{opt.description}</p>
                         )}
