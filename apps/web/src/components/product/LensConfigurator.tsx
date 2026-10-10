@@ -108,6 +108,7 @@ export default function LensConfigurator({
   const [selectedAddon, setSelectedAddon] = useState<LensAddon | null>(null);
   const [tempAddon, setTempAddon] = useState<LensAddon | null>(null);
   const [isAddonModalOpen, setIsAddonModalOpen] = useState(false);
+  const [authError, setAuthError] = useState(false);
 
   // Prescription Step State
   const [powerSubmissionMethod, setPowerSubmissionMethod] = useState<PowerSubmissionMethod>(null);
@@ -231,7 +232,74 @@ export default function LensConfigurator({
   // Add to Cart handler
   const handleAddToCart = async (overridePrescriptionId?: string, overrideType?: string, overridePrescriptionData?: any) => {
     if (!user) {
+      const currentVariant = variant;
+      const prescriptionData = overridePrescriptionData || {
+        od_sph: prescription.rightSph,
+        od_cyl: prescription.rightCyl,
+        od_axis: prescription.rightAxis,
+        od_add: prescription.rightAdd,
+        os_sph: prescription.leftSph,
+        os_cyl: prescription.leftCyl,
+        os_axis: prescription.leftAxis,
+        os_add: prescription.leftAdd,
+      };
+      const patientName = prescription.patientName || '';
+      const patientPhone = prescription.patientPhone || '';
+      const prescriptionMode = isZeroPower ? 'zero_power' : (overrideType || powerSubmissionMethod || 'manual');
+      const prescriptionFileUrl = overridePrescriptionData?.file_url || overridePrescriptionData?.image_url || null;
+
+      const variantImg = currentVariant.images?.[0]
+        ? (typeof currentVariant.images[0] === 'string' ? currentVariant.images[0] : (currentVariant.images[0] as any).imageUrl || (currentVariant.images[0] as any).image_url)
+        : primaryImage;
+
+      const pendingItem = {
+        productId: product.id,
+        variantId: currentVariant.id,
+        productName: (product as any).product_name || (product as any).name || product.productName,
+        color: currentVariant.color,
+        sku: currentVariant.sku,
+        image: variantImg || primaryImage,
+        price: (selectedPackage?.price || 0) + (selectedAddon?.price || 0), // Frame is ₹0
+        lensTypeId: selectedOption?.id,
+        lensPackageId: selectedPackage?.id,
+        lensCustomization: {
+          power_type: selectedOption?.lens_name,
+          power_type_id: selectedOption?.id,
+          package_name: selectedPackage?.name,
+          package_id: selectedPackage?.id,
+          package_price: selectedPackage?.price ? Number(selectedPackage.price) : 0,
+          addon_name: selectedAddon?.name,
+          addon_price: selectedAddon?.price ? Number(selectedAddon.price) : 0,
+          prescription_mode: prescriptionMode, // 'manual' | 'upload'
+          prescription: {
+            od: {
+              sph: prescriptionData.od_sph ?? (prescriptionData as any).odSph ?? prescription.rightSph ?? '',
+              cyl: prescriptionData.od_cyl ?? (prescriptionData as any).odCyl ?? prescription.rightCyl ?? '',
+              axis: prescriptionData.od_axis ?? (prescriptionData as any).odAxis ?? prescription.rightAxis ?? '',
+              add: prescriptionData.od_add ?? (prescriptionData as any).odAdd ?? prescription.rightAdd ?? '',
+            },
+            os: {
+              sph: prescriptionData.os_sph ?? (prescriptionData as any).osSph ?? prescription.leftSph ?? '',
+              cyl: prescriptionData.os_cyl ?? (prescriptionData as any).osCyl ?? prescription.leftCyl ?? '',
+              axis: prescriptionData.os_axis ?? (prescriptionData as any).osAxis ?? prescription.leftAxis ?? '',
+              add: prescriptionData.os_add ?? (prescriptionData as any).osAdd ?? prescription.leftAdd ?? '',
+            },
+            patient_name: patientName,
+            patient_phone: patientPhone,
+            file_url: prescriptionFileUrl || null,
+          },
+        },
+      };
+
+      localStorage.setItem('secondeye_pending_cart_item', JSON.stringify(pendingItem));
+      localStorage.setItem('secondeye_auth_redirect', '/checkout');
+      setAuthError(true);
       toast.error('Please sign in to add items to your cart.');
+
+      // Redirect to login exactly 1 second after showing the alert
+      setTimeout(() => {
+        navigate('/login?redirect=/checkout');
+      }, 1000);
       return;
     }
 
@@ -368,6 +436,19 @@ export default function LensConfigurator({
             </div>
           ))}
         </div>
+
+        {/* Red warning banner when not signed in */}
+        {authError && (
+          <div className="mx-6 mt-3 p-3.5 rounded-xl border border-red-200 bg-red-50 text-red-700 flex items-center justify-between animate-in fade-in duration-200 shadow-sm shrink-0">
+            <div className="flex items-center gap-2.5">
+              <span className="text-base font-bold text-red-600">⚠️</span>
+              <p className="text-xs sm:text-sm font-bold text-red-700">Please sign in to add items to your cart.</p>
+            </div>
+            <span className="text-[11px] font-semibold text-red-600 bg-red-100 px-2 py-0.5 rounded">
+              Redirecting to login...
+            </span>
+          </div>
+        )}
 
         {/* Modal Scrollable Body */}
         <div className="px-6 py-6 overflow-y-auto bg-white flex-1">
@@ -637,6 +718,15 @@ export default function LensConfigurator({
                         const { data: { publicUrl } } = supabase.storage
                           .from('prescriptions')
                           .getPublicUrl(filePath);
+
+                        if (!user) {
+                          await handleAddToCart(undefined, 'upload', {
+                            ...extractedData,
+                            file_url: publicUrl,
+                            image_url: publicUrl,
+                          });
+                          return;
+                        }
 
                         const res: any = await apiClient.post('/prescriptions', {
                           name: `Checkout Upload - ${new Date().toLocaleDateString('en-IN')}`,

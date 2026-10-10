@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useCart } from '../contexts/CartContext';
 import { supabase } from '../lib/supabase';
 
 function GoogleIcon() {
@@ -31,6 +32,7 @@ export default function Register() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { register } = useAuth();
+  const { addToCart } = useCart();
 
   const [formData, setFormData] = useState({
     fullName: '',
@@ -57,7 +59,22 @@ export default function Register() {
       // and phone passed inside options.data so Supabase triggers can write them
       // to public.users automatically.
       await register(formData);
-      navigate(redirectTo);
+
+      const pendingCartItemRaw = localStorage.getItem('secondeye_pending_cart_item');
+      const redirectTarget = localStorage.getItem('secondeye_auth_redirect') || searchParams.get('redirect') || '/checkout';
+
+      if (pendingCartItemRaw) {
+        try {
+          const pendingItem = JSON.parse(pendingCartItemRaw);
+          await addToCart(pendingItem);
+          localStorage.removeItem('secondeye_pending_cart_item');
+          localStorage.removeItem('secondeye_auth_redirect');
+        } catch (err) {
+          console.error('[Pending Cart Restore Error]:', err);
+        }
+      }
+
+      navigate(redirectTarget, { replace: true });
     } catch (err: any) {
       setError(err.message || 'Registration failed. This email might already be in use.');
     } finally {

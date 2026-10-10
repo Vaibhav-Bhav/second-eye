@@ -61,7 +61,8 @@ export default function OrderDetail() {
         token = data.session?.access_token || null;
       }
 
-      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5000/api/v1'}/orders/${id}/invoice`, {
+      const identifier = order?.id || order?.order_number || id;
+      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5000/api/v1'}/orders/${identifier}/invoice`, {
         headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}) }
       });
 
@@ -69,16 +70,16 @@ export default function OrderDetail() {
 
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${isCodPending ? 'Receipt' : 'Tax-Invoice'}-${order?.order_number || id}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `Invoice-${order?.order_number || 'secondeye'}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
-    } catch (err) {
-      console.error(err);
-      toast.error('Failed to download invoice.');
+    } catch (err: any) {
+      console.error('Failed to download invoice:', err);
+      toast.error('Unable to download invoice at this time.');
     } finally {
       setIsDownloading(false);
     }

@@ -166,30 +166,61 @@ export { sendOrderConfirmationEmails } from '../services/resend.service';
 // ── GET /orders/:id/invoice ──────────────────────────────────────────
 export async function downloadInvoice(req: Request, res: Response, next: NextFunction) {
   try {
-    const { id } = req.params;
+    const rawId = String(req.params.id || req.params.orderId || '').trim();
+    if (!rawId) {
+      return res.status(400).json({ success: false, message: 'Order ID is required.' });
+    }
     const user = req.user!;
 
-    let query = supabaseAdmin
+    // 1. Detect if the parameter is a standard UUID
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawId);
+
+    // 2. Fetch the target order using the appropriate column to prevent Postgres 22P02 syntax errors
+    let orderQuery = supabaseAdmin
       .from('orders')
-      .select('*, addresses(*), users(*), payment_transactions(*), order_items(*, product_variants(*, products(*)), lens_packages(name), lens_options(lens_name), prescriptions!order_items_prescription_id_fkey(*))')
-      .eq('id', id);
+      .select('*, addresses(*), users(*), payment_transactions(*), order_items(*, product_variants(*, products(*)), lens_packages(name), lens_options(lens_name), prescriptions!order_items_prescription_id_fkey(*))');
+
+    if (isUuid) {
+      orderQuery = orderQuery.or(`id.eq.${rawId},razorpay_order_id.eq.${rawId}`);
+    } else {
+      orderQuery = orderQuery.or(`order_number.eq.${rawId},razorpay_order_id.eq.${rawId}`);
+    }
 
     if (user.role === 'Customer') {
-      query = query.eq('user_id', user.id);
+      orderQuery = orderQuery.eq('user_id', user.id);
+    } else if (user.role === 'Branch Manager') {
+      if (!user.branchId) throw new ApiError(403, 'FORBIDDEN', 'Manager is not assigned to a branch.');
+      orderQuery = orderQuery.eq('branch_id', user.branchId);
     }
 
-    const { data: order, error: dbError } = await query.single();
+    const { data: order, error: orderError } = await orderQuery.maybeSingle();
 
-    if (dbError) {
-      console.error("SUPABASE INVOICE QUERY ERROR:", dbError);
+    if (orderError) {
+      console.error('SUPABASE INVOICE ORDER QUERY ERROR:', orderError);
+      return res.status(500).json({ success: false, message: 'Failed to query order for invoice.' });
     }
 
-    if (dbError || !order) {
-      throw new ApiError(404, 'NOT_FOUND', 'Order not found.');
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found for invoice generation.' });
     }
 
     if (user.role === 'Customer' && order.user_id !== user.id) throw new ApiError(403, 'FORBIDDEN', 'Access denied.');
     if (user.role === 'Branch Manager' && order.branch_id !== user.branchId) throw new ApiError(403, 'FORBIDDEN', 'Access denied.');
+
+    // 3. Query the invoice table using the guaranteed UUID (order.id)
+    const { data: invoice, error: invoiceError } = await supabaseAdmin
+      .from('invoices')
+      .select('*')
+      .eq('order_id', order.id)
+      .maybeSingle();
+
+    if (invoiceError) {
+      console.error('SUPABASE INVOICE QUERY ERROR:', invoiceError);
+    }
+
+    if (invoice) {
+      order.invoices = invoice;
+    }
 
     const htmlContent = renderTaxInvoiceHtml(order);
 
@@ -204,7 +235,7 @@ export async function downloadInvoice(req: Request, res: Response, next: NextFun
     const pdfBuffer = await page.pdf({ format: 'A4', printBackground: true });
     await browser.close();
 
-    const invoiceFileName = `Invoice-${order.order_number || id}.pdf`;
+    const invoiceFileName = `Invoice-${order.order_number || order.id || rawId}.pdf`;
     try {
       const invoiceUrl = await StorageService.uploadBuffer(
         'invoices',

@@ -26,8 +26,12 @@ import testRoutes from './test.routes';
 import shippingRoutes from './shipping.routes';
 import appointmentsRoutes from './appointments.routes';
 import { listBranches } from '../controllers/settings.controller';
+import { downloadInvoice } from '../controllers/orders.controller';
+import { requireAuth } from '../middleware/auth.middleware';
 
 const router = Router();
+
+router.get('/invoices/:id', requireAuth, downloadInvoice);
 
 router.use('/auth', authRoutes);
 router.use('/profile', profileRoutes);

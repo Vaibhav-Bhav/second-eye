@@ -374,37 +374,68 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
 // ── GET /billing/invoices/:id ────────────────────────────────────────
 export async function getInvoice(req: Request, res: Response, next: NextFunction) {
   try {
-    const { id } = req.params;
-    let { data, error } = await supabaseAdmin
-      .from('invoices')
-      .select(`
-        *,
-        orders (
-          order_number, subtotal, discount, gst, grand_total, user_id,
-          users(full_name, email, phone),
-          addresses(*),
-          order_items(*, prescriptions!order_items_prescription_id_fkey(*), product_variants(*, products(*)))
-        )
-      `)
-      .eq('id', id)
-      .maybeSingle();
+    const rawId = String(req.params.id || '').trim();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawId);
 
-    if (!data) {
-      const { data: byOrder, error: orderErr } = await supabaseAdmin
+    const invoiceSelect = `
+      *,
+      orders (
+        order_number, subtotal, discount, gst, grand_total, user_id,
+        users(full_name, email, phone),
+        addresses(*),
+        order_items(*, prescriptions!order_items_prescription_id_fkey(*), product_variants(*, products(*)))
+      )
+    `;
+
+    let data = null;
+    let error = null;
+
+    if (isUuid) {
+      const res1 = await supabaseAdmin
         .from('invoices')
-        .select(`
-          *,
-          orders (
-            order_number, subtotal, discount, gst, grand_total, user_id,
-            users(full_name, email, phone),
-            addresses(*),
-            order_items(*, prescriptions!order_items_prescription_id_fkey(*), product_variants(*, products(*)))
-          )
-        `)
-        .eq('order_id', id)
+        .select(invoiceSelect)
+        .eq('id', rawId)
         .maybeSingle();
-      data = byOrder;
-      error = orderErr;
+
+      data = res1.data;
+      error = res1.error;
+
+      if (!data) {
+        const res2 = await supabaseAdmin
+          .from('invoices')
+          .select(invoiceSelect)
+          .eq('order_id', rawId)
+          .maybeSingle();
+        data = res2.data;
+        error = res2.error;
+      }
+    } else {
+      // Non-UUID: could be invoice_number (e.g. INV-...) or order_number (e.g. SE-...)
+      const resInvNum = await supabaseAdmin
+        .from('invoices')
+        .select(invoiceSelect)
+        .eq('invoice_number', rawId)
+        .maybeSingle();
+
+      if (resInvNum.data) {
+        data = resInvNum.data;
+      } else {
+        const { data: order } = await supabaseAdmin
+          .from('orders')
+          .select('id')
+          .eq('order_number', rawId)
+          .maybeSingle();
+
+        if (order?.id) {
+          const resOrder = await supabaseAdmin
+            .from('invoices')
+            .select(invoiceSelect)
+            .eq('order_id', order.id)
+            .maybeSingle();
+          data = resOrder.data;
+          error = resOrder.error;
+        }
+      }
     }
 
     if (error || !data) throw new ApiError(404, 'NOT_FOUND', 'Invoice not found.');
@@ -418,23 +449,46 @@ export async function getInvoice(req: Request, res: Response, next: NextFunction
 // ── POST /billing/invoices/:id/share ─────────────────────────────────
 export async function shareInvoice(req: Request, res: Response, next: NextFunction) {
   try {
-    const { id } = req.params;
+    const rawId = String(req.params.id || '').trim();
     const { channel } = req.body;
 
     if (!channel || (channel !== 'whatsapp' && channel !== 'email')) {
       throw new ApiError(400, 'BAD_REQUEST', 'Channel must be "whatsapp" or "email".');
     }
 
-    // 1. Find the order using :id (support matching against either orders.id OR invoices.id)
-    let orderId = id;
-    const { data: invRecord } = await supabaseAdmin
-      .from('invoices')
-      .select('order_id')
-      .eq('id', id)
-      .maybeSingle();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawId);
+    let orderId: string | null = null;
 
-    if (invRecord?.order_id) {
-      orderId = invRecord.order_id;
+    if (isUuid) {
+      const { data: invRecord } = await supabaseAdmin
+        .from('invoices')
+        .select('order_id')
+        .eq('id', rawId)
+        .maybeSingle();
+
+      orderId = invRecord?.order_id || rawId;
+    } else {
+      // Try resolving by order_number
+      const { data: order } = await supabaseAdmin
+        .from('orders')
+        .select('id')
+        .eq('order_number', rawId)
+        .maybeSingle();
+
+      if (order?.id) {
+        orderId = order.id;
+      } else {
+        const { data: invRecord } = await supabaseAdmin
+          .from('invoices')
+          .select('order_id')
+          .eq('invoice_number', rawId)
+          .maybeSingle();
+        orderId = invRecord?.order_id || null;
+      }
+    }
+
+    if (!orderId) {
+      throw new ApiError(404, 'NOT_FOUND', 'Order or Invoice not found.');
     }
 
     // 2. Query the complete order with explicit foreign key constraints
