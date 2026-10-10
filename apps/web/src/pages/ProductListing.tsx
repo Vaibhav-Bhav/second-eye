@@ -181,13 +181,13 @@ export default function ProductListing() {
         <CompareActionBar />
       </div>
 
-      {/* Mobile Bottom Action Bar */}
+      {/* 1. Mobile Bottom Action Bar (Unchanged) */}
       <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-neutral-200 grid grid-cols-2 divide-x divide-neutral-200 md:hidden shadow-lg">
         <button
           onClick={() => setIsSortOpen(true)}
           className="flex items-center justify-center gap-2 py-3.5 text-xs font-bold uppercase tracking-wider text-neutral-800 hover:bg-neutral-50 active:bg-neutral-100 transition-colors"
         >
-          <ArrowUpDown className="w-4 h-4 text-neutral-600"/>
+          <ArrowUpDown className="w-4 h-4 text-neutral-600" />
           <span>SORT BY</span>
         </button>
 
@@ -195,7 +195,31 @@ export default function ProductListing() {
           onClick={() => setIsFilterOpen(true)}
           className="flex items-center justify-center gap-2 py-3.5 text-xs font-bold uppercase tracking-wider text-neutral-800 hover:bg-neutral-50 active:bg-neutral-100 transition-colors relative"
         >
-          <SlidersHorizontal className="w-4 h-4 text-neutral-600"/>
+          <SlidersHorizontal className="w-4 h-4 text-neutral-600" />
+          <span>FILTERS</span>
+          {activeFilterCount > 0 && (
+            <span className="flex items-center justify-center w-4 h-4 text-[10px] font-bold text-white bg-[#3B0B24] rounded-full">
+              {activeFilterCount}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* 2. Laptop & Desktop Floating Bottom Dock (Visible on md: and up) */}
+      <div className="hidden md:flex fixed bottom-6 left-1/2 -translate-x-1/2 z-30 bg-white/95 backdrop-blur-md border border-neutral-200/90 shadow-2xl rounded-full px-6 py-2.5 items-center gap-5 divide-x divide-neutral-200">
+        <button
+          onClick={() => setIsSortOpen(true)}
+          className="flex items-center gap-2 pr-2 text-xs font-bold uppercase tracking-wider text-neutral-800 hover:text-[#3B0B24] transition-colors cursor-pointer"
+        >
+          <ArrowUpDown className="w-4 h-4 text-neutral-600" />
+          <span>SORT BY</span>
+        </button>
+
+        <button
+          onClick={() => setIsFilterOpen(true)}
+          className="flex items-center gap-2 pl-5 text-xs font-bold uppercase tracking-wider text-neutral-800 hover:text-[#3B0B24] transition-colors relative cursor-pointer"
+        >
+          <SlidersHorizontal className="w-4 h-4 text-neutral-600" />
           <span>FILTERS</span>
           {activeFilterCount > 0 && (
             <span className="flex items-center justify-center w-4 h-4 text-[10px] font-bold text-white bg-[#3B0B24] rounded-full">

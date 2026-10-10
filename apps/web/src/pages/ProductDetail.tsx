@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../lib/api-client';
@@ -15,7 +15,7 @@ import { useCart } from '../contexts/CartContext';
 import {
   MapPin, Box, RefreshCw, ShieldCheck, Share2, Heart, Check,
   Star, Navigation, Maximize, Eye, Plus, Minus,
-  ChevronDown, ChevronUp
+  ChevronDown, ChevronUp, RotateCcw, Sparkles
 } from 'lucide-react';
 
 const getBrandBadge = (brandName?: string) => {
@@ -41,9 +41,32 @@ export default function ProductDetail() {
     checked: boolean;
     serviceable: boolean;
     estimatedDate?: string;
+    courierName?: string;
     message?: string;
   }>({ checked: false, serviceable: false });
   const [isCheckingPincode, setIsCheckingPincode] = useState(false);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const carouselRef = useRef<HTMLDivElement>(null);
+
+  const handleCarouselScroll = () => {
+    if (carouselRef.current) {
+      const scrollLeft = carouselRef.current.scrollLeft;
+      const width = carouselRef.current.offsetWidth;
+      const newIndex = Math.round(scrollLeft / width);
+      setActiveImageIndex(newIndex);
+    }
+  };
+
+  const scrollToSimilar = () => {
+    document.getElementById('similar-products-section')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    setActiveImageIndex(0);
+    if (carouselRef.current) {
+      carouselRef.current.scrollLeft = 0;
+    }
+  }, [selectedVariantId]);
 
   // Review states
   const [showReviewModal, setShowReviewModal] = useState(false);
@@ -125,6 +148,33 @@ export default function ProductDetail() {
   const primaryImage =
     currentVariant?.images?.find((img) => img.isPrimary)?.imageUrl ||
     currentVariant?.images?.[0]?.imageUrl;
+
+  const images: string[] = (currentVariant?.images && currentVariant.images.length > 0)
+    ? currentVariant.images.map((img: any) => img.imageUrl)
+    : [primaryImage || 'https://images.unsplash.com/photo-1572635196237-14b3f281503f?auto=format&fit=crop&q=80&w=400&h=400'];
+
+  const selectedImage = mainImage || primaryImage || images[0];
+  const setSelectedImage = (url: string) => setMainImage(url);
+
+  const handleSelectVariant = (v: any) => {
+    setSelectedVariantId(v.id);
+    setMainImage(null);
+  };
+
+  const handleWishlistToggle = () => handleWishlist();
+
+  const getColorHex = (colorName: string) => {
+    const style = getSwatchStyle(colorName);
+    return (style as any).backgroundColor || (style as any).background || '#CCCCCC';
+  };
+
+  const pincodeInput = pincode;
+  const setPincodeInput = (val: string) => {
+    setPincode(val);
+    if (pincodeStatus.checked) {
+      setPincodeStatus({ checked: false, serviceable: false });
+    }
+  };
 
   const isWishlisted = currentVariant ? wishlistIds.some((item: any) => item.variant_id === currentVariant.id) : false;
 
@@ -276,6 +326,8 @@ export default function ProductDetail() {
           checked: true,
           serviceable: true,
           estimatedDate: data.estimatedDate || data.deliveryDate,
+          courierName: data.courierName,
+          message: `Delivery available at ${cleanPincode} • Estimated Delivery: ${data.estimatedDate || data.deliveryDate || 'Within 4-5 business days'}${data.courierName ? ` (${data.courierName})` : ''}`,
         });
       } else {
         setPincodeStatus({
@@ -286,22 +338,11 @@ export default function ProductDetail() {
       }
     } catch (err: any) {
       console.warn('[Shiprocket Check Error]:', err);
-      if (/^[1-9][0-9]{5}$/.test(cleanPincode)) {
-        const est = new Date();
-        est.setDate(est.getDate() + 4);
-        const dateStr = est.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-        setPincodeStatus({
-          checked: true,
-          serviceable: true,
-          estimatedDate: dateStr,
-        });
-      } else {
-        setPincodeStatus({
-          checked: true,
-          serviceable: false,
-          message: 'Delivery currently unavailable for this pincode.',
-        });
-      }
+      setPincodeStatus({
+        checked: true,
+        serviceable: false,
+        message: err.response?.data?.message || err.message || 'Unable to verify courier serviceability at this moment.',
+      });
     } finally {
       setIsCheckingPincode(false);
     }
@@ -378,9 +419,9 @@ export default function ProductDetail() {
   }
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-8 lg:px-8 bg-white min-h-screen">
+    <div className="mx-auto max-w-[1440px] px-0 lg:px-8 py-4 lg:py-8 bg-white min-h-screen">
       {/* Breadcrumbs */}
-      <nav className="mb-6 flex text-xs text-neutral-500 font-medium">
+      <nav className="mb-4 px-4 lg:px-0 flex text-xs text-neutral-500 font-medium">
         <Link to="/" className="hover:text-[#5A0A2B] transition-colors">Home</Link>
         <span className="mx-2">/</span>
         <Link to="/products" className="hover:text-[#5A0A2B] transition-colors">Products</Link>
@@ -388,85 +429,386 @@ export default function ProductDetail() {
         <span className="text-[#3D0324] font-bold">{product.productName}</span>
       </nav>
 
+      {/* Mobile-Only Header: Brand + Title + Action Icons */}
+      <div className="block lg:hidden px-4 pt-2 pb-3">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-bold uppercase tracking-widest text-[#A3702C]">
+            {getBrandBadge((product as any).brand?.brand_name || (product as any).brand?.name || (product as any).brandName || (product as any).brand)}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleShare}
+              className="w-9 h-9 flex items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-600 active:scale-95 transition-transform"
+              aria-label="Share"
+            >
+              <Share2 className="w-4 h-4" />
+            </button>
+            <button
+              onClick={handleWishlistToggle}
+              className={`w-9 h-9 flex items-center justify-center rounded-full border transition-all active:scale-95 ${
+                isWishlisted
+                  ? 'border-[#3B0B24] bg-[#3B0B24] text-white shadow-sm'
+                  : 'border-neutral-200 bg-white text-neutral-600'
+              }`}
+              aria-label="Wishlist"
+            >
+              <Heart className={`w-4 h-4 ${isWishlisted ? 'fill-white' : ''}`} />
+            </button>
+          </div>
+        </div>
+        <h1 className="font-serif text-2xl font-semibold text-neutral-900 mt-1 leading-snug">
+          {product.productName || (product as any).name || (product as any).product_name}
+        </h1>
+      </div>
+
       {/* Global Layout: 12-Column Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 relative items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 relative items-start">
 
-        {/* Left Side: Image Gallery (7 Columns) */}
-        <div className="lg:col-span-7 flex gap-4 h-full">
-          {/* Vertical Thumbnails */}
-          {currentVariant?.images && currentVariant.images.length > 1 && (
-            <div className="flex flex-col gap-3 w-20 shrink-0">
-              {currentVariant.images.map((img) => {
-                const isActive = (mainImage || primaryImage) === img.imageUrl;
-                return (
-                  <div
-                    key={img.id}
-                    onClick={() => setMainImage(img.imageUrl)}
-                    className={`h-20 w-20 rounded-xl overflow-hidden cursor-pointer transition-colors ${isActive ? 'border-[3px] border-[#5A0A2B] opacity-100' : 'border border-[#D4AF37] opacity-60 hover:opacity-100'}`}
-                  >
-                    <img src={img.imageUrl} alt="Thumbnail" className="h-full w-full object-cover rounded-lg" />
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Main Image */}
-          <div className="flex-1 flex flex-col gap-6">
-            <div className="aspect-[4/3] w-full overflow-hidden rounded-2xl bg-white p-4 border border-neutral-100 relative shadow-sm">
-              {/* Rating Pill */}
-              {reviewCount > 0 && (
-                <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-sm border border-neutral-200 shadow-sm rounded-full px-3 py-1 flex items-center gap-1 z-10">
-                  <span className="text-sm font-bold text-neutral-900">
-                    {Number(averageRating).toFixed(1)}
-                  </span>
-                  <Star className="w-3.5 h-3.5 fill-[#D4AF37] text-[#D4AF37]" />
-                  <span className="text-xs text-neutral-500 ml-1 border-l pl-2">
-                    {reviewCount}
-                  </span>
+        {/* Left Side: Image Gallery & Mobile Configuration (7 Columns) */}
+        <div className="lg:col-span-7">
+          {/* MOBILE CAROUSEL: Hidden on Desktop (lg:hidden) */}
+          <div className="block lg:hidden px-4">
+            <div
+              ref={carouselRef}
+              onScroll={handleCarouselScroll}
+              className="flex w-full overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar rounded-2xl bg-white border border-neutral-100 shadow-sm aspect-[4/3] relative"
+            >
+              {images.map((imgUrl: string, idx: number) => (
+                <div
+                  key={idx}
+                  className="min-w-full h-full flex-shrink-0 snap-center flex items-center justify-center p-4 bg-gradient-to-b from-neutral-50/50 to-white"
+                >
+                  <img
+                    src={imgUrl}
+                    alt={`${product.productName} view ${idx + 1}`}
+                    className="w-full h-full object-contain"
+                  />
                 </div>
-              )}
-
-              {(mainImage || primaryImage) ? (
-                <img
-                  src={mainImage || primaryImage}
-                  alt={product.productName}
-                  className="h-full w-full object-contain object-center"
-                />
-              ) : (
-                <div className="flex h-full items-center justify-center text-sm text-neutral-400">
-                  No image available
-                </div>
-              )}
+              ))}
             </div>
 
-            {/* Action Chips */}
-            <div className="flex flex-wrap gap-3">
-              <Link to="/stores" className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all">
-                <MapPin className="w-4 h-4" /> Nearby Stores
-              </Link>
-              <div className="flex items-center gap-2 px-3.5 py-2 rounded-full border border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-400 cursor-not-allowed select-none">
-                <Maximize className="w-3.5 h-3.5 text-neutral-400" />
-                <span>360° View</span>
-                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-full bg-neutral-200 text-neutral-600">Coming Soon</span>
+            {/* Dots Indicator */}
+            {images.length > 1 && (
+              <div className="flex items-center justify-center gap-1.5 mt-3">
+                {images.map((_: any, idx: number) => (
+                  <span
+                    key={idx}
+                    className={`transition-all duration-300 rounded-full h-1.5 ${
+                      activeImageIndex === idx
+                        ? 'w-5 bg-[#3B0B24]'
+                        : 'w-1.5 bg-neutral-300'
+                    }`}
+                  />
+                ))}
               </div>
-              <div className="flex items-center gap-2 px-3.5 py-2 rounded-full border border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-400 cursor-not-allowed select-none">
-                <Eye className="w-3.5 h-3.5 text-neutral-400" />
-                <span>Virtual Try-On</span>
-                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-full bg-[#5A0A2B]/10 text-[#5A0A2B]">Coming Soon</span>
-              </div>
-              <button 
-                onClick={() => document.getElementById('similar-products-section')?.scrollIntoView({ behavior: 'smooth' })}
-                className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all"
+            )}
+          </div>
+
+          {/* Mobile Action Pills (Streamlined horizontal strip) */}
+          <div className="block lg:hidden px-4 mt-3">
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+              {/* Nearby Stores */}
+              <Link
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-neutral-200 bg-white text-[11px] font-medium text-neutral-700 whitespace-nowrap active:bg-neutral-50"
+                to="/stores"
               >
-                <Navigation className="w-4 h-4" /> Similar
+                <MapPin className="w-3.5 h-3.5 text-[#3B0B24]" />
+                <span>Nearby Stores</span>
+              </Link>
+
+              {/* 360 View */}
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-neutral-100 bg-neutral-50/80 text-[11px] font-medium text-neutral-500 whitespace-nowrap">
+                <RotateCcw className="w-3.5 h-3.5 text-neutral-400" />
+                <span>360° View</span>
+                <span className="text-[9px] bg-neutral-200/80 text-neutral-600 px-1.5 py-0.2 rounded-full font-bold">SOON</span>
+              </div>
+
+              {/* Virtual Try-On */}
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-neutral-100 bg-neutral-50/80 text-[11px] font-medium text-neutral-500 whitespace-nowrap">
+                <Eye className="w-3.5 h-3.5 text-neutral-400" />
+                <span>Try-On</span>
+                <span className="text-[9px] bg-neutral-200/80 text-neutral-600 px-1.5 py-0.2 rounded-full font-bold">SOON</span>
+              </div>
+
+              {/* Similar */}
+              <button
+                onClick={scrollToSimilar}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-neutral-200 bg-white text-[11px] font-medium text-neutral-700 whitespace-nowrap active:bg-neutral-50"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#A3702C]" />
+                <span>Similar</span>
               </button>
+            </div>
+          </div>
+
+          {/* Mobile Specs & Selection Card */}
+          <div className="block lg:hidden px-4 mt-4 space-y-5">
+            {/* Price & SKU */}
+            <div className="border-b border-neutral-100 pb-3">
+              <div className="flex items-baseline gap-2.5">
+                <span className="text-2xl font-bold text-neutral-900 tracking-tight">
+                  ₹{(currentVariant?.sellingPrice ?? (currentVariant as any)?.selling_price ?? (product as any).price ?? 0).toLocaleString('en-IN')}
+                </span>
+                {currentVariant?.mrp && currentVariant.mrp > (currentVariant.sellingPrice ?? (currentVariant as any).selling_price) && (
+                  <>
+                    <span className="text-sm text-neutral-400 line-through">
+                      ₹{currentVariant.mrp.toLocaleString('en-IN')}
+                    </span>
+                    <span className="text-xs font-bold text-[#A3702C] bg-amber-50 px-2 py-0.5 rounded-md">
+                      {Math.round(((currentVariant.mrp - (currentVariant.sellingPrice ?? (currentVariant as any).selling_price)) / currentVariant.mrp) * 100)}% OFF
+                    </span>
+                  </>
+                )}
+              </div>
+              <p className="text-[11px] text-neutral-400 mt-1 uppercase font-mono">
+                SKU: {currentVariant?.sku || 'N/A'}
+              </p>
+            </div>
+
+            {/* Color Selection */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold text-neutral-800">Frame Color</span>
+                <span className="text-xs text-neutral-500 font-medium capitalize">
+                  {currentVariant?.color || 'Selected'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-1">
+                {activeVariants.map((v: any) => {
+                  const isSelected = v.id === currentVariant?.id;
+                  const colorHex = getColorHex(v.color);
+                  return (
+                    <button
+                      key={v.id}
+                      onClick={() => handleSelectVariant(v)}
+                      className={`w-7 h-7 rounded-full relative flex items-center justify-center transition-all ${
+                        isSelected ? 'ring-2 ring-offset-2 ring-[#3B0B24] scale-105' : 'hover:scale-105'
+                      }`}
+                    >
+                      <span
+                        className="w-full h-full rounded-full border border-black/10 shadow-inner"
+                        style={{ ...getSwatchStyle(v.color), backgroundColor: colorHex }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Frame Size */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold text-neutral-800">Frame Size</span>
+                {(currentVariant?.frameSize || (currentVariant as any)?.frame_size) && (
+                  <span className="text-[11px] text-neutral-400 font-mono">
+                    {currentVariant?.frameSize || (currentVariant as any)?.frame_size}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                {['S', 'M', 'L'].map((sz) => {
+                  const isAvailable = ((currentVariant as any)?.frame_size_category || currentVariant?.frameSize || 'M') === sz;
+                  return (
+                    <button
+                      key={sz}
+                      disabled={!isAvailable}
+                      className={`w-10 h-10 rounded-xl text-xs font-bold transition-all flex items-center justify-center ${
+                        isAvailable
+                          ? 'bg-[#3B0B24] text-white shadow-sm'
+                          : 'bg-neutral-50 text-neutral-300 border border-neutral-100 cursor-not-allowed line-through'
+                      }`}
+                    >
+                      {sz}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Delivery Details */}
+            <div className="pt-1">
+              <label className="block text-xs font-semibold text-neutral-800 mb-2">
+                Delivery Details
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  maxLength={6}
+                  value={pincodeInput}
+                  onChange={(e) => setPincodeInput(e.target.value.replace(/\D/g, ''))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleCheckPincode();
+                    }
+                  }}
+                  placeholder="Enter 6-digit pincode"
+                  className="flex-1 h-11 px-3.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-[#3B0B24] focus:bg-white transition-colors"
+                />
+                <button
+                  type="button"
+                  onClick={handleCheckPincode}
+                  disabled={isCheckingPincode}
+                  className="h-11 px-5 bg-[#3B0B24] text-white rounded-xl text-xs font-bold active:scale-95 transition-all shadow-sm disabled:opacity-50"
+                >
+                  {isCheckingPincode ? '...' : 'CHECK'}
+                </button>
+              </div>
+
+              {/* Pincode response alerts */}
+              {pincodeStatus.checked && (
+                <div className={`mt-2.5 p-3 rounded-xl text-xs space-y-0.5 ${
+                  pincodeStatus.serviceable 
+                    ? 'bg-emerald-50 border border-emerald-200 text-emerald-900' 
+                    : 'bg-rose-50 border border-rose-200 text-rose-800'
+                }`}>
+                  <p className="font-semibold">{pincodeStatus.message}</p>
+                  {pincodeStatus.serviceable && (
+                    <p className="text-[11px] text-emerald-700">
+                      Lens customisation &amp; fitting requires an additional 4–5 business days.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Trust Badges */}
+            <div className="grid grid-cols-3 gap-2 pt-4 border-t border-neutral-100">
+              <div className="flex flex-col items-center text-center gap-1.5 p-2 rounded-xl bg-neutral-50/60">
+                <div className="w-8 h-8 rounded-full bg-[#3B0B24]/5 flex items-center justify-center">
+                  <Box className="w-4 h-4 text-[#3B0B24]" />
+                </div>
+                <p className="text-[11px] font-bold text-neutral-800 leading-tight">Fast<br />Delivery</p>
+              </div>
+              <div className="flex flex-col items-center text-center gap-1.5 p-2 rounded-xl bg-neutral-50/60">
+                <div className="w-8 h-8 rounded-full bg-[#3B0B24]/5 flex items-center justify-center">
+                  <RefreshCw className="w-4 h-4 text-[#3B0B24]" />
+                </div>
+                <p className="text-[11px] font-bold text-neutral-800 leading-tight">Easy 14 day<br />Exchange</p>
+              </div>
+              <div className="flex flex-col items-center text-center gap-1.5 p-2 rounded-xl bg-neutral-50/60">
+                <div className="w-8 h-8 rounded-full bg-[#3B0B24]/5 flex items-center justify-center">
+                  <ShieldCheck className="w-4 h-4 text-[#3B0B24]" />
+                </div>
+                <p className="text-[11px] font-bold text-neutral-800 leading-tight">6 months<br />Warranty</p>
+              </div>
+            </div>
+
+            {/* Action CTAs */}
+            <div className="flex flex-col gap-2.5 pt-2">
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={handleBuyNow}
+                  disabled={!currentVariant || isCurrentVariantOutOfStock}
+                  className={`h-12 font-bold rounded-xl text-sm transition-all shadow-sm ${
+                    isCurrentVariantOutOfStock
+                      ? 'opacity-50 cursor-not-allowed bg-neutral-200 text-neutral-500'
+                      : 'bg-[#3B0B24] text-white hover:bg-[#2A0719] active:scale-[0.98]'
+                  }`}
+                >
+                  {isCurrentVariantOutOfStock ? 'Out of Stock' : 'Buy Now'}
+                </button>
+                <button
+                  onClick={handleSelectLenses}
+                  disabled={!currentVariant || isCurrentVariantOutOfStock}
+                  className={`h-12 font-bold rounded-xl text-sm transition-all ${
+                    isCurrentVariantOutOfStock
+                      ? 'opacity-50 cursor-not-allowed border border-neutral-200 bg-neutral-100 text-neutral-400'
+                      : 'bg-white text-[#3B0B24] border-2 border-[#3B0B24] hover:bg-neutral-50 active:scale-[0.98]'
+                  }`}
+                >
+                  {isCurrentVariantOutOfStock ? 'Out of Stock' : 'Add Power'}
+                </button>
+              </div>
+              {isCurrentVariantOutOfStock && (
+                <p className="text-xs text-rose-600 font-medium text-center">
+                  This selected variant is currently out of stock. Please select another variant or check back soon.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* DESKTOP GALLERY: Retain Thumbnails + Main Photo for lg: screens */}
+          <div className="hidden lg:flex gap-4 h-full">
+            {/* Desktop thumbnails sidebar */}
+            {images.length > 1 && (
+              <div className="flex flex-col gap-2.5 w-20 shrink-0">
+                {images.map((imgUrl: string, idx: number) => {
+                  const isActive = (mainImage || primaryImage) === imgUrl;
+                  return (
+                    <button
+                      key={idx}
+                      onClick={() => setSelectedImage(imgUrl)}
+                      className={`aspect-square rounded-xl border p-1 transition-all overflow-hidden ${
+                        isActive
+                          ? 'border-[#3B0B24] ring-2 ring-[#3B0B24]/10 shadow-sm'
+                          : 'border-neutral-200 hover:border-neutral-300 opacity-70 hover:opacity-100'
+                      }`}
+                    >
+                      <img src={imgUrl} alt="" className="w-full h-full object-contain" />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Desktop main display */}
+            <div className="flex-1 flex flex-col gap-6">
+              <div className="aspect-[4/3] w-full overflow-hidden rounded-2xl bg-white p-6 border border-neutral-100 relative shadow-sm flex items-center justify-center">
+                {/* Rating Pill */}
+                {reviewCount > 0 && (
+                  <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-sm border border-neutral-200 shadow-sm rounded-full px-3 py-1 flex items-center gap-1 z-10">
+                    <span className="text-sm font-bold text-neutral-900">
+                      {Number(averageRating).toFixed(1)}
+                    </span>
+                    <Star className="w-3.5 h-3.5 fill-[#D4AF37] text-[#D4AF37]" />
+                    <span className="text-xs text-neutral-500 ml-1 border-l pl-2">
+                      {reviewCount}
+                    </span>
+                  </div>
+                )}
+
+                {selectedImage ? (
+                  <img
+                    src={selectedImage}
+                    alt={product.productName}
+                    className="max-h-full max-w-full object-contain"
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center text-sm text-neutral-400">
+                    No image available
+                  </div>
+                )}
+              </div>
+
+              {/* Action Chips */}
+              <div className="flex flex-wrap gap-3">
+                <Link to="/stores" className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all">
+                  <MapPin className="w-4 h-4" /> Nearby Stores
+                </Link>
+                <div className="flex items-center gap-2 px-3.5 py-2 rounded-full border border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-400 cursor-not-allowed select-none">
+                  <Maximize className="w-3.5 h-3.5 text-neutral-400" />
+                  <span>360° View</span>
+                  <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-full bg-neutral-200 text-neutral-600">Coming Soon</span>
+                </div>
+                <div className="flex items-center gap-2 px-3.5 py-2 rounded-full border border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-400 cursor-not-allowed select-none">
+                  <Eye className="w-3.5 h-3.5 text-neutral-400" />
+                  <span>Virtual Try-On</span>
+                  <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-full bg-[#5A0A2B]/10 text-[#5A0A2B]">Coming Soon</span>
+                </div>
+                <button 
+                  onClick={scrollToSimilar}
+                  className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all"
+                >
+                  <Sparkles className="w-4 h-4 text-[#A3702C]" /> Similar
+                </button>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Right Side: Product Information (5 Columns, Sticky) */}
-        <div className="lg:col-span-5 sticky top-24 flex flex-col gap-8 pb-12">
+        {/* Right Side: Product Information (5 Columns, Sticky on Desktop) */}
+        <div className="hidden lg:flex lg:col-span-5 sticky top-24 flex-col gap-8 pb-12">
 
           {/* Header */}
           <div className="flex flex-col">
@@ -641,7 +983,10 @@ export default function ProductDetail() {
                   <div className="mt-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-900 text-xs space-y-1">
                     <div className="flex items-center gap-2 font-semibold">
                       <span className="h-2 w-2 rounded-full bg-emerald-600 inline-block animate-pulse" />
-                      <span>Delivery available at {pincode.trim()} • Estimated Delivery: {pincodeStatus.estimatedDate}</span>
+                      <span>
+                        Delivery available at {pincode.trim()} • Estimated Delivery: {pincodeStatus.estimatedDate}
+                        {pincodeStatus.courierName ? ` (${pincodeStatus.courierName})` : ''}
+                      </span>
                     </div>
                     <p className="text-[11px] text-emerald-800/80 pl-4">
                       Lens customisation &amp; fitting requires an additional 4–5 business days.
@@ -715,7 +1060,7 @@ export default function ProductDetail() {
       </div>
 
       {/* Lower Page Content: Accordions & Cross-Sell */}
-      <div className="mt-20 max-w-4xl border-t border-neutral-200">
+      <div className="mt-20 max-w-4xl border-t border-neutral-200 px-4 lg:px-0">
 
         {/* Accordion: Product Details */}
         <div className="border-b border-neutral-200">
@@ -900,7 +1245,7 @@ export default function ProductDetail() {
       </div>
 
       {/* Cross-Selling (Similar Products) */}
-      <div id="similar-products-section" className="mt-20 pt-10 border-t border-neutral-200">
+      <div id="similar-products-section" className="mt-20 pt-10 border-t border-neutral-200 px-4 lg:px-0">
         <h2 className="font-display text-2xl font-bold text-neutral-900 mb-8 text-center">You May Also Like</h2>
         
         {isLoadingSimilar ? (

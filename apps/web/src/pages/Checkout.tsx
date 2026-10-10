@@ -305,42 +305,50 @@ export default function Checkout() {
     setIsPaying(true);
     try {
       // 1. Create Razorpay order on backend
-      const orderData = await apiClient.post<{ razorpayOrderId: string; amount: number; currency: string }>(
+      const orderData = await apiClient.post<any>(
         '/payments/razorpay/order',
-        { coupon_code: appliedCoupon }
+        { coupon_code: appliedCoupon, address_id: selectedAddressId }
       );
 
-      // 2. Open Razorpay checkout
+      const selectedAddress = addresses.find(a => a.id === selectedAddressId);
+      const effectiveOrderId = orderData.orderId || orderData.razorpayOrderId;
+      const targetOrderId = orderData.order?.id || effectiveOrderId;
+
+      // 2. Open Razorpay checkout modal
       const options = {
-        key: import.meta.env.VITE_RAZORPAY_KEY_ID,
+        key: orderData.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
         amount: orderData.amount,
-        currency: orderData.currency,
-        name: 'SecondEye Optical',
+        currency: orderData.currency || 'INR',
+        name: 'SecondEye Opticals',
         description: 'Eyewear Purchase',
-        order_id: orderData.razorpayOrderId,
-        prefill: {
-          name: user?.fullName,
-          email: user?.email,
-          contact: user?.phone || '',
-        },
-        image: `${window.location.origin}/logo.png`,
-        theme: { color: '#5A0A2B' },
-        handler: async (response: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
+        order_id: effectiveOrderId,
+        handler: async (response: any) => {
           try {
-            // 3. Verify on backend
-            const result = await apiClient.post<{ orderId: string }>('/payments/razorpay/verify', {
+            // Verify payment with backend
+            const verifyRes = await apiClient.post<any>('/orders/razorpay/verify', {
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
               address_id: selectedAddressId,
               coupon_code: appliedCoupon,
+              order_id: targetOrderId,
             });
 
+            clearCart();
             queryClient.invalidateQueries({ queryKey: ['cart-items'] });
-            navigate(`/order-success/${result.orderId}`);
-          } catch (err: any) {
-            toast.error(err.message || 'Payment verification failed.');
+            navigate(`/order-success/${verifyRes?.orderId || verifyRes?.data?.orderId || targetOrderId}`);
+          } catch (verifyErr: any) {
+            console.error('Payment verification failed:', verifyErr);
+            toast.error(verifyErr.message || 'Payment verification failed.');
           }
+        },
+        prefill: {
+          name: selectedAddress?.full_name || (selectedAddress as any)?.name || user?.fullName || (user as any)?.full_name,
+          contact: selectedAddress?.phone || user?.phone,
+          email: user?.email,
+        },
+        theme: {
+          color: '#3B0B24',
         },
         modal: {
           ondismiss: () => {
@@ -350,8 +358,13 @@ export default function Checkout() {
         },
       };
 
-      const rzp = new window.Razorpay(options);
-      rzp.open();
+      const razorpay = new (window as any).Razorpay(options);
+      razorpay.on('payment.failed', (err: any) => {
+        console.error('Payment failed:', err);
+        alert('Payment Failed: ' + (err.error?.description || 'Transaction declined'));
+        setIsPaying(false);
+      });
+      razorpay.open();
     } catch (err: any) {
       console.error('Razorpay order init error:', err);
       if (err.message?.includes('Cart is empty') || err.error?.code === 'EMPTY_CART' || err.status === 400) {

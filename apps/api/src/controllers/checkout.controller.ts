@@ -168,13 +168,20 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
       success: true,
       message: 'Razorpay order created.',
       data: {
+        orderId: order.id,
         razorpayOrderId: order.id,
         amount: amountInPaise,
         currency: 'INR',
+        keyId: process.env.RAZORPAY_KEY_ID || env.RAZORPAY_KEY_ID, // Guarantees frontend uses the exact authorized key
         subtotal,
         discount,
         gst,
         grandTotal,
+        order: {
+          id: order.id,
+          amount: amountInPaise,
+          currency: 'INR',
+        },
       },
     });
   } catch (err) {
@@ -189,7 +196,19 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
 export async function verifyPayment(req: Request, res: Response, next: NextFunction) {
   try {
     const userId = req.user!.id;
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, address_id } = req.body;
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
+    let address_id = req.body.address_id || req.body.addressId;
+
+    if (!address_id) {
+      const { data: defaultAddr } = await supabaseAdmin
+        .from('addresses')
+        .select('id')
+        .eq('user_id', userId)
+        .order('is_default', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      address_id = defaultAddr?.id;
+    }
 
     if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !address_id) {
       return res.status(400).json({

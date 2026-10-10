@@ -108,7 +108,7 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
   }
 }
 
-export { createRazorpayOrder, createCodOrder } from './checkout.controller';
+export { createRazorpayOrder, createCodOrder, verifyPayment } from './checkout.controller';
 
 // ── GET /orders/:id/invoice ──────────────────────────────────────────
 export async function downloadInvoice(req: Request, res: Response, next: NextFunction) {
