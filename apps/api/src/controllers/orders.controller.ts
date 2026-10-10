@@ -84,7 +84,7 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
 
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
     if (isUuid) {
-      query = query.or(`id.eq.${id},order_number.eq.${id}`);
+      query = query.or(`id.eq.${id},razorpay_order_id.eq.${id}`);
     } else {
       query = query.or(`order_number.eq.${id},razorpay_order_id.eq.${id}`);
     }
@@ -105,10 +105,46 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
       return res.status(404).json({ success: false, message: 'Order not found' });
     }
 
-    res.json({
+    const shippingAddress = Array.isArray(order.addresses) ? order.addresses[0] : (order.addresses || null);
+    const customer = Array.isArray(order.users) ? order.users[0] : (order.users || null);
+
+    const formattedOrder = {
+      ...order,
+      subtotal: Number(order.subtotal || 0),
+      tax_amount: Number(order.gst || 0),
+      total_amount: Number(order.grand_total || 0),
+      customer,
+      customer_email: customer?.email || order.customer_email || null,
+      shipping_address: shippingAddress,
+      order_items: (order.order_items || []).map((it: any) => {
+        const variant = Array.isArray(it.product_variants) ? it.product_variants[0] : it.product_variants;
+        const product = variant?.products ? (Array.isArray(variant.products) ? variant.products[0] : variant.products) : null;
+        const images = variant?.product_images || [];
+        const primaryImg = images.find((img: any) => img.is_primary)?.image_url || images[0]?.image_url || '';
+        const lensOpt = Array.isArray(it.lens_options) ? it.lens_options[0] : it.lens_options;
+        const lensPkg = Array.isArray(it.lens_packages) ? it.lens_packages[0] : it.lens_packages;
+
+        return {
+          ...it,
+          product_name: it.custom_name || product?.product_name || product?.name || 'Eyewear',
+          color: variant?.color || 'Standard',
+          sku: variant?.sku || 'N/A',
+          image_url: primaryImg,
+          price: Number(it.unit_price || it.total_price || 0),
+          lens_customization: (lensOpt || lensPkg) ? {
+            lens_name: lensOpt?.lens_name || '',
+            power_type: lensOpt?.lens_name || '',
+            package_name: lensPkg?.name || '',
+            addon_name: '',
+          } : null,
+        };
+      }),
+    };
+
+    return res.json({
       success: true,
       message: 'Order retrieved.',
-      data: order,
+      data: formattedOrder,
     });
   } catch (err) {
     next(err);
@@ -116,6 +152,7 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
 }
 
 export { createRazorpayOrder, createCodOrder, verifyPayment } from './checkout.controller';
+export { sendOrderConfirmationEmails } from '../services/resend.service';
 
 // ── GET /orders/:id/invoice ──────────────────────────────────────────
 export async function downloadInvoice(req: Request, res: Response, next: NextFunction) {

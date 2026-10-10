@@ -633,3 +633,5 @@ export class NotificationService {
     }
   }
 }
+
+export { sendOrderConfirmationEmails } from './resend.service';

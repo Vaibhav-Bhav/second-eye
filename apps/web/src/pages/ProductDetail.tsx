@@ -471,17 +471,18 @@ export default function ProductDetail() {
             <div
               ref={carouselRef}
               onScroll={handleCarouselScroll}
-              className="aspect-[4/3] w-full max-w-full overflow-x-auto snap-x snap-mandatory flex scroll-smooth no-scrollbar rounded-2xl bg-white border border-neutral-100 shadow-sm relative"
+              className="flex w-full overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar rounded-2xl bg-white border border-neutral-100 shadow-sm aspect-[4/3] max-h-[300px]"
             >
               {images.map((imgUrl: string, idx: number) => (
                 <div
                   key={idx}
-                  className="min-w-full h-full flex-shrink-0 snap-center flex items-center justify-center p-2 bg-gradient-to-b from-neutral-50/50 to-white"
+                  className="min-w-full h-full flex-shrink-0 snap-center flex items-center justify-center p-3"
                 >
                   <img
                     src={imgUrl}
-                    alt={`${product.productName} view ${idx + 1}`}
-                    className="max-w-full max-h-full object-contain mx-auto"
+                    alt={`${(product as any).product_name || product.productName} view ${idx + 1}`}
+                    className="max-w-full max-h-full w-auto h-auto object-contain pointer-events-none select-none"
+                    loading="eager"
                   />
                 </div>
               ))}
@@ -567,26 +568,27 @@ export default function ProductDetail() {
 
             {/* Color Selection */}
             <div>
-              <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center justify-between mb-2.5">
                 <span className="text-xs font-semibold text-neutral-800">Frame Color</span>
                 <span className="text-xs text-neutral-500 font-medium capitalize">
                   {currentVariant?.color || 'Selected'}
                 </span>
               </div>
-              <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-1">
-                {activeVariants.map((v: any) => {
+              <div className="flex flex-wrap items-center gap-3 py-1">
+                {(product.variants || activeVariants)?.map((v: any) => {
                   const isSelected = v.id === currentVariant?.id;
                   const colorHex = getColorHex(v.color);
                   return (
                     <button
                       key={v.id}
+                      type="button"
                       onClick={() => handleSelectVariant(v)}
                       className={`w-7 h-7 rounded-full relative flex items-center justify-center transition-all ${
                         isSelected ? 'ring-2 ring-offset-2 ring-[#3B0B24] scale-105' : 'hover:scale-105'
                       }`}
                     >
                       <span
-                        className="w-full h-full rounded-full border border-black/10 shadow-inner"
+                        className="w-full h-full rounded-full border border-black/15 shadow-inner"
                         style={{ ...getSwatchStyle(v.color), backgroundColor: colorHex }}
                       />
                     </button>

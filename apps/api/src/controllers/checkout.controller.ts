@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { supabaseAdmin } from '../config/supabase';
 import { env } from '../config/env';
 import { NotificationService } from '../services/notification.service';
+import { sendOrderConfirmationEmails } from '../services/resend.service';
 import { ApiError } from '../middleware/error.middleware';
 
 const notifier = new NotificationService();
@@ -616,6 +617,9 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
       console.error('Failed to trigger notifications:', notifErr);
     }
 
+    // Trigger Resend confirmation emails
+    await sendOrderConfirmationEmails(order.id);
+
     res.json({
       success: true,
       message: 'Payment verified and order created.',
@@ -896,6 +900,9 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
     } catch (notifErr) {
       console.error('COD Notification Warning:', notifErr);
     }
+
+    // Trigger Resend confirmation emails
+    await sendOrderConfirmationEmails(order.id);
 
     return res.status(201).json({
       success: true,
