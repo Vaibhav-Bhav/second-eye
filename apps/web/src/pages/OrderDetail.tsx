@@ -134,7 +134,19 @@ export default function OrderDetail() {
     orderAgeHours <= 24 &&
     ['Pending', 'Confirmed', 'Processing'].includes(order?.orderStatus || order?.order_status);
   const isCancelled = (order?.orderStatus || order?.order_status) === 'Cancelled';
-  const hoursRemaining = Math.max(0, Math.floor(24 - orderAgeHours));
+
+  // Dynamic estimated delivery: order.created_at + 4 to 5 calendar days
+  const orderCreatedAt = new Date(order?.created_at || order?.createdAt || Date.now());
+  const deliveryDateObj = order?.estimated_delivery_date
+    ? new Date(order.estimated_delivery_date)
+    : new Date(orderCreatedAt.getTime() + 4 * 24 * 60 * 60 * 1000);
+
+  const formattedEstimatedDelivery = deliveryDateObj.toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
 
   const subtotal = Number(order.subtotal) || 0;
   const grandTotal = Number(order.total_amount ?? order.grand_total) || 0;
@@ -162,45 +174,37 @@ export default function OrderDetail() {
             </p>
           </div>
 
-          <div className="flex flex-col items-start sm:items-end gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className={`px-2.5 py-1 rounded-md text-xs font-semibold tracking-wide uppercase ${
-                (order.order_status === 'Cancelled' || order.orderStatus === 'Cancelled') ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-neutral-100 text-neutral-800'
-              }`}>
-                {order.orderStatus || order.order_status}
-              </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`px-2.5 py-1 rounded-md text-xs font-semibold tracking-wide uppercase ${
+              (order.order_status === 'Cancelled' || order.orderStatus === 'Cancelled') ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-neutral-100 text-neutral-800'
+            }`}>
+              {order.orderStatus || order.order_status}
+            </span>
 
-              {/* Invoice / Receipt Button */}
-              {order.status !== 'cancelled' && order.status !== 'CANCELLED' && order.order_status?.toLowerCase() !== 'cancelled' && order.orderStatus?.toLowerCase() !== 'cancelled' && (
-                <button
-                  onClick={handleDownloadInvoice}
-                  disabled={isDownloading}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-300 text-xs font-medium text-neutral-700 hover:bg-neutral-50 transition-colors shadow-sm disabled:opacity-50"
-                >
-                  {isDownloading ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Download className="w-3.5 h-3.5" />
-                  )}
-                  <span>{isDownloading ? 'Downloading...' : (isCodPending ? 'Order Receipt' : 'Download Tax Invoice')}</span>
-                </button>
-              )}
+            {/* Invoice / Receipt Button */}
+            {order.status !== 'cancelled' && order.status !== 'CANCELLED' && order.order_status?.toLowerCase() !== 'cancelled' && order.orderStatus?.toLowerCase() !== 'cancelled' && (
+              <button
+                onClick={handleDownloadInvoice}
+                disabled={isDownloading}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-300 text-xs font-medium text-neutral-700 hover:bg-neutral-50 transition-colors shadow-sm disabled:opacity-50"
+              >
+                {isDownloading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Download className="w-3.5 h-3.5" />
+                )}
+                <span>{isDownloading ? 'Downloading...' : (isCodPending ? 'Order Receipt' : 'Download Tax Invoice')}</span>
+              </button>
+            )}
 
-              {/* Cancel Order Button */}
-              {canCancel && (
-                <button
-                  onClick={() => setIsCancelModalOpen(true)}
-                  className="px-3 py-1.5 rounded-lg border border-red-300 text-xs font-medium text-red-600 hover:bg-red-50 hover:border-red-400 transition-colors shadow-sm"
-                >
-                  Cancel Order
-                </button>
-              )}
-            </div>
-
+            {/* Cancel Order Button */}
             {canCancel && (
-              <span className="text-[11px] text-neutral-400 font-medium">
-                Eligible for instant cancellation for next {hoursRemaining}h
-              </span>
+              <button
+                onClick={() => setIsCancelModalOpen(true)}
+                className="px-3 py-1.5 rounded-lg border border-red-300 text-xs font-medium text-red-600 hover:bg-red-50 hover:border-red-400 transition-colors shadow-sm"
+              >
+                Cancel Order
+              </button>
             )}
           </div>
         </div>
@@ -234,6 +238,7 @@ export default function OrderDetail() {
           orderStatus={order.order_status || order.orderStatus} 
           awbCode={order.awb_code} 
           trackingEvents={trackingEvents} 
+          estimatedDelivery={formattedEstimatedDelivery}
         />
       </div>
 

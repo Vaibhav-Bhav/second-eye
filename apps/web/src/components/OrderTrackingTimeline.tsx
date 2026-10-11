@@ -36,13 +36,27 @@ const STAGES = [
 
 export const OrderTrackingTimeline: React.FC<OrderTrackingTimelineProps> = ({
   orderStatus = 'Shipped',
-  awbCode = 'SE-AWB-338582',
+  awbCode,
   trackingEvents,
-  estimatedDelivery = 'Thursday, 8 Oct',
+  estimatedDelivery,
   carrierName = 'SecondEye Express (Shiprocket Partner)',
 }) => {
   const [copied, setCopied] = useState(false);
   const isCancelled = orderStatus === 'Cancelled';
+  const isDelivered = (orderStatus || '').toLowerCase() === 'delivered';
+
+  const dynamicFallbackDate = React.useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 4);
+    return d.toLocaleDateString('en-IN', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  }, []);
+
+  const displayDeliveryDate = estimatedDelivery || dynamicFallbackDate;
 
   const currentIndex = STAGES.findIndex(
     (s) => s.id.toLowerCase() === (orderStatus || '').toLowerCase()
@@ -90,13 +104,15 @@ export const OrderTrackingTimeline: React.FC<OrderTrackingTimelineProps> = ({
               {isCancelled ? 'Order Cancelled' : `Status: ${orderStatus}`}
             </div>
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight font-serif text-rose-50">
-              {isCancelled ? 'Order was Cancelled' : 'Your Eyewear is On the Way!'}
+              {isCancelled ? 'Order was Cancelled' : isDelivered ? 'Your Eyewear Has Been Delivered!' : 'Your Eyewear is On the Way!'}
             </h2>
             <p className="text-rose-200/80 text-sm mt-1">
               {isCancelled ? (
                 <span>Delivery stopped — order was cancelled within the allowed window.</span>
+              ) : isDelivered ? (
+                <>Delivered on <span className="text-white font-semibold">{displayDeliveryDate}</span></>
               ) : (
-                <>Estimated Delivery: <span className="text-white font-semibold">{estimatedDelivery}</span></>
+                <>Estimated Delivery: <span className="text-white font-semibold">{displayDeliveryDate}</span></>
               )}
             </p>
           </div>

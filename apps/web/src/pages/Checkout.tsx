@@ -443,10 +443,31 @@ export default function Checkout() {
     setShowAddForm(false);
   };
 
+  const validateSelectedAddress = (addr?: AddressRow) => {
+    if (!addr) {
+      toast.error('Please select a delivery address.');
+      return false;
+    }
+    const pinRegex = /^[1-9][0-9]{5}$/;
+    const phoneRegex = /^[6-9]\d{9}$/;
+    const cleanPhone = (addr.phone || '').replace(/\D/g, '').slice(-10);
+    const cleanPin = (addr.pincode || '').replace(/\D/g, '');
+
+    if (!pinRegex.test(cleanPin)) {
+      toast.error('The selected address has an invalid PIN code. Must be exactly 6 digits.');
+      return false;
+    }
+    if (!phoneRegex.test(cleanPhone)) {
+      toast.error('The selected address has an invalid phone number. Must be a 10-digit number starting with 6–9.');
+      return false;
+    }
+    return true;
+  };
+
   // ── Pay with Razorpay ──
   const handlePayment = async () => {
-    if (!selectedAddressId) {
-      toast.error('Please select a delivery address.');
+    const selectedAddress = addresses.find(a => a.id === selectedAddressId);
+    if (!validateSelectedAddress(selectedAddress)) {
       return;
     }
     if (cartItems.length === 0) {
@@ -539,8 +560,8 @@ export default function Checkout() {
 
   // ── Unified Place Order Handler (Razorpay Online vs Cash on Delivery) ──
   const handlePlaceOrder = async () => {
-    if (!selectedAddressId) {
-      toast.error('Please select a delivery address.');
+    const selectedAddress = addresses.find(a => a.id === selectedAddressId);
+    if (!validateSelectedAddress(selectedAddress)) {
       return;
     }
     if (cartItems.length === 0) {
@@ -763,14 +784,17 @@ export default function Checkout() {
                           <div>
                             <label className="block text-xs font-medium text-neutral-700 mb-1">City *</label>
                             <input {...register('city')} className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary" />
+                            {errors.city && <p className="text-xs text-error mt-1">{errors.city.message}</p>}
                           </div>
                           <div>
                             <label className="block text-xs font-medium text-neutral-700 mb-1">State *</label>
                             <input {...register('state')} className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary" />
+                            {errors.state && <p className="text-xs text-error mt-1">{errors.state.message}</p>}
                           </div>
                           <div>
                             <label className="block text-xs font-medium text-neutral-700 mb-1">Pincode *</label>
-                            <input {...register('pincode')} className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary" />
+                            <input {...register('pincode')} maxLength={6} placeholder="6 digits" className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary" />
+                            {errors.pincode && <p className="text-xs text-error mt-1">{errors.pincode.message}</p>}
                           </div>
                         </div>
                         <div className="flex gap-3">
@@ -785,7 +809,25 @@ export default function Checkout() {
                     )}
 
                     <button
-                      onClick={() => setStep(3)}
+                      onClick={() => {
+                        const selectedAddress = addresses.find(a => a.id === selectedAddressId);
+                        if (selectedAddress) {
+                          const pinRegex = /^[1-9][0-9]{5}$/;
+                          const phoneRegex = /^[6-9]\d{9}$/;
+                          const cleanPhone = (selectedAddress.phone || '').replace(/\D/g, '').slice(-10);
+                          const cleanPin = (selectedAddress.pincode || '').replace(/\D/g, '');
+
+                          if (!pinRegex.test(cleanPin)) {
+                            toast.error('The selected address has an invalid PIN code. Must be exactly 6 digits.');
+                            return;
+                          }
+                          if (!phoneRegex.test(cleanPhone)) {
+                            toast.error('The selected address has an invalid phone number. Must be a 10-digit number starting with 6–9.');
+                            return;
+                          }
+                        }
+                        setStep(3);
+                      }}
                       disabled={!selectedAddressId}
                       className="w-full rounded-lg bg-primary py-3.5 text-sm font-bold text-white hover:bg-primary-hover transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
                     >

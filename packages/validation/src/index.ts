@@ -16,13 +16,13 @@ export const registerSchema = z.object({
 });
 
 export const addressSchema = z.object({
-  fullName: z.string().min(2),
-  phone: z.string().min(10).max(15),
-  addressLine1: z.string().min(3),
+  fullName: z.string().trim().min(2, 'Full name must be at least 2 characters'),
+  phone: z.string().trim().regex(/^[6-9]\d{9}$/, 'Phone must be a valid 10-digit mobile number starting with 6–9'),
+  addressLine1: z.string().trim().min(3, 'Address Line 1 must be at least 3 characters'),
   addressLine2: z.string().optional(),
-  city: z.string().min(2),
-  state: z.string().min(2),
-  pincode: z.string().min(4).max(10),
+  city: z.string().trim().min(2, 'City must be at least 2 characters').regex(/^[a-zA-Z\s.-]+$/, 'City must not contain special symbols'),
+  state: z.string().trim().min(2, 'State must be at least 2 characters').regex(/^[a-zA-Z\s.-]+$/, 'State must not contain special symbols'),
+  pincode: z.string().trim().regex(/^[1-9][0-9]{5}$/, 'PIN code must be exactly 6 digits'),
   addressType: z.enum(['Home', 'Office', 'Other']),
   isDefault: z.boolean().optional(),
 });

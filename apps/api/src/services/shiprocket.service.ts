@@ -2,6 +2,32 @@ import axios from 'axios';
 
 const BASE_URL = 'https://apiv2.shiprocket.in/v1/external';
 
+function sanitizeShiprocketPhone(phoneInput?: string | null): string {
+  if (!phoneInput) return '9999999999';
+  let digits = String(phoneInput).replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) {
+    digits = digits.slice(2);
+  } else if (digits.length === 11 && digits.startsWith('0')) {
+    digits = digits.slice(1);
+  }
+  if (digits.length > 10) {
+    digits = digits.slice(-10);
+  }
+  return /^[6-9]\d{9}$/.test(digits) ? digits : (digits.length === 10 ? digits : '9999999999');
+}
+
+function sanitizeShiprocketPincode(pinInput?: string | null): string {
+  if (!pinInput) return '110001';
+  const clean = String(pinInput).replace(/\D/g, '').trim();
+  return /^[1-9][0-9]{5}$/.test(clean) ? clean : '110001';
+}
+
+function sanitizeShiprocketText(textInput?: string | null, fallback = 'City'): string {
+  if (!textInput) return fallback;
+  const clean = String(textInput).replace(/[^a-zA-Z\s.-]/g, '').trim();
+  return clean.length >= 2 ? clean : fallback;
+}
+
 export class ShiprocketService {
   private token: string | null = null;
   private tokenExpiry: number = 0;
@@ -112,20 +138,25 @@ export class ShiprocketService {
     const token = await this.getAuthToken();
     const address = Array.isArray(addressRecord) ? addressRecord[0] : (addressRecord || {});
 
+    const rawFullName = (address.full_name || orderRecord.users?.full_name || 'Customer').trim();
+    const nameParts = rawFullName.split(/\s+/);
+    const firstName = nameParts[0] || 'Customer';
+    const lastName = nameParts.slice(1).join(' ') || '';
+
     const payload = {
       order_id: orderRecord.order_number || orderRecord.id,
       order_date: new Date(orderRecord.created_at || Date.now()).toISOString().split('T')[0],
       pickup_location: process.env.SHIPROCKET_PICKUP_LOCATION || 'Primary',
-      billing_customer_name: address.full_name || orderRecord.users?.full_name || 'Customer',
-      billing_last_name: '',
+      billing_customer_name: firstName,
+      billing_last_name: lastName,
       billing_address: address.address_line1 || address.address || 'Address Line 1',
       billing_address_2: address.address_line2 || '',
-      billing_city: address.city || 'City',
-      billing_pincode: address.pincode || address.pin_code || '110001',
-      billing_state: address.state || 'State',
+      billing_city: sanitizeShiprocketText(address.city, 'City'),
+      billing_pincode: sanitizeShiprocketPincode(address.pincode || address.pin_code),
+      billing_state: sanitizeShiprocketText(address.state, 'State'),
       billing_country: 'India',
-      billing_email: orderRecord.users?.email || 'customer@secondeye.com',
-      billing_phone: address.phone || orderRecord.users?.phone || '9999999999',
+      billing_email: orderRecord.users?.email || 'customer@secondeye.in',
+      billing_phone: sanitizeShiprocketPhone(address.phone || orderRecord.users?.phone),
       shipping_is_billing: true,
       order_items: (items || []).map((item: any) => {
         const productName =

@@ -32,11 +32,29 @@ export const createShipment = async (req: Request, res: Response, next: NextFunc
 
     // 2. Call Shiprocket API
     console.log(`[Shiprocket] Pushing order ${order.order_number} to Shiprocket...`);
-    const shiprocketData = await ShiprocketService.createOrder(
-      order,
-      order.addresses,
-      order.order_items
-    );
+    let shiprocketData: any;
+    try {
+      shiprocketData = await ShiprocketService.createOrder(
+        order,
+        order.addresses,
+        order.order_items
+      );
+    } catch (shipErr: any) {
+      console.error('[Shiprocket API Error]:', shipErr.response?.data || shipErr.message);
+      const resData = shipErr.response?.data;
+      if (resData?.errors && typeof resData.errors === 'object') {
+        const errorDetails = Object.entries(resData.errors)
+          .map(([field, msgs]: [string, any]) => {
+            const cleanField = field.replace(/^billing_|^shipping_/, '').replace(/_/g, ' ');
+            const msgStr = Array.isArray(msgs) ? msgs.join(', ') : String(msgs);
+            return `${cleanField}: ${msgStr}`;
+          })
+          .join('; ');
+        throw new ApiError(422, 'SHIPROCKET_VALIDATION_ERROR', `Shiprocket rejected shipping address: ${errorDetails}`);
+      }
+      const genericMsg = resData?.message || resData?.error || shipErr.message || 'Failed to create shipment on Shiprocket';
+      throw new ApiError(shipErr.response?.status || 422, 'SHIPROCKET_ERROR', genericMsg);
+    }
 
     console.log('[Shiprocket] Order created successfully:', shiprocketData);
 

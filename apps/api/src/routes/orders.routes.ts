@@ -7,8 +7,13 @@ import { notImplemented } from '../controllers/_stub.controller';
 import { listOrders, getOrderById, downloadInvoice, cancelOrder } from '../controllers/orders.controller';
 import { updateOrderStatus } from '../controllers/admin.controller';
 import { createRazorpayOrder, verifyPayment, createCodOrder } from '../controllers/checkout.controller';
+import { handleRazorpayWebhook } from '../controllers/razorpay-webhook.controller';
 
 const router = Router();
+
+// Unauthenticated server-to-server webhook endpoint
+router.post('/razorpay/webhook', handleRazorpayWebhook);
+
 router.use(requireAuth);
 
 router.post('/checkout', requireRole('Customer'), checkoutLimiter, validateBody(checkoutSchema), notImplemented); // 8.1

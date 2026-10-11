@@ -11,6 +11,7 @@ export const serverEnvSchema = z.object({
   JWT_SECRET: z.string().min(1),
   RAZORPAY_KEY_ID: z.string().min(1),
   RAZORPAY_KEY_SECRET: z.string().min(1),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   WHATSAPP_CLOUD_API_TOKEN: z.string().optional(),
   WHATSAPP_CLOUD_API_PHONE_ID: z.string().optional(),
