@@ -92,7 +92,7 @@ export function renderTaxInvoiceHtml(order: any): string {
       const isSubmitLater = pType === 'later';
       const hasNumbers = Boolean(odSph || odCyl || odAxis || osSph || osCyl || osAxis);
 
-      if (hasNumbers || fileUrl || isZeroPower || isSubmitLater) {
+      if (hasNumbers || isZeroPower) {
         prescriptionsHtml += `
           <div style="margin-bottom: 20px; border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px 16px; background: #fafafa;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px;">
@@ -144,21 +144,6 @@ export function renderTaxInvoiceHtml(order: any): string {
               </table>
             </div>
             ${pd ? `<p style="margin: 4px 0 0; font-size: 11px; color: #4b5563;"><strong>Pupillary Distance (PD):</strong> ${pd} mm</p>` : ''}
-            ` : ''}
-
-            ${fileUrl ? `
-            <div style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed #d1d5db; font-size: 11px; color: #374151;">
-              <p style="margin: 0;"><strong>Prescription Method:</strong> Uploaded Prescription</p>
-              <p style="margin: 3px 0 0;">
-                <a href="${fileUrl}" target="_blank" style="color: #5A0A2B; font-weight: bold; text-decoration: underline;">
-                  View Uploaded Prescription Slip &rarr;
-                </a>
-              </p>
-            </div>
-            ` : isSubmitLater ? `
-            <div style="font-size: 11px; color: #b45309; padding: 4px 0;">
-              <strong>Prescription Method:</strong> To be submitted after checkout
-            </div>
             ` : isZeroPower ? `
             <div style="font-size: 11px; color: #047857; padding: 4px 0;">
               <strong>Power:</strong> Zero Power (Plano) Blue Light / Anti-Glare Protection

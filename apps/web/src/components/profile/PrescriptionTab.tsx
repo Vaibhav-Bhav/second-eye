@@ -169,7 +169,7 @@ export function PrescriptionTab() {
               {/* Left side: Icon, Name, Date, details */}
               <div className="flex items-start gap-3.5 min-w-0">
                 <div className="h-12 w-12 bg-neutral-100 rounded-lg flex items-center justify-center shrink-0 border border-neutral-200/60 overflow-hidden text-[#5A0A2B]">
-                  {p.type === 'upload' ? (
+                  {(p.type === 'upload' || p.type === 'uploaded' || p.imageUrl) ? (
                     (p.imageUrl || '').toLowerCase().endsWith('.pdf') ? (
                       <div className="flex items-center justify-center w-full h-full bg-red-50 text-red-500">
                         <FileText className="h-5 w-5" />
@@ -201,7 +201,7 @@ export function PrescriptionTab() {
                     Added on {new Date(p.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
                   </p>
                   <p className="text-[11px] text-neutral-500 font-medium uppercase tracking-wider mt-1">
-                    {p.type === 'upload' ? ((p.imageUrl || '').toLowerCase().endsWith('.pdf') ? 'Uploaded PDF' : 'Uploaded Image') : 'Manual Entry'}
+                    {(p.type === 'upload' || p.type === 'uploaded' || p.imageUrl) ? ((p.imageUrl || '').toLowerCase().endsWith('.pdf') ? 'Uploaded PDF' : 'Uploaded Image') : 'Manual Entry'}
                   </p>
                   {p.details && (
                     <p className="text-xs text-neutral-700 mt-1.5 font-medium">

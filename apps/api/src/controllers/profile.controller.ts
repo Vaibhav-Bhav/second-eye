@@ -76,14 +76,19 @@ export async function savePrescription(req: Request, res: Response, next: NextFu
     }
 
     const { type, details, imageUrl, prescription_type, name } = req.body; 
-    const finalType = type || prescription_type || 'manual';
+    const rawType = (type || prescription_type || (imageUrl ? 'upload' : 'manual')).toString().toLowerCase();
+    const finalType = rawType === 'uploaded' ? 'upload' : rawType;
 
-    // Duplicate Prevention
+    // Duplicate Prevention (handles both 'upload' and 'uploaded')
+    const typeCandidates = (finalType === 'upload' || finalType === 'uploaded')
+      ? ['upload', 'uploaded']
+      : [finalType];
+
     const { data: existing } = await supabaseAdmin
       .from('prescriptions')
       .select('*')
       .eq('user_id', userId)
-      .eq('prescription_type', finalType);
+      .in('prescription_type', typeCandidates);
 
     if (existing && existing.length > 0) {
       if (finalType === 'manual') {
@@ -91,7 +96,7 @@ export async function savePrescription(req: Request, res: Response, next: NextFu
         if (isDuplicate) {
           return res.status(200).json({ success: true, message: 'Prescription already exists.', data: isDuplicate });
         }
-      } else if (finalType === 'upload' && imageUrl) {
+      } else if ((finalType === 'upload' || finalType === 'uploaded') && imageUrl) {
         const isDuplicate = existing.find(p => p.image_url === imageUrl);
         if (isDuplicate) {
           return res.status(200).json({ success: true, message: 'Prescription already exists.', data: isDuplicate });

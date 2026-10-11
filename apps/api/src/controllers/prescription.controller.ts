@@ -71,14 +71,19 @@ export async function createPrescription(req: Request, res: Response, next: Next
       }
     }
 
-    const finalType = type || prescription_type || (finalImage ? 'upload' : 'manual');
+    const rawType = (type || prescription_type || (finalImage ? 'upload' : 'manual')).toString().toLowerCase();
+    const finalType = rawType === 'uploaded' ? 'upload' : rawType;
 
-    // Duplicate Prevention
+    // Duplicate Prevention (handles both 'upload' and 'uploaded')
+    const typeCandidates = (finalType === 'upload' || finalType === 'uploaded')
+      ? ['upload', 'uploaded']
+      : [finalType];
+
     const { data: existing } = await supabaseAdmin
       .from('prescriptions')
       .select('*')
       .eq('user_id', userId)
-      .eq('prescription_type', finalType);
+      .in('prescription_type', typeCandidates);
 
     if (existing && existing.length > 0) {
       if (finalType === 'manual' && details) {
@@ -100,7 +105,7 @@ export async function createPrescription(req: Request, res: Response, next: Next
             },
           });
         }
-      } else if (finalType === 'upload' && finalImage) {
+      } else if ((finalType === 'upload' || finalType === 'uploaded') && finalImage) {
         const isDuplicate = existing.find(p => p.image_url === finalImage);
         if (isDuplicate) {
           return res.status(200).json({
@@ -187,7 +192,7 @@ export async function deletePrescription(req: Request, res: Response, next: Next
     }
 
     // 2. Clean up storage if it was an uploaded image
-    if (rx.image_url && rx.prescription_type === 'upload') {
+    if (rx.image_url && (rx.prescription_type === 'upload' || rx.prescription_type === 'uploaded')) {
       try {
         await StorageService.deleteFile(rx.image_url);
       } catch (storageErr) {

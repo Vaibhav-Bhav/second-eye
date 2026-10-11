@@ -272,7 +272,7 @@ export default function OrderDetail() {
               const pType = item.prescription_type || rxObj?.prescription_type || rxObj?.type;
               const pTypeLabel = pType === 'later'
                 ? 'Submitted Later'
-                : pType === 'upload'
+                : (pType === 'upload' || pType === 'uploaded')
                 ? 'Uploaded Document'
                 : pType === 'saved'
                 ? 'Saved Vault'
