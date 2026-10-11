@@ -18,10 +18,11 @@ export function renderTaxInvoiceHtml(order: any): string {
   let prescriptionsHtml = '';
 
   (order.order_items || []).forEach((item: any) => {
-    const customizations = [
-      item.lens_packages?.name || (item.custom_name || item.custom_item_name ? 'In-Shop Custom Item' : 'Standard'),
-      item.lens_options?.lens_name ? '+ ' + item.lens_options.lens_name : '',
-    ]
+    const cust = item.lens_customization || {};
+    const pkgName = item.lens_packages?.name || cust.package_name || (item.custom_name || item.custom_item_name ? 'In-Shop Custom Item' : 'Standard');
+    const optName = item.lens_options?.lens_name || cust.power_type || cust.lens_name || '';
+    const addonName = cust.addon_name ? `+ Treatment: ${cust.addon_name}` : '';
+    const customizations = [pkgName, optName ? `(${optName})` : '', addonName]
       .filter(Boolean)
       .join(' ');
     const sku = item.product_variants?.sku || (item.custom_name || item.custom_item_name ? 'CUSTOM' : 'N/A');
@@ -60,63 +61,112 @@ export function renderTaxInvoiceHtml(order: any): string {
       </tr>
     `;
 
-    const rx = item.prescriptions?.details || item.prescription || null;
-    if (rx && Object.keys(rx).length > 0) {
-      const odSph = rx.odSph || rx.rightSph || '-';
-      const odCyl = rx.odCyl || rx.rightCyl || '-';
-      const odAxis = rx.odAxis || rx.rightAxis || '-';
-      const odAdd = rx.odAdd || rx.rightAdd || '-';
+    let rx = item.prescription || cust.prescription || cust.prescription_data || item.prescriptions?.details || item.prescriptions || null;
+    if (typeof rx === 'string') {
+      try {
+        rx = JSON.parse(rx);
+      } catch {
+        // ignore
+      }
+    }
 
-      const osSph = rx.osSph || rx.leftSph || '-';
-      const osCyl = rx.osCyl || rx.leftCyl || '-';
-      const osAxis = rx.osAxis || rx.leftAxis || '-';
-      const osAdd = rx.osAdd || rx.leftAdd || '-';
+    if (rx && typeof rx === 'object') {
+      const rxDetails = rx.details || rx;
 
-      prescriptionsHtml += `
-        <div style="margin-bottom: 20px;">
-          <p style="font-weight: bold; color: #5A0A2B; margin-bottom: 5px;">Prescription For: ${itemName} (SKU: ${sku})</p>
-          <div style="display: flex; justify-content: space-between; gap: 20px; padding: 10px 15px; background: #fafafa; border: 1px solid #e5e7eb; border-radius: 4px;">
-            <table style="width: 48%; border-collapse: collapse; text-align: center; font-size: 11px;">
-              <thead>
-                <tr><th colspan="4" style="background-color: #e5e7eb; color: #5A0A2B; font-weight: bold; border: 1px solid #d1d5db; padding: 4px; text-align: center;">Right (OD)</th></tr>
-                <tr>
-                  <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">SPH</th>
-                  <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">CYL</th>
-                  <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">AXIS</th>
-                  <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">ADD</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">${odSph}</td>
-                  <td style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">${odCyl}</td>
-                  <td style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">${odAxis}</td>
-                  <td style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">${odAdd}</td>
-                </tr>
-              </tbody>
-            </table>
-            <table style="width: 48%; border-collapse: collapse; text-align: center; font-size: 11px;">
-              <thead>
-                <tr><th colspan="4" style="background-color: #e5e7eb; color: #5A0A2B; font-weight: bold; border: 1px solid #d1d5db; padding: 4px; text-align: center;">Left (OS)</th></tr>
-                <tr>
-                  <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">SPH</th>
-                  <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">CYL</th>
-                  <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">AXIS</th>
-                  <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">ADD</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">${osSph}</td>
-                  <td style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">${osCyl}</td>
-                  <td style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">${osAxis}</td>
-                  <td style="border: 1px solid #d1d5db; padding: 4px; text-align: center;">${osAdd}</td>
-                </tr>
-              </tbody>
-            </table>
+      const odSph = rxDetails.od?.sph ?? rxDetails.odSph ?? rxDetails.od_sph ?? rxDetails.rightSph ?? rxDetails.right_sph ?? '';
+      const odCyl = rxDetails.od?.cyl ?? rxDetails.odCyl ?? rxDetails.od_cyl ?? rxDetails.rightCyl ?? rxDetails.right_cyl ?? '';
+      const odAxis = rxDetails.od?.axis ?? rxDetails.odAxis ?? rxDetails.od_axis ?? rxDetails.rightAxis ?? rxDetails.right_axis ?? '';
+      const odAdd = rxDetails.od?.add ?? rxDetails.odAdd ?? rxDetails.od_add ?? rxDetails.rightAdd ?? rxDetails.right_add ?? '';
+
+      const osSph = rxDetails.os?.sph ?? rxDetails.osSph ?? rxDetails.os_sph ?? rxDetails.leftSph ?? rxDetails.left_sph ?? '';
+      const osCyl = rxDetails.os?.cyl ?? rxDetails.osCyl ?? rxDetails.os_cyl ?? rxDetails.leftCyl ?? rxDetails.left_cyl ?? '';
+      const osAxis = rxDetails.os?.axis ?? rxDetails.osAxis ?? rxDetails.os_axis ?? rxDetails.leftAxis ?? rxDetails.left_axis ?? '';
+      const osAdd = rxDetails.os?.add ?? rxDetails.osAdd ?? rxDetails.os_add ?? rxDetails.leftAdd ?? rxDetails.left_add ?? '';
+
+      const pd = rxDetails.pd ?? rxDetails.pupillaryDistance ?? rxDetails.pd_distance ?? '';
+      const patientName = rxDetails.patient_name || rxDetails.patientName || cust.patient_name || '';
+      const fileUrl = rxDetails.file_url || rxDetails.fileUrl || rxDetails.image_url || rxDetails.imageUrl || cust.file_url || cust.image_url || '';
+
+      const pType = cust.prescription_mode || item.prescription_type || rx.prescription_type || rx.type || '';
+      const isZeroPower = cust.power_type === 'Zero Power' || pType === 'zero_power' || pType === 'none';
+      const isSubmitLater = pType === 'later';
+      const hasNumbers = Boolean(odSph || odCyl || odAxis || osSph || osCyl || osAxis);
+
+      if (hasNumbers || fileUrl || isZeroPower || isSubmitLater) {
+        prescriptionsHtml += `
+          <div style="margin-bottom: 20px; border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px 16px; background: #fafafa;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px;">
+              <p style="font-weight: bold; color: #5A0A2B; margin: 0; font-size: 13px;">
+                Prescription For: ${itemName} <span style="font-size: 11px; color: #6b7280; font-weight: normal;">(SKU: ${sku})</span>
+              </p>
+              ${patientName ? `<span style="font-size: 11px; color: #374151;"><strong>Patient:</strong> ${patientName}</span>` : ''}
+            </div>
+
+            ${hasNumbers ? `
+            <div style="display: flex; justify-content: space-between; gap: 16px; margin-bottom: 8px;">
+              <table style="width: 48%; border-collapse: collapse; text-align: center; font-size: 11px; margin-bottom: 0;">
+                <thead>
+                  <tr><th colspan="4" style="background-color: #5A0A2B; color: #ffffff; font-weight: bold; border: 1px solid #5A0A2B; padding: 5px; text-align: center;">Right (OD)</th></tr>
+                  <tr style="background-color: #f3f4f6; color: #374151;">
+                    <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center; background-color: #f3f4f6; color: #374151;">SPH</th>
+                    <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center; background-color: #f3f4f6; color: #374151;">CYL</th>
+                    <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center; background-color: #f3f4f6; color: #374151;">AXIS</th>
+                    <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center; background-color: #f3f4f6; color: #374151;">ADD</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td style="border: 1px solid #d1d5db; padding: 6px; font-weight: bold;">${odSph || '0.00'}</td>
+                    <td style="border: 1px solid #d1d5db; padding: 6px; font-weight: bold;">${odCyl || '0.00'}</td>
+                    <td style="border: 1px solid #d1d5db; padding: 6px; font-weight: bold;">${odAxis || '0'}</td>
+                    <td style="border: 1px solid #d1d5db; padding: 6px;">${odAdd || '-'}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <table style="width: 48%; border-collapse: collapse; text-align: center; font-size: 11px; margin-bottom: 0;">
+                <thead>
+                  <tr><th colspan="4" style="background-color: #5A0A2B; color: #ffffff; font-weight: bold; border: 1px solid #5A0A2B; padding: 5px; text-align: center;">Left (OS)</th></tr>
+                  <tr style="background-color: #f3f4f6; color: #374151;">
+                    <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center; background-color: #f3f4f6; color: #374151;">SPH</th>
+                    <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center; background-color: #f3f4f6; color: #374151;">CYL</th>
+                    <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center; background-color: #f3f4f6; color: #374151;">AXIS</th>
+                    <th style="border: 1px solid #d1d5db; padding: 4px; text-align: center; background-color: #f3f4f6; color: #374151;">ADD</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td style="border: 1px solid #d1d5db; padding: 6px; font-weight: bold;">${osSph || '0.00'}</td>
+                    <td style="border: 1px solid #d1d5db; padding: 6px; font-weight: bold;">${osCyl || '0.00'}</td>
+                    <td style="border: 1px solid #d1d5db; padding: 6px; font-weight: bold;">${osAxis || '0'}</td>
+                    <td style="border: 1px solid #d1d5db; padding: 6px;">${osAdd || '-'}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            ${pd ? `<p style="margin: 4px 0 0; font-size: 11px; color: #4b5563;"><strong>Pupillary Distance (PD):</strong> ${pd} mm</p>` : ''}
+            ` : ''}
+
+            ${fileUrl ? `
+            <div style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed #d1d5db; font-size: 11px; color: #374151;">
+              <p style="margin: 0;"><strong>Prescription Method:</strong> Uploaded Prescription</p>
+              <p style="margin: 3px 0 0;">
+                <a href="${fileUrl}" target="_blank" style="color: #5A0A2B; font-weight: bold; text-decoration: underline;">
+                  View Uploaded Prescription Slip &rarr;
+                </a>
+              </p>
+            </div>
+            ` : isSubmitLater ? `
+            <div style="font-size: 11px; color: #b45309; padding: 4px 0;">
+              <strong>Prescription Method:</strong> To be submitted after checkout
+            </div>
+            ` : isZeroPower ? `
+            <div style="font-size: 11px; color: #047857; padding: 4px 0;">
+              <strong>Power:</strong> Zero Power (Plano) Blue Light / Anti-Glare Protection
+            </div>
+            ` : ''}
           </div>
-        </div>
-      `;
+        `;
+      }
     }
   });
 

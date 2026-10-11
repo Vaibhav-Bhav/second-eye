@@ -67,6 +67,9 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
         lens_type_id,
         lens_package_id,
         prescription_id,
+        prescription,
+        price,
+        lens_customization,
         quantity,
         product_variants (
           id,
@@ -142,21 +145,21 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
     // Calculate subtotal from DB data (Festive Offer: frame is ₹0)
     let subtotal = 0;
     for (const item of cartItems) {
-      const variant = Array.isArray(item.product_variants)
-        ? item.product_variants[0]
-        : (item.product_variants as any);
       const lensOpt = item.lens_options
         ? (Array.isArray(item.lens_options) ? item.lens_options[0] : item.lens_options)
         : null;
       const lensPkg = item.lens_packages
         ? (Array.isArray(item.lens_packages) ? item.lens_packages[0] : item.lens_packages)
         : null;
+      const cust = (item.lens_customization as any) || {};
 
       const framePrice = 0; // Festive Offer: Frame is ₹0
-      const lensOptPrice = (lensOpt as any)?.additional_price ?? 0;
-      const lensPkgPrice = (lensPkg as any)?.price ?? 0;
+      const lensOptPrice = Number((lensOpt as any)?.additional_price ?? 0);
+      const lensPkgPrice = Number((lensPkg as any)?.price ?? cust?.package_price ?? 0);
+      const addonPrice = Number(cust?.addon_price ?? 0);
+      const unitPrice = framePrice + lensOptPrice + lensPkgPrice + addonPrice;
 
-      subtotal += (framePrice + lensOptPrice + lensPkgPrice) * item.quantity;
+      subtotal += unitPrice * item.quantity;
     }
 
     // Calculate festive discounts and totals
@@ -254,6 +257,9 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
         lens_type_id,
         lens_package_id,
         prescription_id,
+        prescription,
+        price,
+        lens_customization,
         quantity,
         product_variants (
           id,
@@ -308,30 +314,45 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
       const lensPkg = item.lens_packages
         ? (Array.isArray(item.lens_packages) ? item.lens_packages[0] : item.lens_packages)
         : null;
+      const cust = (item.lens_customization as any) || {};
 
       const framePrice = 0; // Festive Offer: Frame is ₹0
-      const lensOptPrice = (lensOpt as any)?.additional_price ?? 0;
-      const lensPkgPrice = (lensPkg as any)?.price ?? 0;
-      const unitPrice = framePrice + lensOptPrice + lensPkgPrice;
+      const lensOptPrice = Number((lensOpt as any)?.additional_price ?? 0);
+      const lensPkgPrice = Number((lensPkg as any)?.price ?? cust?.package_price ?? 0);
+      const addonPrice = Number(cust?.addon_price ?? 0);
+      const unitPrice = framePrice + lensOptPrice + lensPkgPrice + addonPrice;
       const totalPrice = unitPrice * item.quantity;
       subtotal += totalPrice;
 
       // Determine item prescription status
       const prescObj = Array.isArray(item.prescriptions) ? item.prescriptions[0] : (item as any).prescriptions;
-      const pType = prescObj?.prescription_type || (item as any).prescription?.prescription_type;
+      const rxData = item.prescription || cust?.prescription || cust?.prescription_data || prescObj?.details || prescObj || null;
+      const pType = cust?.prescription_mode || prescObj?.prescription_type || (item as any).prescription_type;
       const itemPrescriptionStatus = pType === 'later'
         ? 'Pending Submission'
-        : (item.prescription_id || pType === 'upload' || pType === 'manual' || pType === 'saved' || prescObj)
+        : (item.prescription_id || pType === 'upload' || pType === 'manual' || pType === 'saved' || rxData)
         ? 'Pending Review'
         : 'Not Applicable';
+
+      const finalLensCustomization = {
+        ...cust,
+        power_type: cust?.power_type || (lensOpt as any)?.name || (lensOpt as any)?.lens_name || '',
+        lens_name: cust?.lens_name || (lensOpt as any)?.name || (lensOpt as any)?.lens_name || '',
+        package_name: cust?.package_name || (lensPkg as any)?.name || '',
+        package_price: lensPkgPrice,
+        addon_name: cust?.addon_name || '',
+        addon_price: addonPrice,
+        prescription: rxData,
+      };
 
       orderItemsData.push({
         variant_id: item.variant_id,
         lens_type_id: item.lens_type_id,
         lens_package_id: item.lens_package_id,
         prescription_id: item.prescription_id,
-        prescription: prescObj?.details || null,
+        prescription: rxData,
         prescription_status: itemPrescriptionStatus,
+        lens_customization: finalLensCustomization,
         quantity: item.quantity,
         unit_price: unitPrice,
         total_price: totalPrice,
@@ -694,6 +715,9 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
         lens_type_id,
         lens_package_id,
         prescription_id,
+        prescription,
+        price,
+        lens_customization,
         quantity,
         product_variants (
           id,
@@ -747,32 +771,48 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
       const variant = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
       const lensOpt = Array.isArray(item.lens_options) ? item.lens_options[0] : item.lens_options;
       const lensPkg = Array.isArray(item.lens_packages) ? item.lens_packages[0] : item.lens_packages;
+      const cust = (item.lens_customization as any) || {};
 
-      const basePrice = Number(variant?.selling_price || 0);
+      const framePrice = 0; // Festive Offer: Frame is ₹0
       const lensTypePrice = Number(lensOpt?.additional_price || 0);
-      const lensPkgPrice = Number(lensPkg?.price || 0);
-      const unitPrice = basePrice + lensTypePrice + lensPkgPrice;
+      const lensPkgPrice = Number(lensPkg?.price || cust?.package_price || 0);
+      const addonPrice = Number(cust?.addon_price || 0);
+      const unitPrice = framePrice + lensTypePrice + lensPkgPrice + addonPrice;
       const totalPrice = unitPrice * item.quantity;
 
       subtotal += totalPrice;
 
       const prescObj = Array.isArray(item.prescriptions) ? item.prescriptions[0] : item.prescriptions;
-      const pType = prescObj?.prescription_type;
+      const rxData = item.prescription || cust?.prescription || cust?.prescription_data || prescObj?.details || prescObj || null;
+      const pType = cust?.prescription_mode || prescObj?.prescription_type || item.prescription_type;
       const rxStatus = pType === 'later'
         ? 'Pending Submission'
-        : (item.prescription_id || (pType && pType !== 'none'))
+        : (item.prescription_id || (pType && pType !== 'none') || rxData)
         ? 'Pending Review'
         : 'Not Applicable';
+
+      const finalLensCustomization = {
+        ...cust,
+        power_type: cust?.power_type || lensOpt?.lens_name || '',
+        lens_name: cust?.lens_name || lensOpt?.lens_name || '',
+        package_name: cust?.package_name || lensPkg?.name || '',
+        package_price: lensPkgPrice,
+        addon_name: cust?.addon_name || '',
+        addon_price: addonPrice,
+        prescription: rxData,
+      };
 
       return {
         variant_id: item.variant_id,
         lens_type_id: item.lens_type_id || null,
         lens_package_id: item.lens_package_id || null,
         prescription_id: item.prescription_id || null,
+        prescription: rxData,
+        prescription_status: rxStatus,
+        lens_customization: finalLensCustomization,
         quantity: item.quantity,
         unit_price: unitPrice,
         total_price: totalPrice,
-        prescription_status: rxStatus,
       };
     });
 

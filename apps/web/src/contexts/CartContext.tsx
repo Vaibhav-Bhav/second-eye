@@ -264,8 +264,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
       const rawCust = (item.lensCustomization || item.customization) || {};
       const imgUrl = item.image || item.imageUrl || item.image_url || rawCust?.image_url || rawCust?.image || null;
       const prescription = item.prescription || item.prescriptionData || rawCust?.prescription || rawCust?.prescription_data || null;
+      const addonName = rawCust?.addon_name || item.lensCustomization?.addon_name || null;
+      const addonPrice = Number(rawCust?.addon_price ?? item.lensCustomization?.addon_price ?? 0);
+      const pkgPrice = Number(rawCust?.package_price ?? item.lensPackage?.price ?? 0);
+      const calculatedItemPrice = Number(rawCust?.calculated_item_price ?? (pkgPrice + addonPrice));
+      const price = Number(item.price ?? calculatedItemPrice ?? (pkgPrice + addonPrice));
+
       const customization = {
         ...rawCust,
+        addon_name: addonName,
+        addon_price: addonPrice,
+        package_price: pkgPrice,
+        calculated_item_price: price,
         image_url: imgUrl,
         image: imgUrl,
         color: item.color || rawCust?.color || null,
@@ -273,7 +283,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
         prescription,
         prescription_mode: item.prescriptionType || item.prescription_type || rawCust?.prescription_mode || null,
       };
-      const price = Number(item.price ?? customization?.calculated_item_price ?? 0);
 
       // Check if this variant already exists in the user's DB cart
       const { data: existing, error: selectErr } = await supabase
@@ -402,15 +411,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
     [cartItems]
   );
 
-  // 1. Calculate the final total (Festive Offer: Frame is ₹0, lens package is charged)
+  // 1. Calculate the final total (Festive Offer: Frame is ₹0, lens package & treatment are charged)
   const inclusiveTotal = useMemo(
     () =>
       cartItems.reduce((sum: number, i: CartItem) => {
         if (!i) return sum;
         const framePrice = 0; // Festive Offer: Frame is ₹0
+        const cust = i.lensCustomization || (i as any).lens_customization;
         const lensOptPrice = i.lensOption?.additionalPrice ?? 0;
-        const lensPkgPrice = i.lensPackage?.price ?? (i as any).price ?? 0;
-        return sum + (i.quantity || 1) * (framePrice + lensOptPrice + lensPkgPrice);
+        const lensPkgPrice = i.lensPackage?.price ?? (cust?.package_price ? Number(cust.package_price) : (i as any).price ?? 0);
+        const addonPrice = cust?.addon_price ? Number(cust.addon_price) : 0;
+        return sum + (i.quantity || 1) * (framePrice + lensOptPrice + lensPkgPrice + addonPrice);
       }, 0),
     [cartItems]
   );

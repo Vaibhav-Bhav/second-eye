@@ -72,7 +72,8 @@ export default function Cart() {
 
                   const lensPrice = item.lensOption?.additionalPrice ?? 0;
                   const lensPkgPrice = item.lensPackage?.price ?? (cust?.package_price ? Number(cust.package_price) : 0);
-                  const totalUpgradeCost = lensPrice + lensPkgPrice;
+                  const addonPrice = cust?.addon_price ? Number(cust.addon_price) : 0;
+                  const totalUpgradeCost = lensPrice + lensPkgPrice + addonPrice;
                   const price = 0; // Festive Offer: Frame is ₹0
                   const itemTotal = price + totalUpgradeCost;
 
@@ -109,6 +110,9 @@ export default function Cart() {
                                 {item.lensOption && <p className="text-sm text-neutral-600">Lens: {item.lensOption.lensName}</p>}
                                 {(item.lensPackage?.name || cust?.package_name) && (
                                   <p className="text-sm text-neutral-600">Package: {item.lensPackage?.name || cust?.package_name}</p>
+                                )}
+                                {cust?.addon_name && Number(cust.addon_price || 0) > 0 && (
+                                  <p className="text-sm text-neutral-600">Treatment: {cust.addon_name} (+{formatCurrencyINR(addonPrice)})</p>
                                 )}
                                 {item.prescriptionType === 'later' && (
                                   <p className="text-sm text-gray-500 mt-0.5">

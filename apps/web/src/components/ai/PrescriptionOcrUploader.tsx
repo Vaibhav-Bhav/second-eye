@@ -220,7 +220,7 @@ export function PrescriptionOcrUploader({ onVerified }: Props) {
             </div>
             <div>
               <p className="text-sm font-semibold text-[#5A0A2B]">AI is decoding your prescription…</p>
-              <p className="text-xs text-neutral-400 mt-1">This usually takes 3-5 seconds</p>
+              <p className="text-xs text-neutral-400 mt-1">This usually takes 15 to 20 seconds</p>
             </div>
           </div>
         </div>

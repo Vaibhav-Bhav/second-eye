@@ -70,7 +70,7 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
         payment_transactions (*),
         users (full_name, email, phone),
         order_items (
-          id, quantity, unit_price, total_price, variant_id, custom_name, prescription, prescription_id, prescription_status,
+          id, quantity, unit_price, total_price, variant_id, custom_name, prescription, prescription_id, prescription_status, lens_customization,
           product_variants (
             id, sku, color, selling_price, mrp,
             products (id, product_name, model_number, brand_id, category_id),
@@ -140,12 +140,12 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
           sku: variant?.sku || 'N/A',
           image_url: primaryImg,
           price: Number(it.unit_price || it.total_price || 0),
-          lens_customization: (lensOpt || lensPkg) ? {
+          lens_customization: it.lens_customization || ((lensOpt || lensPkg) ? {
             lens_name: lensOpt?.lens_name || '',
             power_type: lensOpt?.lens_name || '',
             package_name: lensPkg?.name || '',
             addon_name: '',
-          } : null,
+          } : null),
         };
       }),
     };

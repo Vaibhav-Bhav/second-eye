@@ -635,7 +635,9 @@ export default function Checkout() {
                       const optName = lensOpt?.lensName || cust?.power_type || cust?.lens_name;
                       const pkgName = lensPkg?.name || cust?.package_name;
                       const addonName = cust?.addon_name;
-                      const itemTotal = (item.variant?.sellingPrice ?? 0) + (lensOpt?.additionalPrice ?? 0) + (lensPkg?.price ?? cust?.package_price ?? 0) + (cust?.addon_price ?? 0);
+                      const addonPrice = cust?.addon_price ? Number(cust.addon_price) : 0;
+                      const pkgPrice = lensPkg?.price ?? (cust?.package_price ? Number(cust.package_price) : 0);
+                      const itemTotal = (lensOpt?.additionalPrice ?? 0) + pkgPrice + addonPrice;
 
                       return (
                         <div key={item.id} className="rounded-xl border border-gray-200 p-4 transition-all hover:border-neutral-300">
@@ -920,6 +922,9 @@ export default function Checkout() {
                       <p className="text-xs font-bold text-emerald-700">₹0 <span className="text-[10px] text-neutral-400 line-through">₹{Number(item.variant?.mrp || item.variant?.sellingPrice || 2000).toLocaleString('en-IN')}</span></p>
                       {item.lensPackage && item.lensPackage.price > 0 && (
                         <p className="text-[10px] font-semibold text-neutral-600">Lens: ₹{item.lensPackage.price.toLocaleString('en-IN')}</p>
+                      )}
+                      {cust?.addon_name && Number(cust.addon_price || 0) > 0 && (
+                        <p className="text-[10px] font-semibold text-neutral-600">Treatment: +₹{Number(cust.addon_price).toLocaleString('en-IN')}</p>
                       )}
                     </div>
                   </div>

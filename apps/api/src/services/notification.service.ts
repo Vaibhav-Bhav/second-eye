@@ -255,33 +255,57 @@ export class NotificationService {
   public static async sendOrderEmail(email: string, orderData: any): Promise<void> {
     try {
       const {
-        customerName = 'Customer',
+        customerName = 'Valued Customer',
         orderId,
         items = [],
         subtotal = 0,
         shipping = 0,
         total = 0,
+        paymentMethod = 'Online',
         shippingAddress = {},
       } = orderData;
 
+      const subtotalNum = Number(subtotal) || Number(total) / 1.05;
+      const gstAmount = Number(total) - subtotalNum;
+      const SECONDEYE_LOGO = 'https://secondeye.in/logo.png';
+
       const itemsHtml = items.map((item: any) => {
         let prescriptionHtml = '';
-        if (item.prescription_id || item.prescription) {
-          const sphOD = item.prescription?.odSph || item.prescription?.details?.odSph || item.prescription?.od_sph || 0;
-          const sphOS = item.prescription?.osSph || item.prescription?.details?.osSph || item.prescription?.os_sph || 0;
-          prescriptionHtml = `<p style="margin: 4px 0; font-size: 12px; color: #6b7280; font-weight: 500;">Prescription: OD ${sphOD} | OS ${sphOS}</p>`;
+        const d = item.prescriptionDetails || item.prescription?.details || item.prescription;
+        if (d && (d.odSph || d.osSph || d.od_sph || d.os_sph)) {
+          const odSph = d.odSph || d.od_sph || '0.00';
+          const odCyl = d.odCyl || d.od_cyl || '0.00';
+          const odAxis = d.odAxis || d.od_axis || '0';
+          const odAdd = d.odAdd || d.od_add || '';
+
+          const osSph = d.osSph || d.os_sph || '0.00';
+          const osCyl = d.osCyl || d.os_cyl || '0.00';
+          const osAxis = d.osAxis || d.os_axis || '0';
+          const osAdd = d.osAdd || d.os_add || '';
+
+          prescriptionHtml = `
+            <div style="margin-top: 6px; padding: 6px 8px; background: #faf6f0; border: 1px solid #e7ded4; border-radius: 6px; font-size: 11px; font-family: monospace; color: #3b0b24;">
+              <div>OD: SPH ${odSph} | CYL ${odCyl} | AXIS ${odAxis}${odAdd ? ` | ADD ${odAdd}` : ''}</div>
+              <div>OS: SPH ${osSph} | CYL ${osCyl} | AXIS ${osAxis}${osAdd ? ` | ADD ${osAdd}` : ''}</div>
+            </div>
+          `;
+        }
+
+        let itemImg = item.imageUrl || item.image;
+        if (!itemImg || !itemImg.startsWith('http')) {
+          itemImg = SECONDEYE_LOGO;
         }
 
         return `
-          <div style="display: flex; margin-bottom: 16px; border-bottom: 1px solid #e5e7eb; padding-bottom: 16px;">
-            <img src="${item.imageUrl || 'https://images.unsplash.com/photo-1572635196237-14b3f281503f?auto=format&fit=crop&q=80&w=200'}" alt="${item.name}" style="width: 72px; height: 72px; object-fit: contain; border-radius: 8px; margin-right: 16px; background-color: #f9fafb; padding: 4px;" />
+          <div style="display: flex; gap: 14px; margin-bottom: 14px; border-bottom: 1px solid #e5e7eb; padding-bottom: 14px;">
+            <img src="${itemImg}" alt="${item.name}" style="width: 72px; height: 72px; object-fit: contain; border-radius: 8px; margin-right: 14px; background-color: #ffffff; border: 1px solid #eee; padding: 2px;" />
             <div style="flex: 1;">
-              <h4 style="margin: 0 0 4px 0; color: #111827; font-size: 14px;">${item.name}</h4>
+              <div style="display: flex; justify-content: space-between;">
+                <h4 style="margin: 0 0 4px 0; color: #111827; font-size: 14px; font-weight: bold;">${item.name}</h4>
+                <span style="font-weight: bold; color: #3B0B24; font-size: 14px;">₹${item.price}</span>
+              </div>
+              <p style="margin: 0; font-size: 12px; color: #4b5563;">Qty: ${item.quantity || 1} • Lens: ${item.lensPackage || 'Standard'}</p>
               ${prescriptionHtml}
-              <p style="margin: 0; font-size: 12px; color: #4b5563;">Qty: ${item.quantity || 1} • Lens: ${item.lensPackage || 'Frame Only'}</p>
-            </div>
-            <div style="font-weight: bold; color: #111827; font-size: 14px;">
-              ₹${item.price}
             </div>
           </div>
         `;
@@ -289,95 +313,66 @@ export class NotificationService {
 
       const customerHtml = `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; color: #1f2937; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden; background: #ffffff;">
-          <div style="background-color: #3B0B24; color: #ffffff; padding: 28px 24px; text-align: center;">
-            <h1 style="margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 0.5px;">SECONDEYE OPTICALS</h1>
-            <p style="margin: 6px 0 0 0; font-size: 13px; color: #fbcfe8;">Order Confirmation #${orderId}</p>
+          <div style="padding: 20px; text-align: center; border-bottom: 1px solid #f3f4f6;">
+            <img src="${SECONDEYE_LOGO}" alt="SecondEye Opticals" style="max-height: 44px; width: auto; margin: 0 auto; display: block;" />
+            <p style="margin: 4px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: #6b7280; font-weight: 600;">PRECISION EYEWEAR & OPTICAL LAB</p>
+          </div>
+
+          <div style="background-color: #3B0B24; color: #ffffff; padding: 18px 24px; text-align: center;">
+            <h2 style="margin: 0; font-size: 18px; font-weight: 700;">Thank you for your order!</h2>
+            <p style="margin: 6px 0 0 0; font-size: 13px; color: #fbcfe8;">It will be dispatched from our end within 2 Days.</p>
           </div>
 
           <div style="padding: 24px;">
-            <p style="font-size: 15px; line-height: 1.5; margin-top: 0;">
-              Hi <strong>${customerName}</strong>, thank you for choosing SecondEye Opticals. Your order is confirmed and currently being processed with precision care!
+            <p style="font-size: 14px; line-height: 1.5; margin-top: 0;">
+              Hi <strong>${customerName}</strong>, your order <strong>#${orderId}</strong> is confirmed and currently being prepared by our optical lab!
             </p>
 
             <div style="margin: 20px 0; border: 1px solid #f3f4f6; border-radius: 8px; padding: 16px; background: #fafafa;">
-              <h3 style="margin: 0 0 12px 0; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px; color: #3B0B24;">Ordered Items</h3>
+              <h3 style="margin: 0 0 12px 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; color: #3B0B24; font-weight: bold;">Ordered Items</h3>
               ${itemsHtml}
             </div>
 
-            <div style="margin-bottom: 24px; border-top: 1px solid #e5e7eb; padding-top: 16px;">
+            <div style="background: #fafafa; border: 1px solid #e5e7eb; border-radius: 8px; padding: 14px; margin-bottom: 20px;">
               <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 13px; color: #4b5563;">
-                <span>Subtotal</span>
-                <span>₹${subtotal}</span>
+                <span>Subtotal (Excl. 5% GST)</span>
+                <span>₹${subtotalNum.toFixed(2)}</span>
               </div>
               <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 13px; color: #4b5563;">
+                <span>GST (5%)</span>
+                <span>₹${gstAmount.toFixed(2)}</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 13px; color: #15803d; font-weight: bold;">
                 <span>Delivery</span>
-                <span>${shipping === 0 ? 'FREE' : `₹${shipping}`}</span>
+                <span>FREE</span>
               </div>
               <div style="display: flex; justify-content: space-between; font-weight: 700; font-size: 16px; border-top: 1px solid #e5e7eb; padding-top: 10px; margin-top: 10px; color: #111827;">
-                <span>Grand Total</span>
-                <span style="color: #3B0B24;">₹${total}</span>
+                <span>Total Amount</span>
+                <span style="color: #3B0B24;">₹${Number(total).toLocaleString('en-IN')}</span>
               </div>
             </div>
 
-            ${shippingAddress.street || shippingAddress.city ? `
-            <div style="background-color: #f9fafb; padding: 14px; border-radius: 8px; font-size: 13px; color: #4b5563; margin-bottom: 20px;">
-              <strong style="color: #111827;">Shipping Address:</strong><br/>
-              ${shippingAddress.street || ''}<br/>
-              ${shippingAddress.city || ''}, ${shippingAddress.state || ''} ${shippingAddress.zipCode || ''}
-            </div>
-            ` : ''}
-
-            <div style="text-align: center; margin: 28px 0 10px;">
-              <a href="https://secondeye.co/orders/${orderId}" style="background-color: #3B0B24; color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 8px; font-size: 14px; font-weight: 600; display: inline-block;">
-                Track Your Order
+            <div style="text-align: center; margin: 24px 0 10px;">
+              <a href="https://secondeye.in/orders/${orderId}" style="background-color: #3B0B24; color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 8px; font-size: 14px; font-weight: 600; display: inline-block;">
+                Track Your Order &rarr;
               </a>
             </div>
           </div>
 
           <div style="background-color: #f9fafb; padding: 16px 24px; text-align: center; font-size: 12px; color: #6b7280; border-top: 1px solid #e5e7eb;">
+            <p style="margin: 0 0 6px;">Need help? <a href="https://wa.me/917030654027" style="color: #25D366; font-weight: bold; text-decoration: none;">Chat on WhatsApp (+91 70306 54027)</a></p>
             <p style="margin: 0;">SecondEye Opticals • Viman Nagar, Pune • Support: secondeye.co@gmail.com</p>
           </div>
         </div>
       `;
 
-      // Dispatch to Customer
       if (process.env.RESEND_API_KEY && !process.env.RESEND_API_KEY.includes('mock')) {
         await resend.emails.send({
-          from: 'SecondEye Opticals <orders@secondeye.co>',
+          from: 'SecondEye Opticals <orders@secondeye.in>',
           to: email,
           subject: `Order #${orderId} Confirmed - SecondEye Opticals`,
           html: customerHtml,
         });
-      } else {
-        console.log(`[Email Preview] Customer order confirmation for #${orderId} would be sent to ${email}`);
-      }
-
-      // Dispatch alert to Store Owner
-      const ownerHtml = `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 8px;">
-          <h2 style="color: #3B0B24; margin-top: 0;">🚨 New Order Received: #${orderId}</h2>
-          <p><strong>Customer:</strong> ${customerName} (${email})</p>
-          <p><strong>Total Value:</strong> ₹${total}</p>
-          <p><strong>Item Count:</strong> ${items.length}</p>
-          <hr style="border: 0; border-top: 1px solid #eee; margin: 15px 0;" />
-          ${itemsHtml}
-          <div style="margin-top: 20px;">
-            <a href="https://admin.secondeye.co/orders" style="background-color: #3B0B24; color: white; padding: 10px 20px; text-decoration: none; border-radius: 6px; font-size: 13px; font-weight: bold; display: inline-block;">
-              View in OMS Admin
-            </a>
-          </div>
-        </div>
-      `;
-
-      if (process.env.RESEND_API_KEY && !process.env.RESEND_API_KEY.includes('mock')) {
-        await resend.emails.send({
-          from: 'SecondEye System <alerts@secondeye.co>',
-          to: OWNER_EMAIL,
-          subject: `🚨 New Order #${orderId} Placed: ₹${total}`,
-          html: ownerHtml,
-        });
-      } else {
-        console.log(`[Email Preview] Owner order alert for #${orderId} would be sent to ${OWNER_EMAIL}`);
       }
     } catch (error) {
       console.error('Error sending order emails:', error);
