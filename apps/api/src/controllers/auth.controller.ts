@@ -235,6 +235,16 @@ export async function googleSync(req: Request, res: Response, next: NextFunction
           } else {
             return res.status(500).json({ success: false, message: 'OAuth user creation failed' });
           }
+        } else if (insertError.code === '42501') {
+          console.error(
+            '❌ [GoogleSync RLS 42501 Error] Database rejected user insertion due to Row Level Security!\n' +
+            'Ensure that SUPABASE_SERVICE_ROLE_KEY in Railway is set to the service_role key (sb_secret_...) and not the publishable anon key.'
+          );
+          return res.status(500).json({
+            success: false,
+            message: 'Server configuration error: Database permissions (RLS) prevented user creation. Ensure SUPABASE_SERVICE_ROLE_KEY is configured.',
+            error: { code: 'RLS_POLICY_VIOLATION' },
+          });
         } else {
           return res.status(500).json({ success: false, message: 'OAuth user creation failed' });
         }
