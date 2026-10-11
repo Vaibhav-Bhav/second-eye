@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import multer from 'multer';
-import { requireAuth } from '../middleware/auth.middleware';
+import { requireAuth, optionalAuth } from '../middleware/auth.middleware';
 import { uploadMiddleware, extractPrescription } from '../controllers/ocr.controller';
 import {
   getPrescriptions,
@@ -26,7 +26,7 @@ router.post('/:id/share', requireAuth, sharePrescription);
 
 // Protected customer prescription management endpoints
 router.get('/', requireAuth, getPrescriptions);
-router.post('/upload', requireAuth, upload.single('prescriptionImage'), uploadPrescription);
+router.post('/upload', optionalAuth, upload.single('prescriptionImage'), uploadPrescription);
 router.post('/', requireAuth, upload.single('prescriptionImage'), createPrescription);
 router.delete('/:id', requireAuth, deletePrescription);
 

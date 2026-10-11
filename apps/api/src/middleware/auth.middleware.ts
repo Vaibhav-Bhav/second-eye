@@ -101,3 +101,48 @@ export function requireOwnBranch(getBranchId: (req: Request) => string | undefin
     return next(new ApiError(403, 'FORBIDDEN', 'Not authorized for this branch.'));
   };
 }
+
+// Attaches req.user if a valid token is provided, but continues without error if unauthenticated
+export async function optionalAuth(req: Request, _res: Response, next: NextFunction) {
+  try {
+    const header = req.headers.authorization;
+    if (!header?.startsWith('Bearer ')) {
+      return next();
+    }
+    const token = header.slice('Bearer '.length);
+    let userId: string | null = null;
+
+    const decoded = verifyToken(token);
+    if (decoded && decoded.id) {
+      userId = decoded.id;
+    } else {
+      const { data: authData } = await supabaseAdmin.auth.getUser(token);
+      if (authData?.user) {
+        userId = authData.user.id;
+      }
+    }
+
+    if (userId) {
+      const { data: profile } = await supabaseAdmin
+        .from('users')
+        .select('id, branch_id, is_active, roles!users_role_id_fkey(role_name)')
+        .eq('id', userId)
+        .maybeSingle();
+
+      if (profile && profile.is_active) {
+        const roleName = Array.isArray(profile.roles)
+          ? profile.roles[0]?.role_name
+          : (profile.roles as any)?.role_name;
+
+        req.user = {
+          id: profile.id,
+          role: roleName || 'Customer',
+          branchId: profile.branch_id,
+        };
+      }
+    }
+    next();
+  } catch {
+    next();
+  }
+}

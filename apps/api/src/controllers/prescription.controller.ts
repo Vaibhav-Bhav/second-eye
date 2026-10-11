@@ -220,20 +220,21 @@ export async function deletePrescription(req: Request, res: Response, next: Next
 // POST /api/v1/prescriptions/upload - Dedicated endpoint for customer slips/images to folder 'prescriptions'
 export async function uploadPrescription(req: Request, res: Response, next: NextFunction) {
   try {
-    const userId = req.user?.id;
-    if (!userId) {
-      throw new ApiError(401, 'UNAUTHORIZED', 'Not authenticated.');
-    }
+    const userId = req.user?.id || null;
 
     if (!req.file) {
       throw new ApiError(400, 'BAD_REQUEST', 'No image provided.');
     }
 
+    const filePrefix = userId ? userId : `guest-${Date.now()}`;
+    const cleanOrigName = (req.file.originalname || 'prescription.jpg').replace(/[^a-zA-Z0-9.-]/g, '_');
+    const fileName = `${filePrefix}-${cleanOrigName}`;
+
     let publicUrl: string;
     try {
       publicUrl = await StorageService.uploadBuffer(
         'prescriptions',
-        `${userId}-${req.file.originalname}`,
+        fileName,
         req.file.buffer,
         req.file.mimetype
       );
@@ -242,31 +243,36 @@ export async function uploadPrescription(req: Request, res: Response, next: Next
       throw new ApiError(500, 'UPLOAD_FAILED', 'Failed to upload prescription image.');
     }
 
-    const { data: newPresc, error: dbError } = await supabaseAdmin
-      .from('prescriptions')
-      .insert({
-        user_id: userId,
-        name: req.body?.name || `Upload - ${new Date().toLocaleDateString()}`,
-        prescription_type: 'upload',
-        details: null,
-        image_url: publicUrl,
-      })
-      .select()
-      .single();
+    let newPresc: any = null;
+    if (userId) {
+      const { data, error: dbError } = await supabaseAdmin
+        .from('prescriptions')
+        .insert({
+          user_id: userId,
+          name: req.body?.name || `Upload - ${new Date().toLocaleDateString()}`,
+          prescription_type: 'upload',
+          details: null,
+          image_url: publicUrl,
+        })
+        .select()
+        .single();
 
-    if (dbError) {
-      console.error('SUPABASE DB ERROR:', dbError);
-      throw new ApiError(500, 'DB_ERROR', dbError?.message || 'Database error occurred.');
+      if (dbError) {
+        console.warn('Optional prescription DB insert warning:', dbError);
+      } else {
+        newPresc = data;
+      }
     }
 
     res.status(200).json({
       success: true,
       message: 'Prescription uploaded.',
       data: {
-        id: newPresc.id,
+        id: newPresc?.id || null,
         imageUrl: publicUrl,
         image_url: publicUrl,
-        ...newPresc,
+        publicUrl,
+        ...(newPresc || {}),
       },
     });
   } catch (err) {

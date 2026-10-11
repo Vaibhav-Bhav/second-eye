@@ -397,7 +397,27 @@ export default function LensConfigurator({
 
       const variantImg = currentVariant.images?.[0]
         ? (typeof currentVariant.images[0] === 'string' ? currentVariant.images[0] : (currentVariant.images[0] as any).imageUrl || (currentVariant.images[0] as any).image_url)
-        : primaryImage;
+        : (currentVariant as any).imageUrl || (currentVariant as any).image_url || primaryImage;
+
+      const finalImage = variantImg || primaryImage || '';
+
+      const rxPayload = {
+        od: {
+          sph: prescriptionData.od_sph ?? (prescriptionData as any).odSph ?? prescription.rightSph ?? '',
+          cyl: prescriptionData.od_cyl ?? (prescriptionData as any).odCyl ?? prescription.rightCyl ?? '',
+          axis: prescriptionData.od_axis ?? (prescriptionData as any).odAxis ?? prescription.rightAxis ?? '',
+          add: prescriptionData.od_add ?? (prescriptionData as any).odAdd ?? prescription.rightAdd ?? '',
+        },
+        os: {
+          sph: prescriptionData.os_sph ?? (prescriptionData as any).osSph ?? prescription.leftSph ?? '',
+          cyl: prescriptionData.os_cyl ?? (prescriptionData as any).osCyl ?? prescription.leftCyl ?? '',
+          axis: prescriptionData.os_axis ?? (prescriptionData as any).osAxis ?? prescription.leftAxis ?? '',
+          add: prescriptionData.os_add ?? (prescriptionData as any).osAdd ?? prescription.leftAdd ?? '',
+        },
+        patient_name: patientName,
+        patient_phone: patientPhone,
+        file_url: prescriptionFileUrl || null,
+      };
 
       const pendingItem = {
         productId: sanitizeUuid(product.id),
@@ -405,10 +425,15 @@ export default function LensConfigurator({
         productName: (product as any).product_name || (product as any).name || product.productName,
         color: currentVariant.color,
         sku: currentVariant.sku,
-        image: variantImg || primaryImage,
+        image: finalImage,
+        imageUrl: finalImage,
+        image_url: finalImage,
         price: (selectedPackage?.price || 0) + (selectedAddon?.price || 0), // Frame is ₹0
         lensTypeId: sanitizeUuid(selectedOption?.id),
         lensPackageId: sanitizeUuid(selectedPackage?.id),
+        prescriptionType: prescriptionMode,
+        prescription: rxPayload,
+        prescriptionData: rxPayload,
         lensCustomization: {
           power_type: selectedOption?.lens_name,
           power_type_id: sanitizeUuid(selectedOption?.id),
@@ -418,23 +443,10 @@ export default function LensConfigurator({
           addon_name: selectedAddon?.name,
           addon_price: selectedAddon?.price ? Number(selectedAddon.price) : 0,
           prescription_mode: prescriptionMode, // 'manual' | 'upload'
-          prescription: {
-            od: {
-              sph: prescriptionData.od_sph ?? (prescriptionData as any).odSph ?? prescription.rightSph ?? '',
-              cyl: prescriptionData.od_cyl ?? (prescriptionData as any).odCyl ?? prescription.rightCyl ?? '',
-              axis: prescriptionData.od_axis ?? (prescriptionData as any).odAxis ?? prescription.rightAxis ?? '',
-              add: prescriptionData.od_add ?? (prescriptionData as any).odAdd ?? prescription.rightAdd ?? '',
-            },
-            os: {
-              sph: prescriptionData.os_sph ?? (prescriptionData as any).osSph ?? prescription.leftSph ?? '',
-              cyl: prescriptionData.os_cyl ?? (prescriptionData as any).osCyl ?? prescription.leftCyl ?? '',
-              axis: prescriptionData.os_axis ?? (prescriptionData as any).osAxis ?? prescription.leftAxis ?? '',
-              add: prescriptionData.os_add ?? (prescriptionData as any).osAdd ?? prescription.leftAdd ?? '',
-            },
-            patient_name: patientName,
-            patient_phone: patientPhone,
-            file_url: prescriptionFileUrl || null,
-          },
+          image_url: finalImage,
+          color: currentVariant.color,
+          prescription: rxPayload,
+          prescription_data: rxPayload,
         },
       };
 
@@ -531,7 +543,9 @@ export default function LensConfigurator({
         const currentVariant = variant;
         const variantImg = currentVariant.images?.[0]
           ? (typeof currentVariant.images[0] === 'string' ? currentVariant.images[0] : (currentVariant.images[0] as any).imageUrl || (currentVariant.images[0] as any).image_url)
-          : primaryImage;
+          : (currentVariant as any).imageUrl || (currentVariant as any).image_url || primaryImage;
+
+        const finalImage = variantImg || primaryImage || '';
 
         const item = {
           productId: sanitizeUuid(product.id),
@@ -539,7 +553,9 @@ export default function LensConfigurator({
           productName: (product as any).product_name || (product as any).name || product.productName,
           color: currentVariant.color,
           sku: currentVariant.sku,
-          image: variantImg || primaryImage,
+          image: finalImage,
+          imageUrl: finalImage,
+          image_url: finalImage,
           price: grandTotal,
           lensTypeId: cleanLensTypeId,
           lensPackageId: cleanLensPackageId,
@@ -547,8 +563,18 @@ export default function LensConfigurator({
           prescriptionType: finalPrescriptionType || undefined,
           prescriptionData,
           prescription: prescriptionData,
-          customization,
-          lensCustomization: customization,
+          customization: {
+            ...customization,
+            image_url: finalImage,
+            color: currentVariant.color,
+            prescription: prescriptionData,
+          },
+          lensCustomization: {
+            ...customization,
+            image_url: finalImage,
+            color: currentVariant.color,
+            prescription: prescriptionData,
+          },
         };
 
         await addToCart(item);
@@ -872,19 +898,38 @@ export default function LensConfigurator({
                     onVerified={async (extractedData, file) => {
                       setIsSubmitting(true);
                       try {
-                        const fileExt = file.name.split('.').pop();
-                        const fileName = `${Math.random().toString(36).substring(7)}_${Date.now()}.${fileExt}`;
-                        const filePath = `user_uploads/${fileName}`;
+                        let publicUrl = '';
 
-                        const { error: uploadError } = await supabase.storage
-                          .from('prescriptions')
-                          .upload(filePath, file);
+                        // 1. Primary: Upload to Cloudflare R2 via backend API
+                        try {
+                          const formData = new FormData();
+                          formData.append('prescriptionImage', file);
+                          const uploadRes = await apiClient.post<{ imageUrl?: string; publicUrl?: string; image_url?: string }>('/prescriptions/upload', formData as any);
+                          publicUrl = uploadRes?.imageUrl || uploadRes?.publicUrl || uploadRes?.image_url || '';
+                        } catch (apiUploadErr) {
+                          console.warn('Backend R2 prescription upload failed, falling back to Supabase storage:', apiUploadErr);
+                        }
 
-                        if (uploadError) throw uploadError;
+                        // 2. Fallback: Upload to Supabase Storage if R2 upload did not return publicUrl
+                        if (!publicUrl) {
+                          const fileExt = file.name.split('.').pop() || 'jpg';
+                          const fileName = `${Math.random().toString(36).substring(7)}_${Date.now()}.${fileExt}`;
+                          const filePath = `user_uploads/${fileName}`;
 
-                        const { data: { publicUrl } } = supabase.storage
-                          .from('prescriptions')
-                          .getPublicUrl(filePath);
+                          const { error: uploadError } = await supabase.storage
+                            .from('prescriptions')
+                            .upload(filePath, file);
+
+                          if (uploadError) {
+                            console.error('Supabase storage fallback error:', uploadError);
+                            throw new Error('Failed to upload prescription image. Please try again.');
+                          }
+
+                          const { data: { publicUrl: sbUrl } } = supabase.storage
+                            .from('prescriptions')
+                            .getPublicUrl(filePath);
+                          publicUrl = sbUrl;
+                        }
 
                         if (!user) {
                           await handleAddToCart(undefined, 'upload', {

@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ShieldCheck, MapPin, CreditCard, Trash2, Plus, ChevronRight, Loader2, Check, Home, Briefcase, Map, Glasses } from 'lucide-react';
+import { ShieldCheck, MapPin, CreditCard, Trash2, Plus, ChevronRight, Loader2, Check, Home, Briefcase, Map, Glasses, FileText, ExternalLink } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
 import { supabase } from '../lib/supabase';
@@ -71,9 +71,161 @@ const ProductImageWithFallback = ({ src, alt, className = "w-12 h-12" }: { src?:
     <img
       src={src}
       alt={alt || 'Product'}
-      className={`${className} rounded-lg object-cover border border-gray-100 shrink-0`}
+      className={`${className} rounded-lg object-contain bg-white border border-gray-100 shrink-0 p-1`}
       onError={() => setImgError(true)}
     />
+  );
+};
+
+const resolveItemImage = (item: any): string | undefined => {
+  const cust = item.lensCustomization || item.lens_customization;
+  const v = item.variant || item.product_variants;
+  const p = item.product || item.products;
+
+  return (
+    v?.imageUrl ||
+    v?.image_url ||
+    item.imageUrl ||
+    item.image ||
+    cust?.image_url ||
+    cust?.image ||
+    (Array.isArray(v?.product_images) ? (v.product_images.find((i: any) => i.is_primary)?.image_url || v.product_images[0]?.image_url) : v?.product_images?.image_url) ||
+    (Array.isArray(p?.product_images) ? (p.product_images.find((i: any) => i.is_primary)?.image_url || p.product_images[0]?.image_url) : p?.product_images?.image_url) ||
+    undefined
+  );
+};
+
+const PrescriptionSummaryCard = ({ item }: { item: any }) => {
+  const cust = item.lensCustomization || item.lens_customization;
+  let rx = item.prescription || item.prescriptionData || cust?.prescription || cust?.prescription_data;
+  if (typeof rx === 'string') {
+    try {
+      rx = JSON.parse(rx);
+    } catch {
+      // ignore
+    }
+  }
+
+  const pType = item.prescriptionType || item.prescription_type || cust?.prescription_mode || cust?.prescription_type;
+
+  const isZeroPower = cust?.power_type === 'Zero Power' || pType === 'zero_power' || pType === 'none';
+  const isSubmitLater = pType === 'later';
+  const isUpload = pType === 'upload' || Boolean(rx && (rx.file_url || rx.fileUrl || rx.image_url || rx.imageUrl));
+
+  const odSph = rx?.od?.sph ?? rx?.odSph ?? rx?.od_sph ?? rx?.rightSph ?? rx?.right_sph ?? '';
+  const odCyl = rx?.od?.cyl ?? rx?.odCyl ?? rx?.od_cyl ?? rx?.rightCyl ?? rx?.right_cyl ?? '';
+  const odAxis = rx?.od?.axis ?? rx?.odAxis ?? rx?.od_axis ?? rx?.rightAxis ?? rx?.right_axis ?? '';
+  const odAdd = rx?.od?.add ?? rx?.odAdd ?? rx?.od_add ?? rx?.rightAdd ?? rx?.right_add ?? '';
+
+  const osSph = rx?.os?.sph ?? rx?.osSph ?? rx?.os_sph ?? rx?.leftSph ?? rx?.left_sph ?? '';
+  const osCyl = rx?.os?.cyl ?? rx?.osCyl ?? rx?.os_cyl ?? rx?.leftCyl ?? rx?.left_cyl ?? '';
+  const osAxis = rx?.os?.axis ?? rx?.osAxis ?? rx?.os_axis ?? rx?.leftAxis ?? rx?.left_axis ?? '';
+  const osAdd = rx?.os?.add ?? rx?.osAdd ?? rx?.os_add ?? rx?.leftAdd ?? rx?.left_add ?? '';
+
+  const pd = rx?.pd ?? rx?.pupillaryDistance ?? rx?.pd_distance ?? '';
+  const patientName = rx?.patient_name || rx?.patientName || cust?.patient_name || cust?.patientName || '';
+  const patientPhone = rx?.patient_phone || rx?.patientPhone || cust?.patient_phone || cust?.patientPhone || '';
+  const fileUrl = rx?.file_url || rx?.fileUrl || rx?.image_url || rx?.imageUrl || cust?.prescription_file_url || '';
+
+  const hasNumbers = Boolean(odSph || odCyl || odAxis || osSph || osCyl || osAxis);
+
+  // If no prescription data is present at all, don't show an empty card
+  if (!isZeroPower && !isSubmitLater && !isUpload && !hasNumbers && !fileUrl && !patientName) {
+    return null;
+  }
+
+  let pTypeLabel = 'Manual Entry';
+  if (isZeroPower) pTypeLabel = 'Zero Power';
+  else if (isSubmitLater) pTypeLabel = 'Submitted Later';
+  else if (isUpload) pTypeLabel = 'Uploaded Scan';
+  else if (pType === 'saved') pTypeLabel = 'Saved Vault';
+
+  return (
+    <div className="mt-3 p-3 bg-[#FAF6F0] rounded-xl border border-amber-900/10 text-xs text-neutral-800">
+      <div className="flex items-center justify-between pb-2 border-b border-amber-900/10 mb-2">
+        <span className="font-bold text-neutral-900 flex items-center gap-1.5">
+          <FileText className="w-3.5 h-3.5 text-amber-800" />
+          <span>Prescription Details</span>
+        </span>
+        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-900">
+          {pTypeLabel}
+        </span>
+      </div>
+
+      {isZeroPower ? (
+        <p className="text-[11px] text-neutral-600">
+          Zero Power lenses configured with anti-glare & blue light filter. No optical prescription required.
+        </p>
+      ) : isSubmitLater ? (
+        <div className="text-[11px] text-amber-900 bg-amber-50/70 p-2 rounded-lg border border-amber-200/50">
+          <p className="font-semibold">Prescription will be collected after checkout.</p>
+          <p className="text-[10px] text-neutral-600 mt-0.5">
+            Our optical care team will contact you or you can provide your prescription within 15 days.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {hasNumbers && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+              {/* Right Eye (OD) */}
+              <div className="bg-white/90 p-2 rounded-lg border border-amber-900/10 shadow-xs">
+                <span className="font-bold text-neutral-900 text-[10px] uppercase tracking-wide block mb-1">
+                  Right Eye (OD)
+                </span>
+                <div className="font-mono text-[10px] text-neutral-700 space-y-0.5">
+                  <div>SPH: <span className="font-bold text-neutral-900">{odSph || '0.00'}</span> | CYL: <span className="font-bold text-neutral-900">{odCyl || '0.00'}</span></div>
+                  <div>AXIS: <span className="font-bold text-neutral-900">{odAxis || '0'}</span>{odAdd ? ` | ADD: ${odAdd}` : ''}</div>
+                </div>
+              </div>
+
+              {/* Left Eye (OS) */}
+              <div className="bg-white/90 p-2 rounded-lg border border-amber-900/10 shadow-xs">
+                <span className="font-bold text-neutral-900 text-[10px] uppercase tracking-wide block mb-1">
+                  Left Eye (OS)
+                </span>
+                <div className="font-mono text-[10px] text-neutral-700 space-y-0.5">
+                  <div>SPH: <span className="font-bold text-neutral-900">{osSph || '0.00'}</span> | CYL: <span className="font-bold text-neutral-900">{osCyl || '0.00'}</span></div>
+                  <div>AXIS: <span className="font-bold text-neutral-900">{osAxis || '0'}</span>{osAdd ? ` | ADD: ${osAdd}` : ''}</div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {pd && (
+            <div className="text-[10px] text-neutral-600">
+              <span className="font-semibold">Pupillary Distance (PD):</span> {pd} mm
+            </div>
+          )}
+
+          {/* Patient Details */}
+          {(patientName || patientPhone) && (
+            <div className="text-[11px] text-neutral-700 flex flex-wrap items-center gap-x-3 pt-1 border-t border-amber-900/10">
+              {patientName && (
+                <span><span className="font-semibold text-neutral-900">Patient:</span> {patientName}</span>
+              )}
+              {patientPhone && (
+                <span><span className="font-semibold text-neutral-900">Phone:</span> {patientPhone}</span>
+              )}
+            </div>
+          )}
+
+          {/* Uploaded Slip Document Preview */}
+          {fileUrl && (
+            <div className="pt-1 flex items-center gap-2">
+              <a
+                href={fileUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-[11px] font-bold text-primary hover:underline bg-white px-2.5 py-1 rounded-md border border-neutral-200"
+              >
+                <ExternalLink className="w-3 h-3" />
+                <span>View Uploaded Prescription Slip</span>
+              </a>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 };
 
@@ -474,26 +626,66 @@ export default function Checkout() {
                 ) : (
                   <div className="space-y-4">
                     {cartItems.map((item) => {
-                      const primaryImg = item.variant?.imageUrl;
+                      const primaryImg = resolveItemImage(item);
+                      const cust = item.lensCustomization || (item as any).lens_customization;
                       const lensOpt = item.lensOption;
                       const lensPkg = item.lensPackage;
-                      const itemTotal = (item.variant?.sellingPrice ?? 0) + (lensOpt?.additionalPrice ?? 0) + (lensPkg?.price ?? 0);
+                      const productName = item.variant?.productName || cust?.product_name || 'Eyewear Frame';
+                      const color = item.variant?.color || cust?.color || '';
+                      const optName = lensOpt?.lensName || cust?.power_type || cust?.lens_name;
+                      const pkgName = lensPkg?.name || cust?.package_name;
+                      const addonName = cust?.addon_name;
+                      const itemTotal = (item.variant?.sellingPrice ?? 0) + (lensOpt?.additionalPrice ?? 0) + (lensPkg?.price ?? cust?.package_price ?? 0) + (cust?.addon_price ?? 0);
 
                       return (
-                        <div key={item.id} className="flex gap-4 rounded-xl border border-gray-200 p-4">
-                          <ProductImageWithFallback src={primaryImg} alt={item.variant?.productName} className="h-20 w-24" />
-                          <div className="flex-1 min-w-0">
-                            <p className="font-bold text-primary truncate">{item.variant?.productName || 'Product'}</p>
-                            <p className="text-xs text-neutral-500 mt-0.5">{item.variant?.color} • Qty: {item.quantity}</p>
-                            {lensOpt && <p className="text-xs text-neutral-500">Lens: {lensOpt.lensName}</p>}
-                            {lensPkg && lensPkg.price > 0 && <p className="text-xs text-neutral-500">Package: {lensPkg.name} (+{formatCurrencyINR(lensPkg.price)})</p>}
+                        <div key={item.id} className="rounded-xl border border-gray-200 p-4 transition-all hover:border-neutral-300">
+                          <div className="flex gap-4">
+                            <ProductImageWithFallback src={primaryImg} alt={productName} className="h-20 w-24" />
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <p className="font-bold text-primary truncate text-base">{productName}</p>
+                                  <p className="text-xs text-neutral-500 mt-0.5">
+                                    {color ? `${color} • ` : ''}Qty: {item.quantity}
+                                  </p>
+                                </div>
+                                <div className="text-right flex flex-col items-end gap-1 shrink-0">
+                                  <p className="font-bold text-neutral-900">{formatCurrencyINR(itemTotal)}</p>
+                                  <button
+                                    onClick={() => handleRemoveItem(item.id)}
+                                    className="text-neutral-400 hover:text-error transition-colors p-1"
+                                    title="Remove item"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Lens Customization Spec */}
+                              {(optName || pkgName || addonName) && (
+                                <div className="mt-2.5 p-2 bg-[#FBF9F5] rounded-lg text-xs text-neutral-700 border border-neutral-200/60 space-y-0.5">
+                                  {optName && (
+                                    <p><span className="font-semibold text-neutral-900">Lens Type:</span> {optName}</p>
+                                  )}
+                                  {pkgName && (
+                                    <p>
+                                      <span className="font-semibold text-neutral-900">Package:</span> {pkgName}
+                                      {lensPkg && lensPkg.price > 0 ? ` (+${formatCurrencyINR(lensPkg.price)})` : cust?.package_price ? ` (+${formatCurrencyINR(cust.package_price)})` : ''}
+                                    </p>
+                                  )}
+                                  {addonName && (
+                                    <p>
+                                      <span className="font-semibold text-neutral-900">Treatment:</span> {addonName}
+                                      {cust?.addon_price ? ` (+${formatCurrencyINR(cust.addon_price)})` : ''}
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+                            </div>
                           </div>
-                          <div className="text-right flex flex-col items-end gap-2">
-                            <p className="font-bold text-neutral-900">{formatCurrencyINR(itemTotal)}</p>
-                            <button onClick={() => handleRemoveItem(item.id)} className="text-neutral-400 hover:text-error transition-colors">
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
+
+                          {/* Structured Prescription Summary Card */}
+                          <PrescriptionSummaryCard item={item} />
                         </div>
                       );
                     })}
@@ -699,21 +891,32 @@ export default function Checkout() {
           <div className="rounded-2xl border border-gray-200 bg-white p-6 sticky top-28 shadow-sm">
             <h2 className="text-lg font-bold text-neutral-900 mb-6">Order Summary</h2>
 
-            <div className="space-y-3 mb-6 max-h-48 overflow-y-auto pr-2">
+            <div className="space-y-3 mb-6 max-h-56 overflow-y-auto pr-2">
               {cartItems.map((item) => {
-                const primaryImg = item.variant?.imageUrl;
+                const primaryImg = resolveItemImage(item);
+                const cust = item.lensCustomization || (item as any).lens_customization;
+                const productName = item.variant?.productName || cust?.product_name || 'Frame';
+                const pkgName = item.lensPackage?.name || cust?.package_name;
+                const rx = item.prescription || cust?.prescription || cust?.prescription_data;
+                const odSph = rx?.od?.sph ?? rx?.odSph ?? rx?.od_sph ?? rx?.rightSph;
+                const osSph = rx?.os?.sph ?? rx?.osSph ?? rx?.os_sph ?? rx?.leftSph;
 
                 return (
-                  <div key={item.id} className="flex gap-3 items-center">
-                    <ProductImageWithFallback src={primaryImg} alt={item.variant?.productName} className="h-12 w-12" />
+                  <div key={item.id} className="flex gap-3 items-center py-1 border-b border-gray-100 last:border-0">
+                    <ProductImageWithFallback src={primaryImg} alt={productName} className="h-12 w-12" />
                     <div className="flex-1 min-w-0">
-                      <p className="text-xs font-bold text-primary truncate">{item.variant?.productName}</p>
+                      <p className="text-xs font-bold text-primary truncate">{productName}</p>
                       <p className="text-[10px] text-neutral-500">Qty: {item.quantity}</p>
-                      {item.lensPackage && (
-                        <p className="text-[10px] text-primary/80 truncate">Package: {item.lensPackage.name}</p>
+                      {pkgName && (
+                        <p className="text-[10px] text-primary/80 truncate">Package: {pkgName}</p>
+                      )}
+                      {(odSph !== undefined || osSph !== undefined) && (
+                        <p className="text-[9px] font-mono text-amber-900/80 truncate">
+                          OD: {odSph || '0.00'} | OS: {osSph || '0.00'}
+                        </p>
                       )}
                     </div>
-                    <div className="text-right">
+                    <div className="text-right shrink-0">
                       <p className="text-xs font-bold text-emerald-700">₹0 <span className="text-[10px] text-neutral-400 line-through">₹{Number(item.variant?.mrp || item.variant?.sellingPrice || 2000).toLocaleString('en-IN')}</span></p>
                       {item.lensPackage && item.lensPackage.price > 0 && (
                         <p className="text-[10px] font-semibold text-neutral-600">Lens: ₹{item.lensPackage.price.toLocaleString('en-IN')}</p>

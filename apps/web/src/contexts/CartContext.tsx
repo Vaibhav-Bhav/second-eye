@@ -24,6 +24,8 @@ export interface CartItem {
   product_id?: string;
   quantity: number;
   price?: number;
+  imageUrl?: string;
+  image?: string;
   lensTypeId?: string;
   lens_type_id?: string;
   lensPackageId?: string;
@@ -33,6 +35,7 @@ export interface CartItem {
   prescriptionId?: string;
   prescription_id?: string;
   prescription?: any;
+  prescriptionData?: any;
   prescriptions?: any;
   lensCustomization?: any;
   lens_customization?: any;
@@ -123,7 +126,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
         .select(`
           *,
           product:products(*),
-          variant:product_variants(*)
+          variant:product_variants(
+            *,
+            product_images(*)
+          )
         `)
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });
@@ -158,29 +164,45 @@ export function CartProvider({ children }: { children: ReactNode }) {
         const pkg = item.lens_packages || item.lensPackage;
         const opt = item.lens_options || item.lensOption;
 
+        const primaryImg =
+          (Array.isArray(v.product_images)
+            ? (v.product_images.find((img: any) => img.is_primary)?.image_url || v.product_images[0]?.image_url)
+            : v.product_images?.image_url) ||
+          cust?.image_url ||
+          cust?.image ||
+          item.image ||
+          item.imageUrl ||
+          v.imageUrl ||
+          v.image_url;
+
+        const rxData = item.prescription || cust?.prescription || cust?.prescription_data;
+
         return {
           id: item.id,
           variantId: item.variant_id || item.variantId || v.id,
           productId: item.product_id || item.productId || p.id,
           quantity: item.quantity || 1,
           price: item.price,
+          imageUrl: primaryImg,
+          image: primaryImg,
           lensTypeId: item.lens_type_id || item.lensTypeId,
           lensPackageId: item.lens_package_id || item.lensPackageId,
           prescriptionId: item.prescription_id || item.prescriptionId,
-          prescriptionType: item.prescription_type || item.prescriptionType,
-          prescription: item.prescription,
+          prescriptionType: item.prescription_type || item.prescriptionType || cust?.prescription_mode,
+          prescription: rxData,
+          prescriptionData: rxData,
           prescriptions: item.prescriptions,
           lensCustomization: cust,
           variant: {
             id: v.id || item.variant_id,
             productId: item.product_id || p.id || v.product_id,
-            color: v.color || cust?.color || '',
+            color: v.color || cust?.color || item.color || '',
             frameSize: v.frame_size || v.frameSize || '',
-            sku: v.sku || '',
+            sku: v.sku || item.sku || '',
             sellingPrice: Number(v.selling_price || 0),
             mrp: Number(v.mrp || 0),
             productName: p.product_name || p.name || v.productName || item.productName || 'Eyewear Frame',
-            imageUrl: v.imageUrl || v.image_url || (v.product_images?.[0]?.image_url) || item.image || item.imageUrl,
+            imageUrl: primaryImg,
           },
           lensOption: opt ? {
             id: opt.id,
@@ -239,8 +261,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
       const lensPackageId = sanitizeUuid(item.lensPackageId || item.lens_package_id || item.lensCustomization?.package_id);
       const lensTypeId = sanitizeUuid(item.lensTypeId || item.lens_type_id || item.lensCustomization?.power_type_id);
       const prescriptionId = sanitizeUuid(item.prescriptionId || item.prescription_id);
-      const customization = item.lensCustomization || item.customization || null;
-      const prescription = item.prescription || customization?.prescription || customization?.prescription_data || null;
+      const rawCust = (item.lensCustomization || item.customization) || {};
+      const imgUrl = item.image || item.imageUrl || item.image_url || rawCust?.image_url || rawCust?.image || null;
+      const prescription = item.prescription || item.prescriptionData || rawCust?.prescription || rawCust?.prescription_data || null;
+      const customization = {
+        ...rawCust,
+        image_url: imgUrl,
+        image: imgUrl,
+        color: item.color || rawCust?.color || null,
+        product_name: item.productName || item.product_name || rawCust?.product_name || null,
+        prescription,
+        prescription_mode: item.prescriptionType || item.prescription_type || rawCust?.prescription_mode || null,
+      };
       const price = Number(item.price ?? customization?.calculated_item_price ?? 0);
 
       // Check if this variant already exists in the user's DB cart

@@ -58,17 +58,32 @@ export default function Cart() {
 
               <div className="space-y-6">
                 {items.map((item) => {
-                  const primaryImage = item.variant?.imageUrl || (item as any).imageUrl;
+                  const cust = item.lensCustomization || (item as any).lens_customization;
+                  const primaryImage =
+                    item.variant?.imageUrl ||
+                    (item as any).imageUrl ||
+                    (item as any).image ||
+                    cust?.image_url ||
+                    cust?.image;
                   const qty = item.quantity || 1;
                   const mrp = item.variant?.mrp ?? (item as any).mrp ?? 0;
-                  const productName = item.variant?.productName || (item as any).productName || 'Unknown Product';
-                  const color = item.variant?.color || (item as any).color || 'Unknown Color';
+                  const productName = item.variant?.productName || (item as any).productName || cust?.product_name || 'Unknown Product';
+                  const color = item.variant?.color || (item as any).color || cust?.color || 'Unknown Color';
 
                   const lensPrice = item.lensOption?.additionalPrice ?? 0;
-                  const lensPkgPrice = item.lensPackage?.price ?? 0;
+                  const lensPkgPrice = item.lensPackage?.price ?? (cust?.package_price ? Number(cust.package_price) : 0);
                   const totalUpgradeCost = lensPrice + lensPkgPrice;
                   const price = 0; // Festive Offer: Frame is ₹0
                   const itemTotal = price + totalUpgradeCost;
+
+                  let rx = item.prescription || item.prescriptionData || cust?.prescription || cust?.prescription_data || (item as any).prescriptions;
+                  if (typeof rx === 'string') {
+                    try { rx = JSON.parse(rx); } catch {}
+                  }
+                  const rxDetails = rx?.details || rx;
+                  const odSph = rxDetails?.od?.sph ?? rxDetails?.odSph ?? rxDetails?.od_sph ?? rxDetails?.rightSph;
+                  const osSph = rxDetails?.os?.sph ?? rxDetails?.osSph ?? rxDetails?.os_sph ?? rxDetails?.leftSph;
+                  const hasPower = odSph !== undefined || osSph !== undefined;
 
                   return (
                     <div key={item.id} className="flex flex-col sm:flex-row gap-6 border-b border-gray-100 pb-6 last:border-0 last:pb-0">
@@ -89,20 +104,20 @@ export default function Cart() {
                               {productName}
                             </Link>
                             <p className="mt-1 text-sm text-neutral-600">Color: {color}</p>
-                            {item.lensOption && (
+                            {(item.lensOption || item.lensPackage || cust) && (
                               <div className="mt-1 space-y-0.5">
-                                <p className="text-sm text-neutral-600">Lens: {item.lensOption.lensName}</p>
-                                {item.lensPackage && item.lensPackage.price > 0 && (
-                                  <p className="text-sm text-neutral-600">Package: {item.lensPackage.name}</p>
+                                {item.lensOption && <p className="text-sm text-neutral-600">Lens: {item.lensOption.lensName}</p>}
+                                {(item.lensPackage?.name || cust?.package_name) && (
+                                  <p className="text-sm text-neutral-600">Package: {item.lensPackage?.name || cust?.package_name}</p>
                                 )}
                                 {item.prescriptionType === 'later' && (
                                   <p className="text-sm text-gray-500 mt-0.5">
                                     Prescription: <span className="font-medium text-amber-600">To be provided later</span>
                                   </p>
                                 )}
-                                {['upload', 'manual', 'saved'].includes(item.prescriptionType || '') && item.prescriptions && (
-                                  <p className="text-sm text-gray-500 mt-0.5">
-                                    Prescription: <span className="font-medium text-gray-900">OD: {item.prescriptions.details?.odSph || item.prescriptions.od_sph || 0} | OS: {item.prescriptions.details?.osSph || item.prescriptions.os_sph || 0}</span>
+                                {hasPower && (
+                                  <p className="text-sm text-gray-500 mt-0.5 font-mono">
+                                    Prescription: <span className="font-medium text-gray-900">OD: {odSph || '0.00'} | OS: {osSph || '0.00'}</span>
                                   </p>
                                 )}
                                 <p className="text-xs font-medium text-emerald-700 mt-1">
