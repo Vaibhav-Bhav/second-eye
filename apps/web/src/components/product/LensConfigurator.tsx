@@ -11,6 +11,7 @@ import type { ProductVariant, Product } from '@secondeye/types';
 import { PrescriptionValuePicker } from '../ui/PrescriptionValuePicker';
 import { apiClient } from '../../lib/api-client';
 import { PrescriptionOcrUploader } from '../ai/PrescriptionOcrUploader';
+import { sanitizeUuid } from '../../lib/sanitize-uuid';
 
 // ============================================================================
 // TYPES
@@ -36,7 +37,7 @@ export interface PowerTypeOption {
 
 export const POWER_TYPE_OPTIONS: PowerTypeOption[] = [
   {
-    id: 'single_vision',
+    id: '7e66830d-3955-43c1-a96e-cb352461a34a',
     name: 'Single Vision',
     lens_name: 'Single Vision',
     description: 'Corrective lenses for a single field of vision (near or distance).',
@@ -44,7 +45,7 @@ export const POWER_TYPE_OPTIONS: PowerTypeOption[] = [
     display_order: 1,
   },
   {
-    id: 'progressive',
+    id: '0294ba8d-05db-4114-b3a9-c6e56b75adfe',
     name: 'Progressive Lenses',
     lens_name: 'Progressive Lenses',
     description: 'Seamless multifocal lenses for distance, intermediate, and near vision without dividing lines.',
@@ -52,7 +53,7 @@ export const POWER_TYPE_OPTIONS: PowerTypeOption[] = [
     display_order: 2,
   },
   {
-    id: 'zero_power',
+    id: 'c4577269-47ca-4f8d-8e16-07d71219a817',
     name: 'Zero Power',
     lens_name: 'Zero Power',
     description: 'Non-prescription blue-cut & anti-glare lenses for style or digital screens.',
@@ -60,7 +61,7 @@ export const POWER_TYPE_OPTIONS: PowerTypeOption[] = [
     display_order: 3,
   },
   {
-    id: 'reading',
+    id: '7e66830d-3955-43c1-a96e-cb3524610003',
     name: 'Reading',
     lens_name: 'Reading',
     description: 'Dedicated near-vision magnification for clear, strain-free reading.',
@@ -68,7 +69,7 @@ export const POWER_TYPE_OPTIONS: PowerTypeOption[] = [
     display_order: 4,
   },
   {
-    id: 'bifocal',
+    id: 'e1d20be5-98cf-4715-8e11-dade64008958',
     name: 'Bifocal',
     lens_name: 'Bifocal',
     description: 'Dual-segment lenses with distinct reading zone and distance vision.',
@@ -86,6 +87,83 @@ export interface LensPackage {
   category: 'single_vision_group' | 'progressive_group';
   display_order: number;
 }
+
+export const FALLBACK_PACKAGES: LensPackage[] = [
+  // Single Vision Group
+  {
+    id: '8a000001-0000-0000-0000-000000000001',
+    name: 'Standard BLUE Protection',
+    description: 'Standard everyday blue light blocking protection',
+    price: 600,
+    features: ['Blue Light Block', 'UV400 Shield', 'Scratch Resistant'],
+    category: 'single_vision_group',
+    display_order: 1,
+  },
+  {
+    id: '8a000001-0000-0000-0000-000000000002',
+    name: 'Premium Low Reflection BLUE Protection',
+    description: 'Crystal clear low reflection coating with smudge shield',
+    price: 999,
+    features: ['Easy to Clean', 'Anti-Glare', 'Blue Light Block'],
+    category: 'single_vision_group',
+    display_order: 2,
+  },
+  {
+    id: '8a000001-0000-0000-0000-000000000003',
+    name: 'Driving Lenses',
+    description: 'Specialized contrast-enhancing anti-glare for night and day driving',
+    price: 1499,
+    features: ['Drive Coat', 'Blue Light Block', 'Low Reflection'],
+    category: 'single_vision_group',
+    display_order: 3,
+  },
+  {
+    id: '8a000001-0000-0000-0000-000000000004',
+    name: 'High Index Lenses',
+    description: 'Ultra-thin lightweight high index lenses for higher powers',
+    price: 1999,
+    features: ['Thinnest Lens', 'Blue Light Block', 'Low Reflection', 'Smudge Resistance'],
+    category: 'single_vision_group',
+    display_order: 4,
+  },
+  // Progressive Group
+  {
+    id: '8a000002-0000-0000-0000-000000000001',
+    name: 'Standard BLUE Protection',
+    description: 'Multifocal corridor with everyday digital blue protection',
+    price: 999,
+    features: ['Standard Corridor', 'Blue Light Block', 'Anti-Glare'],
+    category: 'progressive_group',
+    display_order: 1,
+  },
+  {
+    id: '8a000002-0000-0000-0000-000000000002',
+    name: 'Wider Low Reflection BLUE Protection',
+    description: 'Expanded viewing zones with minimal side distortion',
+    price: 1499,
+    features: ['Wider Corridor', 'Blue Light Block', 'Easy to Clean'],
+    category: 'progressive_group',
+    display_order: 2,
+  },
+  {
+    id: '8a000002-0000-0000-0000-000000000003',
+    name: 'Driving Lenses',
+    description: 'Optimized multi-distance corridor with anti-headlight drivecoat',
+    price: 1999,
+    features: ['Drivecoat', 'Blue Light Block', 'Anti-Glare'],
+    category: 'progressive_group',
+    display_order: 3,
+  },
+  {
+    id: '8a000002-0000-0000-0000-000000000004',
+    name: 'High Index Lenses',
+    description: 'Ultra-light thin progressive lenses with high aesthetic appeal',
+    price: 2499,
+    features: ['Thinnest Lenses', 'Blue Light Block', 'Drive Coat', 'Smudge Resistance'],
+    category: 'progressive_group',
+    display_order: 4,
+  },
+];
 
 export interface LensAddon {
   id: string;
@@ -205,7 +283,7 @@ export default function LensConfigurator({
   const options = sortedOptions;
 
   // Load active packages
-  const { data: packages = [] } = useQuery<LensPackage[]>({
+  const { data: dbPackages = [] } = useQuery<LensPackage[]>({
     queryKey: ['lens-packages-configurator'],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -218,6 +296,8 @@ export default function LensConfigurator({
     },
     enabled: isOpen,
   });
+
+  const packages = dbPackages.length > 0 ? dbPackages : FALLBACK_PACKAGES;
 
   // Fetch saved prescriptions for user
   const { data: savedPrescriptions = [] } = useQuery({
@@ -320,20 +400,20 @@ export default function LensConfigurator({
         : primaryImage;
 
       const pendingItem = {
-        productId: product.id,
-        variantId: currentVariant.id,
+        productId: sanitizeUuid(product.id),
+        variantId: sanitizeUuid(currentVariant.id),
         productName: (product as any).product_name || (product as any).name || product.productName,
         color: currentVariant.color,
         sku: currentVariant.sku,
         image: variantImg || primaryImage,
         price: (selectedPackage?.price || 0) + (selectedAddon?.price || 0), // Frame is ₹0
-        lensTypeId: selectedOption?.id,
-        lensPackageId: selectedPackage?.id,
+        lensTypeId: sanitizeUuid(selectedOption?.id),
+        lensPackageId: sanitizeUuid(selectedPackage?.id),
         lensCustomization: {
           power_type: selectedOption?.lens_name,
-          power_type_id: selectedOption?.id,
+          power_type_id: sanitizeUuid(selectedOption?.id),
           package_name: selectedPackage?.name,
-          package_id: selectedPackage?.id,
+          package_id: sanitizeUuid(selectedPackage?.id),
           package_price: selectedPackage?.price ? Number(selectedPackage.price) : 0,
           addon_name: selectedAddon?.name,
           addon_price: selectedAddon?.price ? Number(selectedAddon.price) : 0,
@@ -372,7 +452,7 @@ export default function LensConfigurator({
 
     setIsSubmitting(true);
     try {
-      let finalPrescriptionId = overridePrescriptionId || null;
+      let finalPrescriptionId = sanitizeUuid(overridePrescriptionId) || null;
       let finalPrescriptionType = overrideType || 'saved';
       let prescriptionData = overridePrescriptionData || null;
 
@@ -382,7 +462,7 @@ export default function LensConfigurator({
           finalPrescriptionId = null;
         } else if (powerSubmissionMethod === 'saved') {
           finalPrescriptionType = 'saved';
-          finalPrescriptionId = selectedSavedPrescriptionId;
+          finalPrescriptionId = sanitizeUuid(selectedSavedPrescriptionId);
           const savedP = savedPrescriptions.find((p: any) => p.id === selectedSavedPrescriptionId);
           prescriptionData = savedP?.details || savedP || null;
         } else if (powerSubmissionMethod === 'manual') {
@@ -398,28 +478,35 @@ export default function LensConfigurator({
             patientName: prescription.patientName,
             patientPhone: prescription.patientPhone,
           };
-          // Save manual prescription to user profile
-          const res: any = await apiClient.post('/prescriptions', {
-            type: 'manual',
-            name: `Manual Power - ${new Date().toLocaleDateString('en-IN')}`,
-            details: prescriptionData,
-          });
-          finalPrescriptionType = 'saved';
-          finalPrescriptionId = res.id;
+          // Save manual prescription to user profile (non-blocking if it fails)
+          try {
+            const res: any = await apiClient.post('/prescriptions', {
+              type: 'manual',
+              name: `Manual Power - ${new Date().toLocaleDateString('en-IN')}`,
+              details: prescriptionData,
+            });
+            if (res?.id) {
+              finalPrescriptionType = 'saved';
+              finalPrescriptionId = sanitizeUuid(res.id);
+            }
+          } catch (saveErr) {
+            console.warn('[LensConfigurator] Optional prescription save to profile warning:', saveErr);
+          }
         }
       } else if (isZeroPower) {
         finalPrescriptionType = 'none';
         finalPrescriptionId = null;
       }
 
-      const cleanLensTypeId = selectedOption?.id && String(selectedOption.id).trim() !== '' ? selectedOption.id : null;
-      const cleanLensPackageId = selectedPackage?.id && String(selectedPackage.id).trim() !== '' ? selectedPackage.id : null;
-      const cleanPrescriptionId = finalPrescriptionId && String(finalPrescriptionId).trim() !== '' ? finalPrescriptionId : null;
+      const cleanLensTypeId = sanitizeUuid(selectedOption?.id);
+      const cleanLensPackageId = sanitizeUuid(selectedPackage?.id);
+      const cleanPrescriptionId = sanitizeUuid(finalPrescriptionId);
 
       const customization = {
         power_type: selectedOption?.lens_name,
-        power_type_id: selectedOption?.id,
+        power_type_id: cleanLensTypeId,
         package_name: selectedPackage?.name,
+        package_id: cleanLensPackageId,
         package_price: selectedPackage?.price ? Number(selectedPackage.price) : 0,
         addon_name: selectedAddon?.name,
         addon_price: selectedAddon?.price ? Number(selectedAddon.price) : 0,
@@ -447,8 +534,8 @@ export default function LensConfigurator({
           : primaryImage;
 
         const item = {
-          productId: product.id,
-          variantId: currentVariant.id,
+          productId: sanitizeUuid(product.id),
+          variantId: sanitizeUuid(currentVariant.id),
           productName: (product as any).product_name || (product as any).name || product.productName,
           color: currentVariant.color,
           sku: currentVariant.sku,
@@ -459,6 +546,7 @@ export default function LensConfigurator({
           prescriptionId: cleanPrescriptionId,
           prescriptionType: finalPrescriptionType || undefined,
           prescriptionData,
+          prescription: prescriptionData,
           customization,
           lensCustomization: customization,
         };
@@ -807,25 +895,35 @@ export default function LensConfigurator({
                           return;
                         }
 
-                        const res: any = await apiClient.post('/prescriptions', {
-                          name: `Checkout Upload - ${new Date().toLocaleDateString('en-IN')}`,
-                          type: 'upload',
-                          imageUrl: publicUrl,
-                          details: {
-                            odSph: extractedData.odSph?.toString() || '',
-                            odCyl: extractedData.odCyl?.toString() || '',
-                            odAxis: extractedData.odAxis?.toString() || '',
-                            odAdd: extractedData.odAdd?.toString() || '',
-                            osSph: extractedData.osSph?.toString() || '',
-                            osCyl: extractedData.osCyl?.toString() || '',
-                            osAxis: extractedData.osAxis?.toString() || '',
-                            osAdd: extractedData.osAdd?.toString() || '',
-                            pd: extractedData.pd?.toString() || '',
-                          },
-                        });
+                        let savedId: string | undefined = undefined;
+                        try {
+                          const res: any = await apiClient.post('/prescriptions', {
+                            name: `Checkout Upload - ${new Date().toLocaleDateString('en-IN')}`,
+                            type: 'upload',
+                            imageUrl: publicUrl,
+                            details: {
+                              odSph: extractedData.odSph?.toString() || '',
+                              odCyl: extractedData.odCyl?.toString() || '',
+                              odAxis: extractedData.odAxis?.toString() || '',
+                              odAdd: extractedData.odAdd?.toString() || '',
+                              osSph: extractedData.osSph?.toString() || '',
+                              osCyl: extractedData.osCyl?.toString() || '',
+                              osAxis: extractedData.osAxis?.toString() || '',
+                              osAdd: extractedData.osAdd?.toString() || '',
+                              pd: extractedData.pd?.toString() || '',
+                            },
+                          });
+                          savedId = res?.id;
+                          toast.success('Prescription verified and saved!');
+                        } catch (apiErr) {
+                          console.warn('Prescription API save warning, proceeding with cart:', apiErr);
+                        }
 
-                        toast.success('Prescription verified and saved!');
-                        await handleAddToCart(res.id, 'saved', extractedData);
+                        await handleAddToCart(savedId, savedId ? 'saved' : 'upload', {
+                          ...extractedData,
+                          file_url: publicUrl,
+                          image_url: publicUrl,
+                        });
                       } catch (err: any) {
                         console.error(err);
                         toast.error(err.message || 'Failed to process prescription upload');

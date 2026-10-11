@@ -10,6 +10,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
 import { toast } from 'sonner';
 import type { ProductVariant, LensOption } from '@secondeye/types';
+import { sanitizeUuid } from '../lib/sanitize-uuid';
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
@@ -230,53 +231,76 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
 
     try {
+      const variantId = sanitizeUuid(item.variantId || item.variant_id);
+      if (!variantId) {
+        throw new Error('Valid variant ID is required to add to cart.');
+      }
+      const productId = sanitizeUuid(item.productId || item.product_id);
+      const lensPackageId = sanitizeUuid(item.lensPackageId || item.lens_package_id || item.lensCustomization?.package_id);
+      const lensTypeId = sanitizeUuid(item.lensTypeId || item.lens_type_id || item.lensCustomization?.power_type_id);
+      const prescriptionId = sanitizeUuid(item.prescriptionId || item.prescription_id);
+      const customization = item.lensCustomization || item.customization || null;
+      const prescription = item.prescription || customization?.prescription || customization?.prescription_data || null;
+      const price = Number(item.price ?? customization?.calculated_item_price ?? 0);
+
       // Check if this variant already exists in the user's DB cart
-      const { data: existing } = await supabase
+      const { data: existing, error: selectErr } = await supabase
         .from('cart')
         .select('id')
         .eq('user_id', user.id)
-        .eq('variant_id', item.variantId)
+        .eq('variant_id', variantId)
         .maybeSingle();
 
-      const lensPackageId = item.lensPackageId || item.lens_package_id || item.lensCustomization?.package_id || null;
-      const lensTypeId = item.lensTypeId || item.lens_type_id || item.lensCustomization?.power_type_id || null;
-      const prescriptionId = item.prescriptionId || item.prescription_id || null;
-      const customization = item.lensCustomization || item.customization || null;
+      if (selectErr) {
+        console.warn('[CartContext] Existing item check warning:', selectErr);
+      }
 
       if (existing) {
         // Update existing cart item rather than creating a duplicate row
-        await supabase
+        const { error: updateError } = await supabase
           .from('cart')
           .update({
             quantity: 1,
-            price: item.price,
+            price,
             lens_customization: customization,
             lens_package_id: lensPackageId,
             lens_type_id: lensTypeId,
             prescription_id: prescriptionId,
-            prescription: item.prescription || customization?.prescription || null,
+            prescription,
             updated_at: new Date().toISOString(),
           })
           .eq('id', existing.id);
+
+        if (updateError) {
+          console.error('[CartContext] Cart update failed:', updateError);
+          throw new Error(updateError.message || 'Failed to update item in cart.');
+        }
       } else {
         // Insert new item
-        await supabase.from('cart').insert({
+        const { error: insertError } = await supabase.from('cart').insert({
           user_id: user.id,
-          product_id: item.productId || null,
-          variant_id: item.variantId,
+          product_id: productId,
+          variant_id: variantId,
           quantity: 1,
-          price: item.price,
+          price,
           lens_customization: customization,
           lens_package_id: lensPackageId,
           lens_type_id: lensTypeId,
           prescription_id: prescriptionId,
-          prescription: item.prescription || customization?.prescription || null,
+          prescription,
         });
+
+        if (insertError) {
+          console.error('[CartContext] Cart insert failed:', insertError);
+          throw new Error(insertError.message || 'Failed to insert item into cart.');
+        }
       }
 
       await fetchCart();
-    } catch (err) {
+    } catch (err: any) {
       console.error('[CartContext addToCart error]:', err);
+      toast.error(err.message || 'Failed to add item to cart.');
+      throw err;
     }
   };
 
