@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useParams, Link, useNavigate } from 'react-router';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../lib/api-client';
 import { useAuth } from '../contexts/AuthContext';
@@ -28,6 +28,7 @@ const getBrandBadge = (brandName?: string) => {
 
 export default function ProductDetail() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -140,8 +141,66 @@ export default function ProductDetail() {
   const activeVariants = (product?.variants?.filter((v: any) => v.isActive) || []).sort(
     (a: any, b: any) => (a.display_order ?? a.displayOrder ?? 0) - (b.display_order ?? b.displayOrder ?? 0)
   );
+
+  // Robust Variant Matching from URL query parameters (hydration & browser navigation)
+  useEffect(() => {
+    // Do NOT execute while product data is loading or if variants are empty
+    if (isLoading || !product?.variants?.length) return;
+
+    const variantQuery = (
+      searchParams.get('variant') ||
+      searchParams.get('variantId') ||
+      searchParams.get('sku')
+    )?.trim();
+    const colorQuery = searchParams.get('color')?.trim();
+
+    if (variantQuery) {
+      const cleanQuery = variantQuery.toLowerCase();
+      const match = product.variants.find(
+        (v: any) =>
+          String(v.id).toLowerCase() === cleanQuery ||
+          (v.sku && String(v.sku).toLowerCase() === cleanQuery)
+      );
+
+      if (match) {
+        setSelectedVariantId(match.id);
+        setActiveImageIndex(0);
+        return;
+      }
+    }
+
+    if (colorQuery) {
+      const cleanColor = colorQuery.toLowerCase();
+      const matchColor = product.variants.find(
+        (v: any) => v.color && String(v.color).toLowerCase() === cleanColor
+      );
+
+      if (matchColor) {
+        setSelectedVariantId(matchColor.id);
+        setActiveImageIndex(0);
+        return;
+      }
+    }
+
+    // Do NOT strip ?variant=...: Never wipe search query if user arrived via direct link.
+    // If no match is found, simply default selectedVariantId to product.variants[0].id
+    // without deleting the search params from the browser URL.
+    if (!selectedVariantId) {
+      const active = (product.variants.filter((v: any) => v.isActive) || []).sort(
+        (a: any, b: any) => (a.display_order ?? a.displayOrder ?? 0) - (b.display_order ?? b.displayOrder ?? 0)
+      );
+      const defaultVariant = active[0] || product.variants[0];
+      if (defaultVariant) {
+        setSelectedVariantId(defaultVariant.id);
+      }
+    }
+  }, [isLoading, product, searchParams]);
+
   const currentVariant =
-    activeVariants.find((v: any) => v.id === selectedVariantId) || activeVariants[0];
+    (product?.variants || []).find((v: any) => v.id === selectedVariantId) ||
+    activeVariants.find((v: any) => v.id === selectedVariantId) ||
+    activeVariants[0] ||
+    product?.variants?.[0];
 
   const selectedVariant = currentVariant;
   const isCurrentVariantOutOfStock = ((selectedVariant as any)?.inventory_count ?? (selectedVariant as any)?.stock_quantity ?? (selectedVariant as any)?.stockQuantity ?? (selectedVariant as any)?.total_inventory ?? 1) <= 0;
@@ -158,8 +217,21 @@ export default function ProductDetail() {
   const setSelectedImage = (url: string) => setMainImage(url);
 
   const handleSelectVariant = (v: any) => {
+    if (!v?.id) return;
     setSelectedVariantId(v.id);
     setMainImage(null);
+    setActiveImageIndex(0);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('variant', v.id);
+        next.delete('variantId');
+        next.delete('sku');
+        next.delete('color');
+        return next;
+      },
+      { replace: true }
+    );
   };
 
   const handleWishlistToggle = () => handleWishlist();
@@ -290,18 +362,24 @@ export default function ProductDetail() {
   };
 
   const handleShare = async () => {
+    const url = new URL(window.location.href);
+    if (currentVariant?.id) {
+      url.searchParams.set('variant', currentVariant.id);
+    }
+    const shareUrl = url.toString();
+
     const shareData = {
       title: product?.productName || 'SecondEye Eyewear',
-      text: `Check out this frame on SecondEye!`,
-      url: window.location.href,
+      text: `Check out ${product?.productName ? `${product.productName} in ${currentVariant?.color || 'this frame'}` : 'this frame'} on SecondEye!`,
+      url: shareUrl,
     };
 
     try {
       if (navigator.share) {
         await navigator.share(shareData);
       } else {
-        await navigator.clipboard.writeText(window.location.href);
-        toast('Link copied to clipboard!', {
+        await navigator.clipboard.writeText(shareUrl);
+        toast('Variant link copied to clipboard!', {
           style: { background: '#3D0324', color: '#FFFFFF', border: 'none' }
         });
       }
@@ -903,7 +981,7 @@ export default function ProductDetail() {
                     return (
                       <button
                         key={variant.id}
-                        onClick={() => { setSelectedVariantId(variant.id); setMainImage(null); }}
+                        onClick={() => handleSelectVariant(variant)}
                         className={`w-8 h-8 rounded-full transition-all relative ${
                           currentVariant?.id === variant.id
                             ? 'ring-2 ring-offset-2 ring-[#5A0A2B] scale-110'

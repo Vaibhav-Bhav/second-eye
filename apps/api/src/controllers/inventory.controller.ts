@@ -19,8 +19,8 @@ export async function listInventory(req: Request, res: Response, next: NextFunct
     let query = supabaseAdmin
       .from('product_variants')
       .select(`
-        id, sku, color,
-        products!inner(product_name, model_number, category_id, brand_id),
+        id, sku, color, product_id,
+        products!inner(id, product_name, model_number, category_id, brand_id),
         branch_inventory(id, branch_id, available_quantity, reserved_quantity, branches!branch_inventory_branch_id_fkey(branch_name))
       `, { count: 'exact' });
 
@@ -58,11 +58,14 @@ export async function listInventory(req: Request, res: Response, next: NextFunct
     
     data?.forEach((variant: any) => {
       const inventory = variant.branch_inventory || [];
+      const productId = variant.product_id || variant.products?.id;
+
       if (branchFilter) {
         const bi = inventory.find((i: any) => i.branch_id === branchFilter);
         items.push({
           id: bi?.id || null, // null if no inventory record exists yet!
           variant_id: variant.id,
+          product_id: productId,
           sku: variant.sku,
           color: variant.color,
           product_name: variant.products?.product_name,
@@ -77,6 +80,7 @@ export async function listInventory(req: Request, res: Response, next: NextFunct
           items.push({
             id: null,
             variant_id: variant.id,
+            product_id: productId,
             sku: variant.sku,
             color: variant.color,
             product_name: variant.products?.product_name,
@@ -91,6 +95,7 @@ export async function listInventory(req: Request, res: Response, next: NextFunct
             items.push({
               id: bi.id,
               variant_id: variant.id,
+              product_id: productId,
               sku: variant.sku,
               color: variant.color,
               product_name: variant.products?.product_name,

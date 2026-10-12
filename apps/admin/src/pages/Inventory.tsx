@@ -9,6 +9,7 @@ import { useAuth } from '../contexts/AuthContext';
 import type { InventoryTransaction } from '@secondeye/types';
 import { formatCurrencyINR } from '@secondeye/utils';
 import type { z } from 'zod';
+import QrLabelModal, { type QrLabelItem } from '../components/products/QrLabelModal';
 
 type AdjustmentForm = z.infer<typeof inventoryAdjustmentSchema>;
 type ReceiveForm = z.infer<typeof stockReceiveSchema>;
@@ -18,6 +19,7 @@ interface InventoryRow {
   branch_id: string | null;
   branch_name: string;
   variant_id: string;
+  product_id?: string;
   sku: string;
   color: string;
   product_name: string;
@@ -38,6 +40,8 @@ export default function Inventory() {
   const [statusFilter, setStatusFilter] = useState<'' | 'active' | 'inactive' | 'archived'>('active');
   const [page, setPage] = useState(1);
   const [modal, setModal] = useState<{ type: 'receive' | 'adjust' | 'history'; item?: InventoryRow } | null>(null);
+  const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [qrLabelItems, setQrLabelItems] = useState<QrLabelItem[]>([]);
 
   // Debounce search input
   useEffect(() => {
@@ -91,6 +95,22 @@ export default function Inventory() {
   const items: any[] = Array.isArray(data) ? data : (data?.items ?? (data as any)?.data?.items ?? []);
   const total = Array.isArray(data) ? data.length : (data?.total ?? (data as any)?.data?.total ?? 0);
 
+  const openQrModalForInventoryItems = (targetItems: InventoryRow[]) => {
+    const labelItems: QrLabelItem[] = targetItems
+      .filter((it) => it.variant_id || (it as any).variantId)
+      .map((item) => ({
+        productId: item.product_id || (item as any).productId || '',
+        productName: item.product_name || (item as any).productName || 'Spectacle Frame',
+        variantId: item.variant_id || (item as any).variantId,
+        color: item.color || 'Standard',
+        sku: item.sku || `${item.model_number}-${item.color}`,
+        sellingPrice: item.selling_price,
+      }));
+    if (labelItems.length === 0) return;
+    setQrLabelItems(labelItems);
+    setQrModalOpen(true);
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -100,7 +120,16 @@ export default function Inventory() {
             {total} item{total !== 1 ? 's' : ''} total
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="btn-secondary text-sm !bg-emerald-50 !border-emerald-200 !text-emerald-800 hover:!bg-emerald-100 flex items-center gap-1.5"
+            onClick={() => openQrModalForInventoryItems(items)}
+            title="Print QR labels for listed inventory items"
+          >
+            <span>🏷️</span>
+            <span>Print QR Labels</span>
+          </button>
           <button className="btn-primary text-sm" onClick={() => setModal({ type: 'receive' })}>
             📦 Receive Stock
           </button>
@@ -209,14 +238,24 @@ export default function Inventory() {
                       </td>
                       <td className="px-5 py-3 text-center text-neutral-600">{reserved}</td>
                       <td className="px-5 py-3 text-right">
-                        <button
-                          className="btn-ghost text-xs !px-2 !py-1"
-                          onClick={() => setModal({ type: 'history', item })}
-                          disabled={!item.id}
-                          title={!item.id ? 'No transactions yet' : ''}
-                        >
-                          History
-                        </button>
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            className="btn-ghost text-xs !px-2 !py-1 text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50"
+                            onClick={() => openQrModalForInventoryItems([item])}
+                            title="Print QR sticker tag for this variant"
+                          >
+                            🏷️ QR
+                          </button>
+                          <button
+                            className="btn-ghost text-xs !px-2 !py-1"
+                            onClick={() => setModal({ type: 'history', item })}
+                            disabled={!item.id}
+                            title={!item.id ? 'No transactions yet' : ''}
+                          >
+                            History
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -246,6 +285,13 @@ export default function Inventory() {
       {modal?.type === 'history' && modal.item && (
         <TransactionHistoryModal item={modal.item} onClose={() => setModal(null)} />
       )}
+
+      {/* In-Store QR Label Print Modal */}
+      <QrLabelModal
+        isOpen={qrModalOpen}
+        onClose={() => setQrModalOpen(false)}
+        items={qrLabelItems}
+      />
     </div>
   );
 }
