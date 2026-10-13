@@ -11,6 +11,7 @@ export interface QrLabelItem {
   sku: string;
   sellingPrice?: number;
   mrp?: number;
+  brandName?: string;
 }
 
 interface QrLabelModalProps {
@@ -306,19 +307,36 @@ function LabelCard({
     ? `${cleanBase}/products/${item.productId}?variant=${encodeURIComponent(variantParam)}`
     : `${cleanBase}/products/${item.productId}`;
 
+  // Dynamic brand name detection
+  const brandRaw = (item.brandName || '').trim();
+  const isSpecsAir =
+    brandRaw.toLowerCase().includes('specs air') ||
+    brandRaw.toLowerCase().includes('specsair') ||
+    item.productName.toLowerCase().includes('specs air') ||
+    item.sku.toLowerCase().startsWith('sa-');
+
+  const displayBrand = isSpecsAir
+    ? 'SPECS AIR'
+    : brandRaw
+    ? brandRaw.toUpperCase()
+    : 'SECONDEYE';
+
+  // Highlighted price badge: ₹999 for Specs Air, ₹1,999 for SecondEye / default
+  const displayPrice = isSpecsAir ? '₹999' : '₹1,999';
+
   return (
     <div
       className={`label-tag-box bg-white text-black flex flex-col items-center justify-between select-none ${
         isPrint
           ? 'print-box'
-          : 'w-[145px] h-[145px] p-2 rounded-xl shadow-md border border-neutral-300 relative transition-transform hover:scale-105'
+          : 'w-[145px] h-[160px] p-2 rounded-xl shadow-md border border-neutral-300 relative transition-transform hover:scale-105'
       }`}
       style={
         isPrint
           ? {
               width: '35mm',
               height: '35mm',
-              padding: '1.2mm 1.5mm',
+              padding: '1mm 1.2mm',
               boxSizing: 'border-box',
               display: 'flex',
               flexDirection: 'column',
@@ -331,13 +349,13 @@ function LabelCard({
           : undefined
       }
     >
-      {/* Top Header */}
+      {/* Top Header - Dynamic Brand Name */}
       <div className="w-full text-center leading-none pt-0.5">
         <span
-          className="font-extrabold uppercase tracking-wider block text-black"
+          className="font-extrabold uppercase tracking-wider block text-black truncate"
           style={{ fontSize: isPrint ? '6.8pt' : '8.8px', letterSpacing: '0.06em' }}
         >
-          SECONDEYE
+          {displayBrand}
         </span>
       </div>
 
@@ -345,7 +363,7 @@ function LabelCard({
       <div className="flex items-center justify-center my-auto">
         <QRCodeSVG
           value={qrUrl}
-          size={isPrint ? 74 : 70}
+          size={isPrint ? 62 : 62}
           level="M"
           includeMargin={false}
           fgColor="#000000"
@@ -353,12 +371,12 @@ function LabelCard({
         />
       </div>
 
-      {/* Bottom Details (Retail Tag Info) */}
+      {/* Bottom Details (Retail Tag Info & High-Contrast Price Badge) */}
       <div className="w-full text-center leading-tight flex flex-col items-center justify-end pb-0.5">
         {/* Product Name */}
         <p
           className="font-bold text-black uppercase truncate w-full"
-          style={{ fontSize: isPrint ? '5.6pt' : '8px', maxHeight: '1.2em' }}
+          style={{ fontSize: isPrint ? '5.2pt' : '7.6px', maxHeight: '1.2em' }}
           title={item.productName}
         >
           {item.productName}
@@ -367,7 +385,7 @@ function LabelCard({
         {/* Color & Size */}
         <p
           className="font-semibold text-black truncate w-full"
-          style={{ fontSize: isPrint ? '5pt' : '7.2px' }}
+          style={{ fontSize: isPrint ? '4.6pt' : '6.8px' }}
         >
           {item.color} {item.frameSize ? `• ${item.frameSize}` : ''}
         </p>
@@ -375,10 +393,30 @@ function LabelCard({
         {/* SKU */}
         <p
           className="font-mono font-bold text-black tracking-tight truncate w-full"
-          style={{ fontSize: isPrint ? '5pt' : '7.2px' }}
+          style={{ fontSize: isPrint ? '4.6pt' : '6.8px' }}
         >
           {item.sku}
         </p>
+
+        {/* High-Contrast Bold Price Badge */}
+        <div className="w-full mt-0.5 flex items-center justify-center">
+          <span
+            className="font-black tracking-wide inline-block text-center rounded"
+            style={{
+              fontSize: isPrint ? '6.2pt' : '8.2px',
+              lineHeight: 1.1,
+              padding: isPrint ? '0.3mm 1.5mm' : '1px 5px',
+              backgroundColor: '#000000',
+              color: '#ffffff',
+              fontWeight: 900,
+              border: '1px solid #000000',
+              WebkitPrintColorAdjust: 'exact',
+              printColorAdjust: 'exact',
+            }}
+          >
+            {displayPrice}
+          </span>
+        </div>
       </div>
     </div>
   );

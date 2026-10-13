@@ -330,22 +330,24 @@ function ReviewModal({
           {items.map((item: any, idx: number) => {
             const productName = item.productName || item.product_variants?.products?.name || item.product_variants?.products?.product_name || 'Eyewear Frame';
             const lensPackage = item.lensPackage || item.lens_packages?.name || item.lens_options?.name || item.lens_options?.lens_name || 'Frame Only';
-            const rx = item.prescription || item.prescriptions || {};
+            const rx = item.prescription || item.prescriptions || item.lens_customization?.prescription || item.lens_customization?.prescription_data || item.prescription_data || {};
+            const rxData = rx.prescription_data || rx.details || item.lens_customization?.prescription_data || item.lens_customization?.prescription || (typeof rx === 'object' && rx !== null ? rx : {});
 
             // Extract OD / OS values for this specific item
-            const odSph = rx.odSph ?? rx.od_sph ?? rx.details?.odSph ?? '0.00';
-            const odCyl = rx.odCyl ?? rx.od_cyl ?? rx.details?.odCyl ?? '0.00';
-            const odAxis = rx.odAxis ?? rx.od_axis ?? rx.details?.odAxis ?? '-';
-            const odAdd = rx.odAdd ?? rx.od_add ?? rx.details?.odAdd ?? '-';
+            const odSph = rxData.odSph ?? rxData.od_sph ?? rx.odSph ?? rx.od_sph ?? '0.00';
+            const odCyl = rxData.odCyl ?? rxData.od_cyl ?? rx.odCyl ?? rx.od_cyl ?? '0.00';
+            const odAxis = rxData.odAxis ?? rxData.od_axis ?? rx.odAxis ?? rx.od_axis ?? '-';
+            const odAdd = rxData.odAdd ?? rxData.od_add ?? rx.odAdd ?? rx.od_add ?? '-';
 
-            const osSph = rx.osSph ?? rx.os_sph ?? rx.details?.osSph ?? '0.00';
-            const osCyl = rx.osCyl ?? rx.os_cyl ?? rx.details?.osCyl ?? '0.00';
-            const osAxis = rx.osAxis ?? rx.os_axis ?? rx.details?.osAxis ?? '-';
-            const osAdd = rx.osAdd ?? rx.os_add ?? rx.details?.osAdd ?? '-';
+            const osSph = rxData.osSph ?? rxData.os_sph ?? rx.osSph ?? rx.os_sph ?? '0.00';
+            const osCyl = rxData.osCyl ?? rxData.os_cyl ?? rx.osCyl ?? rx.os_cyl ?? '0.00';
+            const osAxis = rxData.osAxis ?? rxData.os_axis ?? rx.osAxis ?? rx.os_axis ?? '-';
+            const osAdd = rxData.osAdd ?? rxData.os_add ?? rx.osAdd ?? rx.os_add ?? '-';
 
-            const pd = rx.pd ?? rx.details?.pd ?? '-';
-            const fileUrl = rx.imageUrl || rx.image_url || rx.fileUrl || rx.file_url;
-            const pType = item.prescription_type || rx.prescription_type || rx.type;
+            const rawPd = rxData.pd ?? rx.pd;
+            const pd = rawPd && String(rawPd).trim() !== '' && String(rawPd) !== '0' && String(rawPd) !== '-' ? String(rawPd) : null;
+            const fileUrl = rx.imageUrl || rx.image_url || rx.fileUrl || rx.file_url || item.prescription_file_url || rxData.imageUrl || rxData.image_url || rxData.fileUrl || rxData.file_url;
+            const pType = item.prescription_type || rx.prescription_type || rx.type || rxData.prescription_type;
             const isSubmitLater = pType === 'later' || item.prescription_status === 'Pending Submission';
             const isNotApplicable = item.prescription_status === 'Not Applicable' && !item.lens_packages && !item.lens_options && !item.prescription_id && !rx.id;
 
@@ -377,31 +379,6 @@ function ReviewModal({
                   </div>
                 </div>
 
-                {/* Extracted Power Details Box (Only for Uploaded Prescriptions with AI OCR details) */}
-                {(() => {
-                  const isUploadPrescription = pType === 'upload' || item.prescriptions?.prescription_type === 'upload' || item.prescription?.prescription_type === 'upload' || rx.prescription_type === 'upload' || rx.type === 'upload';
-                  const rxDetails = item.prescriptions?.details || item.prescription?.details || rx.details || (typeof rx === 'object' && rx !== null && (rx.odSph !== undefined || rx.osSph !== undefined || rx.od_sph !== undefined) ? rx : null);
-                  
-                  if (!isUploadPrescription || !rxDetails || (!rxDetails.odSph && !rxDetails.osSph && !rxDetails.od_sph && !rxDetails.os_sph)) return null;
-
-                  return (
-                    <div className="p-4 bg-amber-50 rounded-lg border border-amber-100 text-sm text-amber-950 shadow-sm">
-                      <h4 className="font-semibold mb-2 text-[#3B0B24]">Extracted Power Details</h4>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                          <span className="font-medium text-amber-900">OD (Right):</span> SPH {rxDetails.odSph ?? rxDetails.od_sph ?? '0.00'} | CYL {rxDetails.odCyl ?? rxDetails.od_cyl ?? '0.00'} | AXIS {rxDetails.odAxis ?? rxDetails.od_axis ?? '0'}
-                        </div>
-                        <div>
-                          <span className="font-medium text-amber-900">OS (Left):</span> SPH {rxDetails.osSph ?? rxDetails.os_sph ?? '0.00'} | CYL {rxDetails.osCyl ?? rxDetails.os_cyl ?? '0.00'} | AXIS {rxDetails.osAxis ?? rxDetails.os_axis ?? '0'}
-                        </div>
-                      </div>
-                      {rxDetails.pd && (
-                        <div className="mt-2"><span className="font-medium text-amber-900">PD:</span> {rxDetails.pd} mm</div>
-                      )}
-                    </div>
-                  );
-                })()}
-
                 {/* Case 1: Submit Power Later */}
                 {isSubmitLater && (
                   <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-4 space-y-2">
@@ -417,12 +394,21 @@ function ReviewModal({
                   </div>
                 )}
 
-                {/* Case 2: Manual Optical Power Chart */}
-                {!isSubmitLater && !fileUrl && !isNotApplicable && (
+                {/* Case 2: Optical Power Table (Shown for both manual input & uploaded documents decoded by AI) */}
+                {!isSubmitLater && !isNotApplicable && (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <h4 className="text-xs uppercase tracking-wider font-bold text-neutral-700">Optical Power Chart (OD / OS)</h4>
-                      {pd && pd !== '-' && (
+                      <div className="flex items-center gap-2">
+                        <h4 className="text-xs uppercase tracking-wider font-bold text-neutral-700">
+                          {fileUrl ? 'Digitized Optical Power Table (OD / OS)' : 'Optical Power Chart (OD / OS)'}
+                        </h4>
+                        {fileUrl && (
+                          <span className="text-[10px] font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded border border-emerald-200">
+                            AI / Lab Verified
+                          </span>
+                        )}
+                      </div>
+                      {pd && (
                         <span className="text-xs font-semibold text-[#3B0B24] bg-rose-50 px-2 py-0.5 rounded border border-rose-100">
                           PD: {pd} mm
                         </span>
@@ -461,9 +447,9 @@ function ReviewModal({
                   </div>
                 )}
 
-                {/* Case 3: File Upload Preview */}
+                {/* Case 3: File Upload Preview (Displayed directly below the digitized power table) */}
                 {fileUrl && (
-                  <div className="space-y-2">
+                  <div className="space-y-2 pt-1">
                     <div className="flex items-center justify-between">
                       <h4 className="text-xs uppercase tracking-wider font-bold text-neutral-700">Uploaded Prescription Document</h4>
                       <a

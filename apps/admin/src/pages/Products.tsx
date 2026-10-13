@@ -74,6 +74,18 @@ export default function Products() {
   const openQrModalForProducts = (targetProducts: any[]) => {
     const labelItems: QrLabelItem[] = [];
     for (const p of targetProducts) {
+      const brandObj = brands.find((b: any) => b.id === (p.brandId || p.brand_id));
+      const brandName =
+        p.brandName ||
+        p.brand_name ||
+        p.brands?.name ||
+        p.brands?.brand_name ||
+        p.brand?.name ||
+        p.brand?.brand_name ||
+        brandObj?.name ||
+        brandObj?.brand_name ||
+        '';
+
       const variants = p.variants || p.product_variants || [];
       for (const v of variants) {
         const vId = v.id || v.variant_id;
@@ -81,6 +93,7 @@ export default function Products() {
         labelItems.push({
           productId: p.id,
           productName: p.productName || p.product_name || 'Spectacle Frame',
+          brandName: brandName,
           variantId: vId,
           color: v.color || 'Standard',
           frameSize: v.frameSize || v.frame_size || '',

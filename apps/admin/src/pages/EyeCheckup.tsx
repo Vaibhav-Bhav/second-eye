@@ -220,7 +220,7 @@ export default function EyeCheckup() {
       `*Optical Powers:*\n` +
       `• Right Eye (OD): SPH ${savedRx.sphOd || '0.00'} | CYL ${savedRx.cylOd || '0.00'} | AXIS ${savedRx.axisOd ? `${savedRx.axisOd}°` : '0°'} | ADD ${savedRx.addOd || '+0.00'}\n` +
       `• Left Eye (OS): SPH ${savedRx.sphOs || '0.00'} | CYL ${savedRx.cylOs || '0.00'} | AXIS ${savedRx.axisOs ? `${savedRx.axisOs}°` : '0°'} | ADD ${savedRx.addOs || '+0.00'}\n` +
-      `• Pupillary Distance (PD): ${savedRx.pd || '64'} mm\n\n` +
+      (savedRx.pd ? `• Pupillary Distance (PD): ${savedRx.pd} mm\n\n` : '\n') +
       (savedRx.notes ? `*Clinical Notes:* ${savedRx.notes}\n\n` : '') +
       `Your prescription is safely saved with us! Show this message in-store or visit secondeye.co anytime to order your frames & lenses.`
     : '';
@@ -473,7 +473,7 @@ export default function EyeCheckup() {
               <input
                 type="text"
                 className="input font-mono font-bold"
-                placeholder="64"
+                placeholder="e.g. 62"
                 {...register('pd')}
               />
             </div>
@@ -562,7 +562,7 @@ export default function EyeCheckup() {
                       <td className="py-1">{savedRx.cylOd || '0.00'}</td>
                       <td className="py-1">{savedRx.axisOd ? `${savedRx.axisOd}°` : '0°'}</td>
                       <td className="py-1">{savedRx.addOd || '+0.00'}</td>
-                      <td className="py-1" rowSpan={2}>{savedRx.pd || '64'}</td>
+                      <td className="py-1" rowSpan={2}>{savedRx.pd ? `${savedRx.pd} mm` : '—'}</td>
                     </tr>
                     <tr>
                       <td className="text-left py-1 font-sans font-bold text-[#3B0B24]">OS</td>

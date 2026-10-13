@@ -38,9 +38,13 @@ export function renderTaxInvoiceHtml(order: any): string {
     ).toString().trim().toLowerCase();
 
     let gstPercentage = 5;
+    const rawGst = Number(item.gst_rate ?? item.gstRate ?? item.lens_customization?.gst_rate);
+    const rawCustGst = Number(item.lens_customization?.gst_rate);
     if (
-      Number(item.gst_rate) === 18 ||
-      Number(item.lens_customization?.gst_rate) === 18 ||
+      rawGst === 18 ||
+      rawGst === 0.18 ||
+      rawCustGst === 18 ||
+      rawCustGst === 0.18 ||
       itemCategory === 'sunglasses' ||
       itemCategory === 'sunglass'
     ) {
@@ -174,8 +178,19 @@ export function renderTaxInvoiceHtml(order: any): string {
   });
 
   const orderDate = new Date(order.created_at || Date.now());
-  const formattedDate = orderDate.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-  const formattedTime = orderDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+  const formattedDate = orderDate.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'Asia/Kolkata',
+  });
+  const formattedTime = orderDate.toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Kolkata',
+  });
 
   const getLogoBase64 = (filename: string, mimeType: string) => {
     const possiblePaths = [

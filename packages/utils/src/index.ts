@@ -41,10 +41,10 @@ export function calculateLineGst(
 } {
   let ratePercent = 5;
   if (typeof categoryOrRate === 'number') {
-    ratePercent = categoryOrRate === 18 ? 18 : 5;
+    ratePercent = (categoryOrRate === 18 || categoryOrRate === 0.18) ? 18 : 5;
   } else if (typeof categoryOrRate === 'string') {
     const cat = categoryOrRate.trim().toLowerCase();
-    ratePercent = (cat === 'sunglasses' || cat === 'sunglass') ? 18 : 5;
+    ratePercent = (cat === 'sunglasses' || cat === 'sunglass' || cat === '18' || cat === '18%') ? 18 : 5;
   }
   const rateMultiplier = 1 + ratePercent / 100;
   const basePrice = inclusivePrice / rateMultiplier;

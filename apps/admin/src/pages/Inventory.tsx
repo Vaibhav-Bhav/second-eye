@@ -101,6 +101,7 @@ export default function Inventory() {
       .map((item) => ({
         productId: item.product_id || (item as any).productId || '',
         productName: item.product_name || (item as any).productName || 'Spectacle Frame',
+        brandName: (item as any).brand_name || (item as any).brandName || (item as any).brand || '',
         variantId: item.variant_id || (item as any).variantId,
         color: item.color || 'Standard',
         sku: item.sku || `${item.model_number}-${item.color}`,

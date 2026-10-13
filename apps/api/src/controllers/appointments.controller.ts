@@ -141,12 +141,17 @@ export async function createAppointment(req: Request, res: Response, next: NextF
         </div>
       `;
 
-      await resend.emails.send({
-        from: 'SecondEye Optical <onboarding@resend.dev>',
+      const { data: ownerEmailData, error: ownerEmailErr } = await resend.emails.send({
+        from: 'SecondEye Opticals <appointments@secondeye.in>',
         to: 'secondeye.co@gmail.com',
         subject: `[NEW EYE TEST BOOKING] ${patientName} - ${requestedDate}`,
         html: ownerEmailHtml,
       });
+      if (ownerEmailErr) {
+        console.error('[Email] Failed to alert owner via email:', ownerEmailErr);
+      } else {
+        console.log('[Email] Alerted owner of new eye test booking id:', ownerEmailData?.id);
+      }
     } catch (emailErr) {
       console.error('[Email] Failed to alert owner via email:', emailErr);
     }
@@ -227,12 +232,17 @@ export async function createAppointment(req: Request, res: Response, next: NextF
           </div>
         `;
 
-        await resend.emails.send({
-          from: 'SecondEye Optical <onboarding@resend.dev>',
+        const { data: custEmailData, error: custEmailErr } = await resend.emails.send({
+          from: 'SecondEye Opticals <appointments@secondeye.in>',
           to: patientEmail,
           subject: 'Your In-Store Eye Test is Scheduled at SecondEye!',
           html: customerEmailHtml,
         });
+        if (custEmailErr) {
+          console.error('[Email] Failed to send customer confirmation email:', custEmailErr);
+        } else {
+          console.log('[Email] Sent eye test confirmation to customer id:', custEmailData?.id);
+        }
       } catch (custEmailErr) {
         console.error('[Email] Failed to send customer confirmation email:', custEmailErr);
       }

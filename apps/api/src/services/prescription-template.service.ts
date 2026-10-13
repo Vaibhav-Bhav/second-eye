@@ -449,7 +449,7 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
             <td class="power-val">${data.axisOd ? `${data.axisOd}°` : '0°'}</td>
             <td class="power-val">${data.addOd || '+0.00'}</td>
             <td class="pd-cell" rowspan="2">
-              ${data.pd ? `${data.pd} mm` : '64 mm'}
+              ${data.pd ? `${data.pd} mm` : '—'}
             </td>
           </tr>
           <tr>

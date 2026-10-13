@@ -191,7 +191,8 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
         const totalPrice = unitPrice * quantity;
         totalGross += totalPrice;
 
-        appliedGstRate = Number(item.gst_rate ?? item.gstRate) === 18 ? 18 : 5;
+        const rawCustomGst = Number(item.gst_rate ?? item.gstRate);
+        appliedGstRate = (rawCustomGst === 18 || rawCustomGst === 0.18) ? 18 : 5;
         const lineTax = calculateLineGst(totalPrice, appliedGstRate, true);
         totalBaseAmount += lineTax.basePrice;
         totalExtractedCgst += lineTax.cgst;
@@ -237,8 +238,11 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
         const cat = prod?.categories ? (Array.isArray(prod.categories) ? prod.categories[0] : prod.categories) : null;
         categoryName = cat?.category_name || item.category || '';
 
-        if (Number(item.gst_rate ?? item.gstRate) === 18 || Number(item.gst_rate ?? item.gstRate) === 5) {
-          appliedGstRate = Number(item.gst_rate ?? item.gstRate);
+        const rawCatalogGst = Number(item.gst_rate ?? item.gstRate);
+        if (rawCatalogGst === 18 || rawCatalogGst === 0.18) {
+          appliedGstRate = 18;
+        } else if (rawCatalogGst === 5 || rawCatalogGst === 0.05) {
+          appliedGstRate = 5;
         } else {
           appliedGstRate = getGstRatePercentForCategory(categoryName);
         }
@@ -626,13 +630,19 @@ export async function shareInvoice(req: Request, res: Response, next: NextFuncti
 
       const html = renderTaxInvoiceHtml(order);
 
-      await resend.emails.send({
-        from: 'SecondEye <onboarding@resend.dev>',
+      const { data: emailData, error: emailErr } = await resend.emails.send({
+        from: 'SecondEye Opticals <invoices@secondeye.in>',
         to: customerEmail,
         subject: 'Tax Invoice - ' + order.order_number,
         html,
       });
-      console.log('[Email] Offline invoice sent to', customerEmail);
+
+      if (emailErr) {
+        console.error('[Resend Error] Invoice email dispatch failed:', emailErr);
+        throw new ApiError(500, 'EMAIL_SEND_ERROR', `Resend email failed: ${emailErr.message}`);
+      }
+
+      console.log('[Email] Offline invoice sent to', customerEmail, 'id:', emailData?.id);
     }
 
     // 5. Return success with whatsappUrl and invoiceUrl

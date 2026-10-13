@@ -321,13 +321,17 @@ export async function sendOrderConfirmationEmails(orderId: string) {
         </html>
       `;
 
-      await resend.emails.send({
+      const { data: custData, error: custErr } = await resend.emails.send({
         from: 'SecondEye Opticals <orders@secondeye.in>',
         to: recipientEmail,
         subject: `Order Confirmed: #${orderNumber} - SecondEye Opticals`,
         html: customerHtml,
       });
-      console.log(`[Resend] Customer order confirmation sent to ${recipientEmail} for order #${orderNumber}`);
+      if (custErr) {
+        console.error('[Resend Error] Customer order confirmation failed:', custErr);
+      } else {
+        console.log(`[Resend] Customer order confirmation sent to ${recipientEmail} for order #${orderNumber}, id:`, custData?.id);
+      }
     }
 
     // ── 2. Admin / Owner Alert Email ──
@@ -378,13 +382,17 @@ export async function sendOrderConfirmationEmails(orderId: string) {
       </html>
     `;
 
-    await resend.emails.send({
+    const { data: ownerData, error: ownerErr } = await resend.emails.send({
       from: 'SecondEye OMS Alert <alerts@secondeye.in>',
       to: OWNER_EMAIL,
       subject: `🚨 [NEW ORDER] #${orderNumber} - ₹${grandTotal.toLocaleString('en-IN')} (${paymentMethodDisplay})`,
       html: adminHtml,
     });
-    console.log(`[Resend] Owner alert email sent to ${OWNER_EMAIL} for order #${orderNumber}`);
+    if (ownerErr) {
+      console.error('[Resend Error] Owner alert email failed:', ownerErr);
+    } else {
+      console.log(`[Resend] Owner alert email sent to ${OWNER_EMAIL} for order #${orderNumber}, id:`, ownerData?.id);
+    }
   } catch (err: any) {
     console.error('[Resend Error] Failed to send order emails:', err.message);
   }

@@ -23,13 +23,38 @@ export async function generateInvoice(
   igst: number;
   totalGst: number;
 }> {
-  // Determine next invoice sequence number
+  // Determine next invoice sequence number dynamically
+  const year = new Date().getFullYear();
   const { count } = await supabaseAdmin
     .from('invoices')
-    .select('id', { count: 'exact', head: true });
+    .select('*', { count: 'exact', head: true });
 
-  const sequence = (count ?? 0) + 1;
-  const invoiceNumber = generateInvoiceNumber(sequence);
+  let nextNumber = String((count || 0) + 1).padStart(6, '0');
+  let invoiceNumber = `INV-${year}-${nextNumber}`;
+
+  // Collision safety: if count is offset by pre-seeded or deleted rows
+  const { data: existing } = await supabaseAdmin
+    .from('invoices')
+    .select('invoice_number')
+    .eq('invoice_number', invoiceNumber)
+    .maybeSingle();
+
+  if (existing) {
+    const { data: latestInvoices } = await supabaseAdmin
+      .from('invoices')
+      .select('invoice_number')
+      .like('invoice_number', `INV-${year}-%`)
+      .order('invoice_number', { ascending: false })
+      .limit(1);
+
+    if (latestInvoices && latestInvoices.length > 0) {
+      const match = latestInvoices[0].invoice_number.match(/INV-\d{4}-(\d+)/);
+      if (match) {
+        const nextSeq = parseInt(match[1], 10) + 1;
+        invoiceNumber = `INV-${year}-${String(nextSeq).padStart(6, '0')}`;
+      }
+    }
+  }
 
   // Calculate GST split
   const gst = taxSplit

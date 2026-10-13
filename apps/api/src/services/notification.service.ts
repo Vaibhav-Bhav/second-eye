@@ -294,12 +294,17 @@ export class NotificationService {
       `;
 
       if (customerEmail && process.env.RESEND_API_KEY && !process.env.RESEND_API_KEY.includes('mock')) {
-        await resend.emails.send({
-          from: 'SecondEye Opticals <appointments@secondeye.co>',
+        const { data: sendData, error: sendErr } = await resend.emails.send({
+          from: 'SecondEye Opticals <appointments@secondeye.in>',
           to: customerEmail,
           subject: `Eye Checkup Appointment Confirmed - SecondEye Opticals`,
           html: customerHtml,
         });
+        if (sendErr) {
+          console.error('[Resend Error] Appointment email failed:', sendErr);
+        } else {
+          console.log('[Email] Appointment email sent to', customerEmail, 'id:', sendData?.id);
+        }
       }
 
       // Owner alert
@@ -318,12 +323,17 @@ export class NotificationService {
       `;
 
       if (process.env.RESEND_API_KEY && !process.env.RESEND_API_KEY.includes('mock')) {
-        await resend.emails.send({
-          from: 'SecondEye System <alerts@secondeye.co>',
+        const { data: alertData, error: alertErr } = await resend.emails.send({
+          from: 'SecondEye System <alerts@secondeye.in>',
           to: OWNER_EMAIL,
           subject: `🚨 New Eye Test Request: ${patientName} (${branchName})`,
           html: ownerHtml,
         });
+        if (alertErr) {
+          console.error('[Resend Error] Appointment owner alert failed:', alertErr);
+        } else {
+          console.log('[Email] Appointment alert sent to owner id:', alertData?.id);
+        }
       }
     } catch (err) {
       console.error('Error sending eye checkup emails:', err);
@@ -399,12 +409,17 @@ export class NotificationService {
       `;
 
       if (process.env.RESEND_API_KEY && !process.env.RESEND_API_KEY.includes('mock')) {
-        await resend.emails.send({
-          from: 'SecondEye Opticals <prescriptions@secondeye.co>',
+        const { data: rxData, error: rxErr } = await resend.emails.send({
+          from: 'SecondEye Opticals <prescriptions@secondeye.in>',
           to: customerEmail,
           subject: `Your Optical Prescription #${prescriptionRef} is Ready`,
           html,
         });
+        if (rxErr) {
+          console.error('[Resend Error] Prescription ready email failed:', rxErr);
+        } else {
+          console.log('[Email] Prescription ready email sent to', customerEmail, 'id:', rxData?.id);
+        }
       } else {
         console.log(`[Email Preview] Prescription ready email would be sent to ${customerEmail}`);
       }
@@ -436,12 +451,17 @@ export class NotificationService {
       `;
 
       if (process.env.RESEND_API_KEY && !process.env.RESEND_API_KEY.includes('mock')) {
-        await resend.emails.send({
-          from: 'SecondEye Opticals <invoices@secondeye.co>',
+        const { data: invData, error: invErr } = await resend.emails.send({
+          from: 'SecondEye Opticals <invoices@secondeye.in>',
           to: customerEmail,
           subject: `GST Tax Invoice - ${invoiceNumber}`,
           html,
         });
+        if (invErr) {
+          console.error('[Resend Error] Offline invoice email failed:', invErr);
+        } else {
+          console.log('[Email] Invoice email sent to', customerEmail, 'id:', invData?.id);
+        }
       } else {
         console.log(`[Email Preview] Invoice email for ${invoiceNumber} would be sent to ${customerEmail}`);
       }
@@ -475,12 +495,17 @@ export class NotificationService {
       `;
 
       if (customerEmail && process.env.RESEND_API_KEY && !process.env.RESEND_API_KEY.includes('mock')) {
-        await resend.emails.send({
-          from: 'SecondEye Opticals <orders@secondeye.co>',
+        const { data: cancelCust, error: cancelErr } = await resend.emails.send({
+          from: 'SecondEye Opticals <orders@secondeye.in>',
           to: customerEmail,
           subject: `Order #${orderNumber} Cancelled - SecondEye Opticals`,
           html: customerHtml,
         });
+        if (cancelErr) {
+          console.error('[Resend Error] Cancellation email to customer failed:', cancelErr);
+        } else {
+          console.log('[Email] Cancellation email sent to', customerEmail, 'id:', cancelCust?.id);
+        }
       }
 
       const ownerHtml = `
@@ -494,12 +519,17 @@ export class NotificationService {
       `;
 
       if (process.env.RESEND_API_KEY && !process.env.RESEND_API_KEY.includes('mock')) {
-        await resend.emails.send({
-          from: 'SecondEye System <alerts@secondeye.co>',
+        const { data: cancelOwner, error: ownerErr } = await resend.emails.send({
+          from: 'SecondEye System <alerts@secondeye.in>',
           to: OWNER_EMAIL,
           subject: `⚠️ Order #${orderNumber} Cancelled`,
           html: ownerHtml,
         });
+        if (ownerErr) {
+          console.error('[Resend Error] Cancellation alert to owner failed:', ownerErr);
+        } else {
+          console.log('[Email] Cancellation alert sent to owner id:', cancelOwner?.id);
+        }
       }
     } catch (err) {
       console.error('Error sending order cancellation emails:', err);

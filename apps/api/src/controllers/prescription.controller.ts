@@ -581,7 +581,7 @@ export async function getPrescriptionPrintHtml(req: Request, res: Response, next
       cylOs: rx.cyl_os || d.cyl_os || d.osCyl || '0.00',
       axisOs: rx.axis_os || d.axis_os || d.osAxis || '0',
       addOs: rx.add_os || d.add_os || d.osAdd || '+0.00',
-      pd: rx.pd || d.pd || '64',
+      pd: rx.pd || d.pd || '',
       notes: rx.notes || d.notes || null,
       autoPrint: req.query.print === 'true',
     });
@@ -713,13 +713,19 @@ Your prescription is safely saved with us! Show this message in-store or visit s
       if (!process.env.RESEND_API_KEY || process.env.RESEND_API_KEY.includes('mock')) {
         console.log(`[Email Preview] Mock Resend API key detected. Prescription ${prescriptionRef} would be sent to ${customerEmail}`);
       } else {
-        await resend.emails.send({
-          from: 'SecondEye Optical <onboarding@resend.dev>',
+        const { data: emailData, error: emailErr } = await resend.emails.send({
+          from: 'SecondEye Opticals <prescriptions@secondeye.in>',
           to: customerEmail,
           subject: `Official Eye Prescription Report - ${prescriptionRef}`,
           html,
         });
-        console.log(`[Email] Prescription ${prescriptionRef} sent to ${customerEmail}`);
+
+        if (emailErr) {
+          console.error('[Resend Error] Prescription email dispatch failed:', emailErr);
+          throw new ApiError(500, 'EMAIL_SEND_ERROR', `Resend email failed: ${emailErr.message}`);
+        }
+
+        console.log(`[Email] Prescription ${prescriptionRef} sent to ${customerEmail}, id:`, emailData?.id);
       }
     }
 
