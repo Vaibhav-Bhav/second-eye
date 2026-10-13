@@ -23,6 +23,7 @@ interface ItemFormValue {
   name?: string;
   price?: number;
   quantity: number;
+  gstRate?: number; // 5 | 18
   hasPrescription: boolean;
   prescription: PrescriptionValues;
 }
@@ -56,6 +57,8 @@ interface VariantOption {
   color?: string;
   sku?: string;
   productName?: string;
+  category?: string;
+  isSunglasses?: boolean;
 }
 
 export default function OfflineBilling() {
@@ -92,6 +95,7 @@ export default function OfflineBilling() {
           name: '',
           price: 0,
           quantity: 1,
+          gstRate: 5,
           hasPrescription: false,
           prescription: {
             odSph: '',
@@ -139,18 +143,22 @@ export default function OfflineBilling() {
     return productsData?.products ?? productsData?.data?.products ?? [];
   }, [productsData]);
 
-  // Flatten all variants from the products into a clean dropdown list (Task 3A)
+  // Flatten all variants from the products into a clean dropdown list with category GST detection
   const variantOptions: VariantOption[] = useMemo(() => {
-    return productsList.flatMap((p: any): VariantOption[] =>
-      (p.product_variants || p.variants || []).map((v: any): VariantOption => ({
+    return productsList.flatMap((p: any): VariantOption[] => {
+      const cat = (p.categoryName || p.category_name || p.categories?.category_name || p.category || '').toLowerCase();
+      const isSunglasses = cat.includes('sunglass');
+      return (p.product_variants || p.variants || []).map((v: any): VariantOption => ({
         id: v.id,
-        label: `${p.product_name || p.name || p.productName || 'Frame'} (${v.color || 'Standard'}) — ₹${v.selling_price ?? v.sellingPrice ?? 0} [SKU: ${v.sku || 'N/A'}]`,
+        label: `${p.product_name || p.name || p.productName || 'Frame'} (${v.color || 'Standard'}) — ₹${v.selling_price ?? v.sellingPrice ?? 0} [SKU: ${v.sku || 'N/A'}]${isSunglasses ? ' (18% GST - Sunglasses)' : ' (5% GST)'}`,
         price: Number(v.selling_price ?? v.sellingPrice ?? 0),
         color: v.color,
         sku: v.sku,
         productName: p.product_name || p.name || p.productName,
-      }))
-    );
+        category: cat,
+        isSunglasses,
+      }));
+    });
   }, [productsList]);
 
   // Variant price lookup map
@@ -162,31 +170,51 @@ export default function OfflineBilling() {
     return map;
   }, [variantOptions]);
 
-  // Live order calculations using useMemo (Fix for multi-row calculation)
-  const { totalPayable, totalQty, gstAmount } = useMemo(() => {
+  // Live order calculations with dynamic per-item GST (18% for sunglasses, 5% for spectacles / lenses)
+  const { totalPayable, totalQty, gstAmount, totalCgst, totalSgst, subtotalExGst } = useMemo(() => {
     let payable = 0;
     let qty = 0;
+    let totalTax = 0;
+    let baseSum = 0;
 
     items.forEach((item) => {
       const itemQty = Number(item.quantity) || 1;
       qty += itemQty;
 
       let itemUnitPrice = 0;
+      let itemGstRate = 5;
+
       if (item.isCustom) {
         itemUnitPrice = Number(item.price) || 0;
+        itemGstRate = Number(item.gstRate) === 18 ? 18 : 5;
       } else if (item.variantId) {
-        // Find variant in loaded catalog options
-        const found = variantOptions.find((v: any) => v.id === item.variantId);
+        const found = variantOptions.find((v: VariantOption) => v.id === item.variantId);
         itemUnitPrice = found ? Number(found.price) : 0;
+        itemGstRate = found?.isSunglasses ? 18 : 5;
       }
 
-      payable += itemUnitPrice * itemQty;
+      const rowGross = itemUnitPrice * itemQty;
+      const rateMultiplier = 1 + itemGstRate / 100;
+      const rowBase = rowGross / rateMultiplier;
+      const rowGst = rowGross - rowBase;
+
+      payable += rowGross;
+      baseSum += rowBase;
+      totalTax += rowGst;
     });
 
-    // 5% GST inclusive calculation: Amount - (Amount / 1.05)
-    const gst = payable > 0 ? Math.round((payable - payable / 1.05) * 100) / 100 : 0;
+    const roundedTax = Math.round(totalTax * 100) / 100;
+    const roundedCgst = Math.round((totalTax / 2) * 100) / 100;
+    const roundedSgst = Math.round((totalTax / 2) * 100) / 100;
 
-    return { totalPayable: payable, totalQty: qty, gstAmount: gst };
+    return {
+      totalPayable: payable,
+      totalQty: qty,
+      gstAmount: roundedTax,
+      totalCgst: roundedCgst,
+      totalSgst: roundedSgst,
+      subtotalExGst: Math.round(baseSum * 100) / 100,
+    };
   }, [items, variantOptions]);
 
   // 3. Offline sale mutation
@@ -270,18 +298,26 @@ export default function OfflineBilling() {
         const qty = Math.max(1, Number(item.quantity || 1));
         const rx = item.hasPrescription ? item.prescription : undefined;
         if (item.isCustom) {
+          const appliedGst = Number(item.gstRate) === 18 ? 18 : 5;
           return {
             is_custom: true,
             name: item.name?.trim() || 'Custom In-Shop Item',
             price: Number(item.price || 0),
             quantity: qty,
+            gst_rate: appliedGst,
+            gstRate: appliedGst,
             prescription: rx,
           };
         } else {
+          const found = variantOptions.find((v) => v.id === item.variantId);
+          const appliedGst = found?.isSunglasses ? 18 : 5;
           return {
             is_custom: false,
             variant_id: item.variantId,
             quantity: qty,
+            gst_rate: appliedGst,
+            gstRate: appliedGst,
+            category: found?.isSunglasses ? 'sunglasses' : 'eyeglasses',
             prescription: rx,
           };
         }
@@ -311,6 +347,7 @@ export default function OfflineBilling() {
           name: '',
           price: 0,
           quantity: 1,
+          gstRate: 5,
           hasPrescription: false,
           prescription: {
             odSph: '',
@@ -509,6 +546,7 @@ export default function OfflineBilling() {
                   name: '',
                   price: 0,
                   quantity: 1,
+                  gstRate: 5,
                   hasPrescription: false,
                   prescription: {
                     odSph: '',
@@ -532,15 +570,21 @@ export default function OfflineBilling() {
             {fields.map((field, index) => {
               const isCustom = Boolean(items[index]?.isCustom);
               const selectedVarId = items[index]?.variantId || '';
+              const foundVariant = !isCustom && selectedVarId ? variantOptions.find((v: VariantOption) => v.id === selectedVarId) : null;
+
               let currentPrice = 0;
+              let rowGstRate = 5;
               if (isCustom) {
                 currentPrice = Number(items[index]?.price || 0);
-              } else if (selectedVarId) {
-                const found = variantOptions.find((v: VariantOption) => v.id === selectedVarId);
-                currentPrice = found ? Number(found.price) : 0;
+                rowGstRate = Number(items[index]?.gstRate) === 18 ? 18 : 5;
+              } else if (foundVariant) {
+                currentPrice = Number(foundVariant.price);
+                rowGstRate = foundVariant.isSunglasses ? 18 : 5;
               }
               const currentQty = Math.max(1, Number(items[index]?.quantity || 1));
               const rowTotal = currentPrice * currentQty;
+              const rowBase = rowTotal / (1 + rowGstRate / 100);
+              const rowGstAmount = rowTotal - rowBase;
               const hasPrescription = Boolean(items[index]?.hasPrescription);
 
               return (
@@ -583,9 +627,14 @@ export default function OfflineBilling() {
                     </div>
 
                     <div className="flex items-center gap-3">
-                      <span className="text-xs font-bold text-neutral-900">
-                        Row Total: <span className="text-primary">{formatCurrencyINR(rowTotal)}</span>
-                      </span>
+                      <div className="text-right">
+                        <span className="text-xs font-bold text-neutral-900 block">
+                          Row Total: <span className="text-primary">{formatCurrencyINR(rowTotal)}</span>
+                        </span>
+                        <span className="text-[10px] text-neutral-500 font-medium">
+                          ({rowGstRate}% GST: {formatCurrencyINR(rowGstAmount)})
+                        </span>
+                      </div>
                       {fields.length > 1 && (
                         <button
                           type="button"
@@ -604,9 +653,22 @@ export default function OfflineBilling() {
                     /* Catalog Variant Selection */
                     <div className="grid gap-3 sm:grid-cols-4 items-end">
                       <div className="sm:col-span-3">
-                        <label className="block text-xs font-medium text-neutral-600 mb-1">
-                          Select Product Variant *
-                        </label>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="block text-xs font-medium text-neutral-600">
+                            Select Product Variant *
+                          </label>
+                          {foundVariant && (
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                foundVariant.isSunglasses
+                                  ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                  : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                              }`}
+                            >
+                              {foundVariant.isSunglasses ? '🕶️ 18% GST (Sunglasses)' : '👓 5% GST (Spectacles)'}
+                            </span>
+                          )}
+                        </div>
                         <select
                           className="input text-sm"
                           {...register(`items.${index}.variantId`, {
@@ -645,8 +707,8 @@ export default function OfflineBilling() {
                     </div>
                   ) : (
                     /* Custom In-Shop Item Inputs */
-                    <div className="grid gap-3 sm:grid-cols-6 items-end">
-                      <div className="sm:col-span-3">
+                    <div className="grid gap-3 sm:grid-cols-12 items-end">
+                      <div className="sm:col-span-5">
                         <label className="block text-xs font-medium text-neutral-600 mb-1">
                           Item Name / Model / Service Description *
                         </label>
@@ -657,9 +719,28 @@ export default function OfflineBilling() {
                           placeholder="e.g. Lens Replacement / Walk-in Ray-Ban Repair"
                         />
                       </div>
+                      <div className="sm:col-span-3">
+                        <label className="block text-xs font-medium text-neutral-600 mb-1">
+                          GST Rate *
+                        </label>
+                        <select
+                          className="input text-sm font-medium"
+                          {...register(`items.${index}.gstRate`, {
+                            valueAsNumber: true,
+                            onChange: (e) => {
+                              const val = Number(e.target.value) || 5;
+                              setValue(`items.${index}.gstRate`, val, { shouldDirty: true, shouldTouch: true, shouldValidate: true });
+                            },
+                          })}
+                          defaultValue={5}
+                        >
+                          <option value={5}>5% (Spectacles / Lenses)</option>
+                          <option value={18}>18% (Sunglasses / Accessories)</option>
+                        </select>
+                      </div>
                       <div className="sm:col-span-2">
                         <label className="block text-xs font-medium text-neutral-600 mb-1">
-                          Price (₹, GST-inclusive) *
+                          Price (₹, Inclusive) *
                         </label>
                         <input
                           type="number"
@@ -676,7 +757,7 @@ export default function OfflineBilling() {
                           step="1"
                         />
                       </div>
-                      <div>
+                      <div className="sm:col-span-2">
                         <label className="block text-xs font-medium text-neutral-600 mb-1">Qty *</label>
                         <input
                           type="number"
@@ -848,12 +929,16 @@ export default function OfflineBilling() {
               <span className="font-semibold text-neutral-800">{totalQty} pcs</span>
             </div>
             <div className="flex justify-between text-neutral-600 text-xs">
-              <span>Extracted GST Component (5% inclusive):</span>
+              <span>Subtotal (Excl. GST):</span>
+              <span className="font-semibold text-neutral-800">{formatCurrencyINR(subtotalExGst)}</span>
+            </div>
+            <div className="flex justify-between text-neutral-600 text-xs">
+              <span>Total Extracted GST:</span>
               <span className="font-semibold text-neutral-800">{formatCurrencyINR(gstAmount)}</span>
             </div>
             <div className="flex justify-between text-neutral-500 text-[11px] pl-2">
-              <span>CGST (2.5%) + SGST (2.5%):</span>
-              <span>{formatCurrencyINR(gstAmount / 2)} each</span>
+              <span>CGST + SGST Split:</span>
+              <span>CGST: {formatCurrencyINR(totalCgst)} | SGST: {formatCurrencyINR(totalSgst)}</span>
             </div>
             <div className="border-t border-neutral-300/60 pt-2 flex justify-between items-center">
               <span className="text-base font-bold text-neutral-900">Total Payable (GST-inclusive):</span>

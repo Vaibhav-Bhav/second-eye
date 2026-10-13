@@ -14,6 +14,7 @@ export async function generateInvoice(
   gstRatePercent: number,
   isIntraState: boolean,
   paymentMethod?: string,
+  taxSplit?: { cgst: number; sgst: number; igst: number; total?: number }
 ): Promise<{
   invoiceId: string;
   invoiceNumber: string;
@@ -31,7 +32,14 @@ export async function generateInvoice(
   const invoiceNumber = generateInvoiceNumber(sequence);
 
   // Calculate GST split
-  const gst = calculateGstSplit(subtotal, gstRatePercent, isIntraState);
+  const gst = taxSplit
+    ? {
+        cgst: Number(taxSplit.cgst.toFixed(2)),
+        sgst: Number(taxSplit.sgst.toFixed(2)),
+        igst: Number(taxSplit.igst.toFixed(2)),
+        total: Number((taxSplit.total ?? (taxSplit.cgst + taxSplit.sgst + taxSplit.igst)).toFixed(2)),
+      }
+    : calculateGstSplit(subtotal, gstRatePercent, isIntraState);
 
   // Insert invoice
   const invoicePayload: any = {

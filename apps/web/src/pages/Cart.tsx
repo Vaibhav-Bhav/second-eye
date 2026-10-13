@@ -192,11 +192,11 @@ export default function Cart() {
 
               <div className="space-y-4 text-sm">
                 <div className="flex justify-between text-gray-500">
-                  <span>Subtotal (Excl. 5% GST)</span>
+                  <span>Subtotal (Excl. GST)</span>
                   <span className="font-medium text-gray-800">{formatCurrencyINR(baseTotal)}</span>
                 </div>
                 <div className="flex justify-between text-gray-500">
-                  <span>GST (5%)</span>
+                  <span>GST (CGST + SGST)</span>
                   <span className="font-medium text-gray-800">{formatCurrencyINR(gstAmount)}</span>
                 </div>
                 <div className="flex justify-between text-gray-500">

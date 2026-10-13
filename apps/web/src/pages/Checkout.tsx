@@ -408,7 +408,8 @@ export default function Checkout() {
   }, [appliedCoupon, cartItems]);
 
   const payableTotal = Math.max(0, inclusiveTotal - couponDiscount);
-  const payableBaseTotal = payableTotal / 1.05;
+  const discountRatio = inclusiveTotal > 0 ? payableTotal / inclusiveTotal : 1;
+  const payableBaseTotal = baseTotal * discountRatio;
   const payableGstAmount = payableTotal - payableBaseTotal;
 
   // ── Remove cart item ──
@@ -1022,7 +1023,7 @@ export default function Checkout() {
 
             <div className="space-y-3 text-sm border-t border-gray-200 pt-5">
               <div className="flex justify-between text-neutral-600">
-                <span>Subtotal (Excl. 5% GST)</span>
+                <span>Subtotal (Excl. GST)</span>
                 <span className="font-medium text-neutral-900">{formatCurrencyINR(payableBaseTotal)}</span>
               </div>
               {couponDiscount > 0 && (
@@ -1032,11 +1033,11 @@ export default function Checkout() {
                 </div>
               )}
               <div className="flex justify-between text-neutral-600">
-                <span>GST (5%)</span>
+                <span>GST (CGST + SGST)</span>
                 <span className="font-medium text-neutral-900">{formatCurrencyINR(payableGstAmount)}</span>
               </div>
               <div className="flex justify-between text-[11px] text-neutral-400 pl-2">
-                <span>CGST (2.5%) + SGST (2.5%)</span>
+                <span>CGST + SGST Breakdown</span>
                 <span>{formatCurrencyINR(payableGstAmount / 2)} each</span>
               </div>
               <div className="flex justify-between text-neutral-600">

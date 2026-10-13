@@ -82,7 +82,7 @@ export default function FilterPanel({ onClose, facets }: { onClose?: () => void;
                 <path d="M1 5L4.5 8.5L13 1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </div>
-            <div className="flex-1 flex justify-between items-center">
+            <div className="flex-1 flex items-center">
               <span className="text-sm font-medium text-[#3A4A52]/70 group-hover:text-[#3A4A52] transition-colors flex items-center">
                 {isColorSection && (
                   <span
@@ -96,16 +96,6 @@ export default function FilterPanel({ onClose, facets }: { onClose?: () => void;
                 )}
                 {option}
               </span>
-              {facets && (
-                <span className="text-xs font-semibold text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">
-                  {param === 'category' ? (facets.categories?.[option] || 0) :
-                   param === 'brand' ? (facets.brands?.[option] || 0) :
-                   param === 'priceRange' ? (facets.priceRanges?.[option] || 0) :
-                   param === 'gender' ? (facets.genders?.[option] || 0) :
-                   param === 'frameShape' ? (facets.frameShapes?.[option] || 0) :
-                   param === 'frameColor' ? (facets.colors?.[option] || 0) : 0}
-                </span>
-              )}
             </div>
           </label>
         ))}

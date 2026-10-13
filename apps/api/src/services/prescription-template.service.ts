@@ -1,3 +1,6 @@
+import fs from 'fs';
+import path from 'path';
+
 export interface PrescriptionPrintData {
   prescriptionNumber: string;
   date: string;
@@ -21,18 +24,52 @@ export interface PrescriptionPrintData {
   autoPrint?: boolean;
 }
 
+/**
+ * Official SecondEye Clinical Examination Slip & Prescription template.
+ * Designed with the brand identity (#5B1B32 burgundy accent, clean typography,
+ * strictly clinical details — NO tax/billing amounts).
+ */
 export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
-  const branchName = data.branchName || 'SecondEye Optical — Flagship Store';
-  const branchAddress = data.branchAddress || 'F.C. Road, Shivajinagar, Pune, Maharashtra 411004';
-  const branchPhone = '+91 7030654027';
+  const clinicName = 'SECOND EYE OPTICALS & CLINIC';
+  const clinicAddress =
+    data.branchAddress ||
+    'Shop No. 3, Neco Garden Society - Tulip, Viman Nagar, Pune, Maharashtra 411014';
+  const clinicMobile = data.branchPhone || '+91 70306 54027';
+  const clinicEmail = 'secondeye.co@gmail.com';
   const optometristName = data.optometristName || 'Dr. Mayur (Senior Optometrist)';
+
+  const getLogoBase64 = (filename: string, mimeType: string) => {
+    const possiblePaths = [
+      path.join(process.cwd(), 'apps', 'api', 'public', filename),
+      path.join(process.cwd(), 'public', filename),
+      path.join(__dirname, '..', '..', 'public', filename),
+      path.join(__dirname, '..', '..', '..', 'public', filename),
+    ];
+
+    for (const p of possiblePaths) {
+      if (fs.existsSync(p)) {
+        try {
+          return `data:${mimeType};base64,${fs.readFileSync(p).toString('base64')}`;
+        } catch {
+          // ignore
+        }
+      }
+    }
+    return '';
+  };
+
+  const headerLogoBase64 =
+    getLogoBase64('logo2.jpg', 'image/jpeg') || getLogoBase64('logo.png', 'image/png');
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Prescription Report - ${data.prescriptionNumber}</title>
+  <title>Eye Examination &amp; Prescription - ${data.prescriptionNumber}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <style>
     * {
       box-sizing: border-box;
@@ -40,109 +77,120 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
       padding: 0;
     }
     body {
-      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
-      color: #1a1a1a;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      color: #1e293b;
       background: #f8fafc;
-      padding: 30px 20px;
+      padding: 30px 16px;
       -webkit-font-smoothing: antialiased;
     }
+    .print-actions {
+      max-width: 820px;
+      margin: 0 auto 16px auto;
+      display: flex;
+      justify-content: flex-end;
+      gap: 12px;
+    }
+    .btn-print {
+      background: #5B1B32;
+      color: #ffffff;
+      border: none;
+      padding: 10px 22px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 2px 8px rgba(91, 27, 50, 0.25);
+      transition: background 0.2s ease;
+    }
+    .btn-print:hover {
+      background: #471225;
+    }
     .sheet {
-      max-width: 800px;
+      max-width: 820px;
       margin: 0 auto;
       background: #ffffff;
       padding: 40px 48px;
       border-radius: 12px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+      box-shadow: 0 4px 24px rgba(15, 23, 42, 0.08);
       border: 1px solid #e2e8f0;
       position: relative;
     }
     .header {
       display: flex;
       justify-content: space-between;
-      align-items: flex-start;
-      border-bottom: 2px solid #3B0B24;
-      padding-bottom: 20px;
+      align-items: center;
+      border-bottom: 2px solid #5B1B32;
+      padding-bottom: 22px;
       margin-bottom: 24px;
     }
-    .brand {
-      display: flex;
-      flex-direction: column;
-    }
-    .brand-title {
-      font-size: 26px;
-      font-weight: 800;
-      color: #3B0B24;
-      letter-spacing: -0.5px;
+    .brand-section {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 16px;
     }
-    .brand-title span {
-      color: #B45309;
+    .brand-logo {
+      height: 60px;
+      width: auto;
+      object-fit: contain;
     }
-    .brand-subtitle {
+    .brand-text h1 {
+      font-size: 20px;
+      font-weight: 800;
+      color: #5B1B32;
+      letter-spacing: 0.5px;
+      line-height: 1.2;
+    }
+    .brand-text p {
       font-size: 11px;
       color: #64748b;
       font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 1.5px;
-      margin-top: 2px;
+      letter-spacing: 1.2px;
+      margin-top: 3px;
     }
-    .branch-info {
+    .clinic-details {
       text-align: right;
-      font-size: 12px;
+      font-size: 11.5px;
       color: #475569;
       line-height: 1.5;
-      max-width: 320px;
+      max-width: 340px;
     }
-    .branch-info strong {
+    .clinic-details strong {
       color: #0f172a;
       display: block;
+      font-size: 12px;
       margin-bottom: 2px;
     }
-
-    .report-banner {
-      background: #FAF5F0;
-      border: 1px solid #F3E8DC;
-      border-left: 5px solid #3B0B24;
+    .doc-title-banner {
+      text-align: center;
+      background: #fdf2f5;
+      border: 1px solid #f9dbe3;
       border-radius: 8px;
       padding: 12px 18px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
       margin-bottom: 24px;
     }
-    .report-title {
+    .doc-title {
       font-size: 15px;
       font-weight: 800;
-      color: #3B0B24;
-      letter-spacing: 0.5px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
+      color: #5B1B32;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
     }
-    .rx-symbol {
-      font-size: 24px;
-      font-weight: 900;
-      color: #3B0B24;
-      font-family: Georgia, serif;
+    .doc-subtitle {
+      font-size: 11px;
+      color: #831843;
+      font-weight: 600;
+      margin-top: 3px;
     }
-    .report-ref {
-      font-size: 12px;
-      color: #64748b;
-    }
-    .report-ref strong {
-      color: #0f172a;
-      font-family: monospace;
-      font-size: 13px;
-    }
-
-    .meta-grid {
+    .metadata-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 16px 24px;
+      gap: 14px 24px;
       background: #f8fafc;
-      padding: 18px 20px;
+      padding: 18px 22px;
       border-radius: 8px;
       border: 1px solid #e2e8f0;
       margin-bottom: 28px;
@@ -152,23 +200,26 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
       flex-direction: column;
     }
     .meta-label {
-      font-size: 11px;
-      font-weight: 600;
+      font-size: 10.5px;
+      font-weight: 700;
       color: #64748b;
       text-transform: uppercase;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.6px;
       margin-bottom: 2px;
     }
     .meta-value {
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 700;
       color: #0f172a;
     }
-
+    .meta-value.mono {
+      font-family: 'JetBrains Mono', monospace;
+      color: #5B1B32;
+    }
     .section-title {
       font-size: 13px;
       font-weight: 800;
-      color: #3B0B24;
+      color: #5B1B32;
       text-transform: uppercase;
       letter-spacing: 0.8px;
       margin-bottom: 10px;
@@ -176,7 +227,6 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
       align-items: center;
       gap: 6px;
     }
-
     .table-container {
       margin-bottom: 24px;
       overflow: hidden;
@@ -189,63 +239,77 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
       text-align: center;
     }
     th {
-      background: #3B0B24;
+      background: #5B1B32;
       color: #ffffff;
-      padding: 10px 12px;
-      font-size: 12px;
+      padding: 11px 12px;
+      font-size: 11.5px;
       font-weight: 700;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.6px;
       text-transform: uppercase;
     }
     td {
-      padding: 12px;
-      font-size: 14px;
+      padding: 13px 12px;
+      font-size: 13.5px;
       border-bottom: 1px solid #e2e8f0;
-      font-weight: 500;
+      font-weight: 600;
       color: #1e293b;
     }
-    tr:nth-child(even) td {
-      background: #f8fafc;
-    }
-    .eye-col {
+    .eye-label-cell {
       text-align: left;
       font-weight: 700;
-      color: #3B0B24;
-      background: #faf5f5 !important;
-      padding-left: 16px;
+      color: #5B1B32;
+      background: #fdf6f8 !important;
+      padding-left: 18px;
     }
     .power-val {
-      font-family: 'Consolas', 'Courier New', monospace;
-      font-weight: 700;
+      font-family: 'JetBrains Mono', monospace;
       font-size: 14px;
+      color: #0f172a;
     }
-
-    .notes-box {
-      background: #fafaf9;
-      border: 1px dashed #d6d3d1;
-      border-radius: 8px;
+    .pd-cell {
+      background: #ffffff !important;
+      vertical-align: middle;
+      font-weight: 800;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 15px;
+      color: #5B1B32;
+      border-left: 1px solid #e2e8f0;
+    }
+    .remarks-box {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-left: 4px solid #5B1B32;
+      border-radius: 6px;
       padding: 14px 18px;
       margin-bottom: 24px;
     }
-    .notes-box p {
-      font-size: 13px;
-      color: #44403c;
-      line-height: 1.5;
-    }
-
-    .notice {
-      background: #eff6ff;
-      border: 1px solid #bfdbfe;
-      border-radius: 6px;
-      padding: 10px 14px;
+    .remarks-title {
       font-size: 11.5px;
-      color: #1e40af;
-      margin-bottom: 32px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
+      font-weight: 700;
+      color: #5B1B32;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
     }
-
+    .remarks-content {
+      font-size: 13px;
+      color: #334155;
+      line-height: 1.6;
+    }
+    .clinical-notice {
+      background: #f8fafc;
+      border: 1px dashed #cbd5e1;
+      border-radius: 6px;
+      padding: 12px 16px;
+      font-size: 11px;
+      color: #475569;
+      line-height: 1.5;
+      margin-bottom: 32px;
+      text-align: center;
+    }
+    .clinical-notice strong {
+      color: #1e293b;
+    }
     .footer {
       display: flex;
       justify-content: space-between;
@@ -253,91 +317,54 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
       padding-top: 16px;
       border-top: 1px solid #e2e8f0;
     }
-    .sign-box {
-      text-align: center;
-      width: 220px;
-    }
-    .sign-line {
-      border-bottom: 1px solid #475569;
-      margin-bottom: 6px;
-      height: 36px;
-    }
-    .sign-title {
-      font-size: 12px;
-      font-weight: 700;
-      color: #0f172a;
-    }
-    .sign-sub {
-      font-size: 11px;
-      color: #64748b;
-    }
-
     .stamp-box {
-      width: 140px;
-      height: 70px;
-      border: 2px dashed #94a3b8;
+      width: 150px;
+      height: 75px;
+      border: 2px dashed #cbd5e1;
       border-radius: 6px;
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 10px;
       color: #94a3b8;
-      font-weight: 600;
+      font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.5px;
+      text-align: center;
+      padding: 4px;
     }
-
-    .watermark {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%) rotate(-30deg);
-      font-size: 100px;
-      font-weight: 900;
-      color: rgba(59, 11, 36, 0.03);
-      letter-spacing: 10px;
-      pointer-events: none;
-      user-select: none;
-      font-family: Georgia, serif;
+    .signature-box {
+      text-align: center;
+      width: 240px;
     }
-
-    .print-actions {
-      max-width: 800px;
-      margin: 0 auto 20px auto;
-      display: flex;
-      justify-content: flex-end;
-      gap: 10px;
+    .sign-line {
+      border-bottom: 1px solid #334155;
+      margin-bottom: 6px;
+      height: 40px;
     }
-    .btn-print {
-      background: #3B0B24;
-      color: #ffffff;
-      border: none;
-      padding: 10px 20px;
-      border-radius: 6px;
-      font-weight: 700;
+    .sign-name {
       font-size: 13px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
+      font-weight: 700;
+      color: #0f172a;
     }
-    .btn-print:hover {
-      background: #2a081a;
+    .sign-role {
+      font-size: 11px;
+      color: #64748b;
+      margin-top: 1px;
     }
-
     @media print {
       body {
         background: #ffffff;
         padding: 0;
       }
+      .print-actions {
+        display: none !important;
+      }
       .sheet {
         box-shadow: none;
         border: none;
-        padding: 0;
+        padding: 20px 24px;
         max-width: 100%;
-      }
-      .print-actions {
-        display: none !important;
       }
     }
   </style>
@@ -350,79 +377,83 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
   </div>
 
   <div class="sheet">
-    <div class="watermark">SECONDEYE</div>
-
     <!-- Header -->
     <div class="header">
-      <div class="brand">
-        <div class="brand-title">SECONDEYE <span>OPTICAL</span></div>
-        <div class="brand-subtitle">Clinical Optometry & Vision Care</div>
+      <div class="brand-section">
+        ${
+          headerLogoBase64
+            ? `<img src="${headerLogoBase64}" alt="Second Eye" class="brand-logo" />`
+            : ''
+        }
+        <div class="brand-text">
+          <h1>${clinicName}</h1>
+          <p>Clinical Optometry &amp; Vision Care</p>
+        </div>
       </div>
-      <div class="branch-info">
-        <strong>${branchName}</strong>
-        ${branchAddress}<br>
-        Phone: ${branchPhone} | Web: secondeye.co
-      </div>
-    </div>
-
-    <!-- Banner -->
-    <div class="report-banner">
-      <div class="report-title">
-        <span class="rx-symbol">℞</span>
-        OFFICIAL EYE EXAMINATION &amp; PRESCRIPTION REPORT (℞)
-      </div>
-      <div class="report-ref">
-        Report Ref: <strong>${data.prescriptionNumber}</strong>
+      <div class="clinic-details">
+        <strong>Viman Nagar Clinic</strong>
+        ${clinicAddress}<br>
+        Mobile: ${clinicMobile} | Email: ${clinicEmail}
       </div>
     </div>
 
-    <!-- Patient Details Grid -->
-    <div class="meta-grid">
+    <!-- Document Title -->
+    <div class="doc-title-banner">
+      <div class="doc-title">COMPLIMENTARY EYE EXAMINATION &amp; PRESCRIPTION</div>
+      <div class="doc-subtitle">Visual Acuity Assessment Record</div>
+    </div>
+
+    <!-- Metadata Block -->
+    <div class="metadata-grid">
       <div class="meta-item">
-        <span class="meta-label">Patient Name</span>
-        <span class="meta-value">${data.customerName}</span>
+        <span class="meta-label">Report Ref #</span>
+        <span class="meta-value mono">${data.prescriptionNumber}</span>
       </div>
       <div class="meta-item">
         <span class="meta-label">Examination Date</span>
         <span class="meta-value">${data.date}</span>
       </div>
       <div class="meta-item">
-        <span class="meta-label">Contact Phone</span>
-        <span class="meta-value font-mono">${data.customerPhone}</span>
+        <span class="meta-label">Patient Name</span>
+        <span class="meta-value">${data.customerName}</span>
       </div>
       <div class="meta-item">
-        <span class="meta-label">Doctor / Optometrist</span>
+        <span class="meta-label">Contact Mobile &amp; Email</span>
+        <span class="meta-value">${data.customerPhone}${data.customerEmail ? ` • ${data.customerEmail}` : ''}</span>
+      </div>
+      <div class="meta-item" style="grid-column: span 2;">
+        <span class="meta-label">Examining Optometrist</span>
         <span class="meta-value">${optometristName}</span>
       </div>
     </div>
 
-    <!-- Refraction Power Table -->
-    <div class="section-title">Refraction / Optical Powers</div>
+    <!-- Clinical Refraction Table -->
+    <div class="section-title">Clinical Refraction Powers</div>
     <div class="table-container">
       <table>
         <thead>
           <tr>
-            <th style="width: 25%; text-align: left; padding-left: 16px;">Eye</th>
+            <th style="width: 24%; text-align: left; padding-left: 18px;">Eye</th>
             <th style="width: 15%;">Sphere (SPH)</th>
             <th style="width: 15%;">Cylinder (CYL)</th>
             <th style="width: 15%;">Axis (°)</th>
             <th style="width: 15%;">Near Add (ADD)</th>
-            <th style="width: 15%;">PD (mm)</th>
+            <th style="width: 16%;">PD (mm)</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td class="eye-col">Right Eye (OD)</td>
+            <td class="eye-label-cell">OD (Right Eye)</td>
             <td class="power-val">${data.sphOd || '0.00'}</td>
             <td class="power-val">${data.cylOd || '0.00'}</td>
             <td class="power-val">${data.axisOd ? `${data.axisOd}°` : '0°'}</td>
             <td class="power-val">${data.addOd || '+0.00'}</td>
-            <td class="power-val" rowspan="2" style="background: #ffffff; vertical-align: middle; font-weight: 700;">
-              ${data.pd || '64'}
+            <td class="pd-cell" rowspan="2">
+              ${data.pd ? `${data.pd} mm` : '64 mm'}
             </td>
           </tr>
           <tr>
-            <td class="eye-col">Left Eye (OS)</td>
+            <td class="eye-label-cell">OS (Left Eye)</td>
             <td class="power-val">${data.sphOs || '0.00'}</td>
             <td class="power-val">${data.cylOs || '0.00'}</td>
             <td class="power-val">${data.axisOs ? `${data.axisOs}°` : '0°'}</td>
@@ -432,40 +463,42 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
       </table>
     </div>
 
-    <!-- Clinical Remarks / Advice -->
-    ${data.notes ? `
-    <div class="section-title">Clinical Recommendations & Notes</div>
-    <div class="notes-box">
-      <p>${data.notes}</p>
-    </div>
-    ` : ''}
-
-    <!-- Validity Notice -->
-    <div class="notice">
-      <span>ℹ️</span>
-      <span><strong>Clinical Notice:</strong> This prescription is valid for 12 months from the date of examination. Recommended for single vision, bifocal, and progressive optical lens manufacturing.</span>
+    <!-- Clinical Remarks & Recommendations -->
+    <div class="remarks-box">
+      <div class="remarks-title">Clinical Remarks &amp; Recommendations</div>
+      <div class="remarks-content">
+        ${
+          data.notes?.trim()
+            ? data.notes
+            : 'Standard optical visual acuity check complete. Single vision or progressive anti-glare blue cut lenses recommended for daily digital screen usage and comfortable focus.'
+        }
+      </div>
     </div>
 
-    <!-- Footer / Signatures -->
+    <!-- Clinical Notice -->
+    <div class="clinical-notice">
+      <strong>Clinical Notice:</strong> This examination represents a visual acuity refraction assessment. For medical pathology or ocular diseases, consult an ophthalmologist.
+    </div>
+
+    <!-- Footer: Signatures & Stamp -->
     <div class="footer">
       <div class="stamp-box">
-        Clinic Stamp
+        Official Clinic Stamp Area
       </div>
-      <div class="sign-box">
+      <div class="signature-box">
         <div class="sign-line"></div>
-        <div class="sign-title">${optometristName}</div>
-        <div class="sign-sub">Certified Optometrist & Vision Consultant</div>
+        <div class="sign-name">${optometristName}</div>
+        <div class="sign-role">Senior Optometrist &amp; Optical Consultant</div>
       </div>
     </div>
   </div>
 
   <script>
-    // Auto trigger print when loaded in window or requested via query param
-    if (${Boolean(data.autoPrint)} || window.location.search.includes('print=true') || window.location.search.includes('format=html')) {
+    if (${Boolean(data.autoPrint)} || window.location.search.includes('print=true')) {
       window.onload = function() {
         setTimeout(function() {
           window.print();
-        }, 300);
+        }, 350);
       };
     }
   </script>

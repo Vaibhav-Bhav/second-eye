@@ -97,54 +97,148 @@ export async function createAppointment(req: Request, res: Response, next: NextF
 
     // 4. Alert Store Owner via Email (secondeye.co@gmail.com)
     try {
-      const emailHtml = `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 8px;">
-          <h2 style="color: #3B0B24; margin-top: 0;">🚨 New Eye Examination Request</h2>
-          <p style="font-size: 14px; color: #555;">A patient has submitted an eye test appointment request on secondeye.co:</p>
-          <table style="width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 14px;">
-            <tr style="border-bottom: 1px solid #f3f4f6;">
-              <td style="padding: 8px 0; font-weight: bold; width: 140px;">Patient Name:</td>
-              <td style="padding: 8px 0;">${patientName}</td>
-            </tr>
-            <tr style="border-bottom: 1px solid #f3f4f6;">
-              <td style="padding: 8px 0; font-weight: bold;">Mobile Phone:</td>
-              <td style="padding: 8px 0;"><a href="tel:${patientPhone}">${patientPhone}</a></td>
-            </tr>
-            ${patientEmail ? `
-            <tr style="border-bottom: 1px solid #f3f4f6;">
-              <td style="padding: 8px 0; font-weight: bold;">Email:</td>
-              <td style="padding: 8px 0;"><a href="mailto:${patientEmail}">${patientEmail}</a></td>
-            </tr>` : ''}
-            <tr style="border-bottom: 1px solid #f3f4f6;">
-              <td style="padding: 8px 0; font-weight: bold;">Preferred Branch:</td>
-              <td style="padding: 8px 0;">${branchName} (${branchAddress})</td>
-            </tr>
-            <tr style="border-bottom: 1px solid #f3f4f6;">
-              <td style="padding: 8px 0; font-weight: bold;">Requested Date:</td>
-              <td style="padding: 8px 0; color: #3B0B24; font-weight: bold;">${requestedDate}</td>
-            </tr>
-            <tr>
-              <td style="padding: 8px 0; font-weight: bold;">Notes / Concerns:</td>
-              <td style="padding: 8px 0; color: #666;">${patientConcerns || 'None specified'}</td>
-            </tr>
-          </table>
-          <p style="font-size: 12px; color: #888; border-top: 1px solid #eee; padding-top: 12px;">
-            Appointment Ref: ${referenceId} • Received on ${new Date().toLocaleString('en-IN')}
-          </p>
+      const ownerEmailHtml = `
+        <div style="font-family: Arial, -apple-system, BlinkMacSystemFont, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden;">
+          <div style="background: #5B1B32; padding: 20px; text-align: center;">
+            <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.5px;">SECOND EYE OPTICALS &amp; CLINIC</h1>
+            <p style="color: #f3e8eb; margin: 5px 0 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: 1px;">New Eye Examination Booking Alert</p>
+          </div>
+          <div style="padding: 24px;">
+            <h2 style="color: #5B1B32; margin-top: 0; font-size: 16px;">New In-Store Eye Test Booking Details:</h2>
+            <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px;">
+              <tr style="border-bottom: 1px solid #f3f4f6;">
+                <td style="padding: 10px 0; font-weight: bold; width: 160px; color: #4b5563;">Customer Full Name:</td>
+                <td style="padding: 10px 0; color: #111827; font-weight: 600;">${patientName}</td>
+              </tr>
+              <tr style="border-bottom: 1px solid #f3f4f6;">
+                <td style="padding: 10px 0; font-weight: bold; color: #4b5563;">10-Digit Mobile Number:</td>
+                <td style="padding: 10px 0;"><a href="tel:${patientPhone}" style="color: #5B1B32; font-weight: 600; text-decoration: none;">${patientPhone}</a></td>
+              </tr>
+              <tr style="border-bottom: 1px solid #f3f4f6;">
+                <td style="padding: 10px 0; font-weight: bold; color: #4b5563;">Email Address:</td>
+                <td style="padding: 10px 0; color: #111827;">${patientEmail ? `<a href="mailto:${patientEmail}" style="color: #5B1B32; text-decoration: none;">${patientEmail}</a>` : 'Not provided'}</td>
+              </tr>
+              <tr style="border-bottom: 1px solid #f3f4f6;">
+                <td style="padding: 10px 0; font-weight: bold; color: #4b5563;">Preferred Branch:</td>
+                <td style="padding: 10px 0; color: #111827; font-weight: 600;">${branchName}<br><span style="font-size: 12px; color: #6b7280; font-weight: normal;">${branchAddress}</span></td>
+              </tr>
+              <tr style="border-bottom: 1px solid #f3f4f6;">
+                <td style="padding: 10px 0; font-weight: bold; color: #4b5563;">Examination Date:</td>
+                <td style="padding: 10px 0; color: #5B1B32; font-weight: 700;">${requestedDate}</td>
+              </tr>
+              <tr>
+                <td style="padding: 10px 0; font-weight: bold; color: #4b5563;">Vision Concerns / Symptoms:</td>
+                <td style="padding: 10px 0; color: #374151;">${patientConcerns || 'None reported (Routine Checkup)'}</td>
+              </tr>
+            </table>
+            <div style="background: #fdf2f4; border-left: 4px solid #5B1B32; padding: 12px 16px; border-radius: 4px; font-size: 12px; color: #5B1B32; margin-top: 20px;">
+              <strong>Action Required:</strong> Please contact the patient at <strong>${patientPhone}</strong> to confirm the exact time slot and optometrist allocation.
+            </div>
+          </div>
+          <div style="background: #f9fafb; padding: 12px 24px; border-top: 1px solid #e5e7eb; font-size: 11px; color: #9ca3af; text-align: center;">
+            Booking Ref: ${referenceId} • Received on ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+          </div>
         </div>
       `;
 
       await resend.emails.send({
         from: 'SecondEye Optical <onboarding@resend.dev>',
         to: 'secondeye.co@gmail.com',
-        subject: `🚨 New Eye Test Request: ${patientName} (${branchName})`,
-        html: emailHtml,
+        subject: `[NEW EYE TEST BOOKING] ${patientName} - ${requestedDate}`,
+        html: ownerEmailHtml,
       });
     } catch (emailErr) {
       console.error('[Email] Failed to alert owner via email:', emailErr);
     }
 
-    // 5. Patient Confirmation via WhatsApp
+    // 5. Patient Confirmation via Email (Resend)
+    if (patientEmail) {
+      try {
+        const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(`${branchName}, ${branchAddress}`)}`;
+        const customerEmailHtml = `
+          <div style="font-family: Arial, -apple-system, BlinkMacSystemFont, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 10px; overflow: hidden;">
+            <!-- Header -->
+            <div style="background: #5B1B32; padding: 24px 20px; text-align: center;">
+              <h1 style="color: #ffffff; margin: 0; font-size: 22px; font-weight: 800; letter-spacing: 1px;">SECOND EYE OPTICALS &amp; CLINIC</h1>
+              <p style="color: #fce7ef; margin: 6px 0 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: 1.5px;">Precision Clinical Refraction &amp; Eyewear</p>
+            </div>
+
+            <!-- Confirmation Banner -->
+            <div style="background: #fdf2f4; border-bottom: 2px solid #5B1B32; padding: 18px 24px; text-align: center;">
+              <h2 style="color: #5B1B32; margin: 0; font-size: 18px; font-weight: 700;">Your In-Store Eye Test is Scheduled!</h2>
+              <p style="color: #701a3d; margin: 6px 0 0 0; font-size: 13px;">Hi ${patientName}, thank you for booking your examination with SecondEye.</p>
+            </div>
+
+            <!-- Body -->
+            <div style="padding: 24px;">
+              <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 14px;">
+                <tr style="border-bottom: 1px solid #f3f4f6;">
+                  <td style="padding: 10px 0; font-weight: bold; width: 140px; color: #4b5563;">Booking Ref:</td>
+                  <td style="padding: 10px 0; color: #111827; font-family: monospace; font-weight: 700;">${referenceId}</td>
+                </tr>
+                <tr style="border-bottom: 1px solid #f3f4f6;">
+                  <td style="padding: 10px 0; font-weight: bold; color: #4b5563;">Appointment Date:</td>
+                  <td style="padding: 10px 0; color: #5B1B32; font-weight: 700; font-size: 15px;">${requestedDate}</td>
+                </tr>
+                <tr style="border-bottom: 1px solid #f3f4f6;">
+                  <td style="padding: 10px 0; font-weight: bold; color: #4b5563;">Duration &amp; Service:</td>
+                  <td style="padding: 10px 0; color: #15803d; font-weight: 600;">20-minute comprehensive digital refraction by senior optometrists, 100% complimentary</td>
+                </tr>
+                <tr style="border-bottom: 1px solid #f3f4f6;">
+                  <td style="padding: 10px 0; font-weight: bold; color: #4b5563;">Branch Location:</td>
+                  <td style="padding: 10px 0; color: #111827;">
+                    <strong style="color: #5B1B32; font-size: 14px;">${branchName}</strong><br>
+                    <span style="color: #4b5563; font-size: 13px;">${branchAddress}</span>
+                    <div style="margin-top: 10px;">
+                      <a href="${mapsUrl}" target="_blank" style="display: inline-block; background: #5B1B32; color: #ffffff; text-decoration: none; padding: 7px 15px; border-radius: 6px; font-size: 12px; font-weight: 600;">
+                        📍 Open Google Maps Directions
+                      </a>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Clinical What to Expect -->
+              <div style="background: #faf5f7; border: 1px solid #f3d6df; border-radius: 8px; padding: 14px 18px; margin-bottom: 20px;">
+                <h3 style="color: #5B1B32; margin: 0 0 6px 0; font-size: 13px; font-weight: 700;">What to Expect During Your Eye Test:</h3>
+                <ul style="margin: 0; padding-left: 20px; font-size: 12.5px; color: #4b5563; line-height: 1.6;">
+                  <li>High-precision digital autorefractor eye examination.</li>
+                  <li>Subjective refraction for distant and near optical acuity.</li>
+                  <li>Pupillary distance (PD) measurement and lens coating recommendation.</li>
+                  <li>Complimentary printed &amp; digital optical prescription record.</li>
+                </ul>
+              </div>
+
+              <!-- Store Support Contacts -->
+              <div style="border-top: 1px solid #e5e7eb; padding-top: 16px; font-size: 13px; color: #4b5563; text-align: center;">
+                <p style="margin: 0 0 6px 0; font-weight: 600; color: #111827;">Questions or Need to Reschedule?</p>
+                <p style="margin: 0; font-size: 13px;">
+                  📞 Mobile: <a href="tel:+917030654027" style="color: #5B1B32; font-weight: 700; text-decoration: none;">+91 70306 54027</a><br>
+                  ✉️ Email: <a href="mailto:secondeye.co@gmail.com" style="color: #5B1B32; font-weight: 600; text-decoration: none;">secondeye.co@gmail.com</a>
+                </p>
+              </div>
+            </div>
+
+            <!-- Footer -->
+            <div style="background: #f9fafb; padding: 14px 20px; text-align: center; border-top: 1px solid #e5e7eb; font-size: 11px; color: #9ca3af;">
+              SecondEye Opticals &amp; Clinic • Viman Nagar, Pune, Maharashtra 411014<br>
+              Explore styles online: <a href="https://secondeye.co" style="color: #5B1B32; text-decoration: none; font-weight: 600;">secondeye.co</a>
+            </div>
+          </div>
+        `;
+
+        await resend.emails.send({
+          from: 'SecondEye Optical <onboarding@resend.dev>',
+          to: patientEmail,
+          subject: 'Your In-Store Eye Test is Scheduled at SecondEye!',
+          html: customerEmailHtml,
+        });
+      } catch (custEmailErr) {
+        console.error('[Email] Failed to send customer confirmation email:', custEmailErr);
+      }
+    }
+
+    // 6. Patient Confirmation via WhatsApp
     try {
       const customerWhatsAppMessage =
 `👓 *SECONDEYE OPTICAL - EYE TEST REQUEST RECEIVED* 👓
@@ -154,11 +248,12 @@ Thank you for booking your computerized eye examination with us!
 • *Preferred Branch:* ${branchName}
 • *Requested Date:* ${requestedDate}
 • *Booking Ref:* ${referenceId}
+• *Note:* 20-minute comprehensive digital refraction by senior optometrists, 100% complimentary
 
 Our optometrist / store team will call you shortly at this number to confirm your precise examination time slot.
 
 Store Location: ${branchAddress}
-Questions? Reach us at +91 91722 94410 or reply here.`;
+Questions? Reach us at +91 70306 54027 or reply here.`;
 
       await NotificationService.sendTextMessage(patientPhone, customerWhatsAppMessage);
     } catch (waCustErr) {

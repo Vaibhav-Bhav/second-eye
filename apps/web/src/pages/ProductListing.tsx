@@ -121,14 +121,9 @@ export default function ProductListing() {
             </div>
           </div>
         ) : (
-          <>
-            <h1 className="font-display text-4xl lg:text-5xl font-bold text-neutral-900 mb-2 capitalize tracking-tight">
-              {brand || categoryId || gender || frameShape || 'All Eyewear'}
-            </h1>
-            <p className="text-neutral-500 tracking-wide font-medium">
-              {isLoading ? 'Curating styles...' : `Showing ${products?.length || 0} curated styles`}
-            </p>
-          </>
+          <h1 className="font-display text-4xl lg:text-5xl font-bold text-neutral-900 capitalize tracking-tight">
+            {brand || categoryId || gender || frameShape || 'All Eyewear'}
+          </h1>
         )}
       </div>
 

@@ -29,10 +29,25 @@ export const serverEnvSchema = z.object({
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
 
-export const GST_RATE = 0.05; // 5% total
+export const GST_RATE = 0.05; // 5% total (Spectacles, frames, lenses)
 export const CGST_RATE = 0.025; // 2.5%
 export const SGST_RATE = 0.025; // 2.5%
 export const GST_DEFAULT_RATE_PERCENT = 5;
+
+export const GST_SUNGLASSES_RATE = 0.18; // 18% total (Sunglasses)
+export const CGST_SUNGLASSES_RATE = 0.09; // 9%
+export const SGST_SUNGLASSES_RATE = 0.09; // 9%
+export const GST_SUNGLASSES_RATE_PERCENT = 18;
+
+export function getGstRatePercentForCategory(category?: string | null): number {
+  if (!category) return GST_DEFAULT_RATE_PERCENT;
+  const cat = category.trim().toLowerCase();
+  if (cat === 'sunglasses' || cat === 'sunglass') {
+    return GST_SUNGLASSES_RATE_PERCENT;
+  }
+  return GST_DEFAULT_RATE_PERCENT;
+}
+
 export const EXCHANGE_WARRANTY_MONTHS = 6;
 export const MAX_COMPARISON_PRODUCTS = 4;
 export const EYE_TEST_RATE_LIMIT_PER_PHONE_PER_HOUR = 1;

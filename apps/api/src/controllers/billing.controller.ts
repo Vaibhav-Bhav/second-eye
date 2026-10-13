@@ -2,8 +2,8 @@ import { Request, Response, NextFunction } from 'express';
 import { supabaseAdmin } from '../config/supabase';
 import { ApiError } from '../middleware/error.middleware';
 import { generateInvoice } from '../services/billing.service';
-import { generateOrderNumber } from '@secondeye/utils';
-import { GST_DEFAULT_RATE_PERCENT } from '@secondeye/config';
+import { generateOrderNumber, calculateLineGst } from '@secondeye/utils';
+import { GST_DEFAULT_RATE_PERCENT, getGstRatePercentForCategory } from '@secondeye/config';
 import { NotificationService, resend } from '../services/notification.service';
 import { renderTaxInvoiceHtml } from '../services/invoice-template.service';
 
@@ -171,28 +171,48 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     }
 
     // ── 3. Build Order & Items ───────────────────────────────────────────────
-    let subtotal = 0;
+    let totalGross = 0;
+    let totalExtractedCgst = 0;
+    let totalExtractedSgst = 0;
+    let totalExtractedGst = 0;
+    let totalBaseAmount = 0;
     const orderItems: any[] = [];
 
     for (const item of items) {
       const isCustom = Boolean(item.is_custom || item.isCustom);
       const quantity = Math.max(1, Number(item.quantity || item.qty || 1));
       let unitPrice = 0;
+      let appliedGstRate = 5;
+      let categoryName = '';
 
       if (isCustom) {
         unitPrice = Number(item.price || item.unit_price || 0);
         const itemName = (item.name || item.custom_item_name || 'Custom In-Shop Item').trim();
         const totalPrice = unitPrice * quantity;
-        subtotal += totalPrice;
+        totalGross += totalPrice;
+
+        appliedGstRate = Number(item.gst_rate ?? item.gstRate) === 18 ? 18 : 5;
+        const lineTax = calculateLineGst(totalPrice, appliedGstRate, true);
+        totalBaseAmount += lineTax.basePrice;
+        totalExtractedCgst += lineTax.cgst;
+        totalExtractedSgst += lineTax.sgst;
+        totalExtractedGst += lineTax.totalGst;
 
         orderItems.push({
           variant_id: null,
           custom_item_name: itemName,
+          custom_name: itemName,
           quantity,
           unit_price: unitPrice,
           total_price: totalPrice,
           prescription: item.prescription || null,
           prescription_status: item.prescription ? 'Attached' : 'Not Applicable',
+          lens_customization: {
+            gst_rate: appliedGstRate,
+            cgst: lineTax.cgst,
+            sgst: lineTax.sgst,
+            base_price: lineTax.basePrice,
+          },
         });
       } else {
         const variantId = item.variant_id || item.variantId;
@@ -202,7 +222,7 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
 
         const { data: variant } = await supabaseAdmin
           .from('product_variants')
-          .select('selling_price')
+          .select('selling_price, products(category_id, categories(category_name))')
           .eq('id', variantId)
           .single();
 
@@ -210,7 +230,23 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
 
         unitPrice = Number(variant.selling_price);
         const totalPrice = unitPrice * quantity;
-        subtotal += totalPrice;
+        totalGross += totalPrice;
+
+        const prod = Array.isArray(variant.products) ? variant.products[0] : variant.products;
+        const cat = prod?.categories ? (Array.isArray(prod.categories) ? prod.categories[0] : prod.categories) : null;
+        categoryName = cat?.category_name || item.category || '';
+
+        if (Number(item.gst_rate ?? item.gstRate) === 18 || Number(item.gst_rate ?? item.gstRate) === 5) {
+          appliedGstRate = Number(item.gst_rate ?? item.gstRate);
+        } else {
+          appliedGstRate = getGstRatePercentForCategory(categoryName);
+        }
+
+        const lineTax = calculateLineGst(totalPrice, appliedGstRate, true);
+        totalBaseAmount += lineTax.basePrice;
+        totalExtractedCgst += lineTax.cgst;
+        totalExtractedSgst += lineTax.sgst;
+        totalExtractedGst += lineTax.totalGst;
 
         orderItems.push({
           variant_id: variantId,
@@ -220,6 +256,13 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
           total_price: totalPrice,
           prescription: item.prescription || null,
           prescription_status: item.prescription ? 'Attached' : 'Not Applicable',
+          lens_customization: {
+            gst_rate: appliedGstRate,
+            category: categoryName,
+            cgst: lineTax.cgst,
+            sgst: lineTax.sgst,
+            base_price: lineTax.basePrice,
+          },
         });
       }
     }
@@ -230,11 +273,11 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
       user_id: customerId,
       branch_id: branchId, // Correctly tying the branch to the order, not the user
       address_id: addressId,
-      subtotal,
+      subtotal: Math.round(totalBaseAmount * 100) / 100,
       discount: 0,
-      gst: 0,
+      gst: Math.round(totalExtractedGst * 100) / 100,
       delivery_charge: 0,
-      grand_total: subtotal,
+      grand_total: totalGross,
       order_status: 'Delivered',
       payment_status: 'Success',
       payment_method: formattedPaymentMethod,
@@ -299,16 +342,26 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     }
 
     // ── 5. Invoice & Payments ────────────────────────────────────────────────
-    // Prices are GST-inclusive, so grand_total = subtotal.
-    // We extract the GST component via back-calculation so it can be stored
-    // and displayed correctly in the admin Order Details modal.
-    const gstRate = GST_DEFAULT_RATE_PERCENT / 100;
-    const extractedGst = Math.round((subtotal - subtotal / (1 + gstRate)) * 100) / 100;
-    const grandTotal = subtotal; // grand total equals subtotal for GST-inclusive pricing
+    // Selling prices are GST-inclusive, grand_total = totalGross.
+    const grandTotal = totalGross;
+    const extractedGst = Math.round(totalExtractedGst * 100) / 100;
+    const baseSubtotal = Math.round(totalBaseAmount * 100) / 100;
 
-    const invoice = await generateInvoice(order.id, subtotal, GST_DEFAULT_RATE_PERCENT, true, formattedPaymentMethod);
+    const invoice = await generateInvoice(
+      order.id,
+      baseSubtotal,
+      GST_DEFAULT_RATE_PERCENT,
+      true,
+      formattedPaymentMethod,
+      {
+        cgst: totalExtractedCgst,
+        sgst: totalExtractedSgst,
+        igst: 0,
+        total: extractedGst,
+      }
+    );
 
-    const orderUpdate: any = { grand_total: grandTotal, gst: extractedGst, payment_method: formattedPaymentMethod };
+    const orderUpdate: any = { grand_total: grandTotal, subtotal: baseSubtotal, gst: extractedGst, payment_method: formattedPaymentMethod };
     const { error: ordUpdateErr } = await supabaseAdmin
       .from('orders')
       .update(orderUpdate)
@@ -317,7 +370,7 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     if (ordUpdateErr && ordUpdateErr.message?.includes('payment_method')) {
       await supabaseAdmin
         .from('orders')
-        .update({ grand_total: grandTotal, gst: extractedGst })
+        .update({ grand_total: grandTotal, subtotal: baseSubtotal, gst: extractedGst })
         .eq('id', order.id);
     }
 
@@ -354,7 +407,7 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
         orderId: order.id,
         invoiceId: invoice.invoiceId,
         orderNumber,
-        subtotal,
+        subtotal: baseSubtotal,
         gst: invoice.totalGst,
         grandTotal,
         invoice: {
@@ -383,7 +436,7 @@ export async function getInvoice(req: Request, res: Response, next: NextFunction
         order_number, subtotal, discount, gst, grand_total, user_id,
         users(full_name, email, phone),
         addresses(*),
-        order_items(*, prescriptions!order_items_prescription_id_fkey(*), product_variants(*, products(*)))
+        order_items(*, prescriptions!order_items_prescription_id_fkey(*), product_variants(*, products(*, categories(category_name))))
       )
     `;
 

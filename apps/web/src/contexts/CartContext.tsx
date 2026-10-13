@@ -426,9 +426,33 @@ export function CartProvider({ children }: { children: ReactNode }) {
     [cartItems]
   );
 
-  // 2. Reverse-calculate the base price and GST (5% GST total)
-  const baseTotal = useMemo(() => inclusiveTotal / 1.05, [inclusiveTotal]);
-  const gstAmount = useMemo(() => inclusiveTotal - baseTotal, [inclusiveTotal, baseTotal]);
+  // 2. Reverse-calculate base price and GST based on category (18% for Sunglasses, 5% for Eyeglasses/Lenses)
+  const { baseTotal, gstAmount } = useMemo(() => {
+    let calculatedBase = 0;
+    let calculatedGst = 0;
+    cartItems.forEach((i: CartItem) => {
+      if (!i) return;
+      const framePrice = 0; // Festive Offer: Frame is ₹0
+      const cust = i.lensCustomization || (i as any).lens_customization;
+      const lensOptPrice = i.lensOption?.additionalPrice ?? 0;
+      const lensPkgPrice = i.lensPackage?.price ?? (cust?.package_price ? Number(cust.package_price) : (i as any).price ?? 0);
+      const addonPrice = cust?.addon_price ? Number(cust.addon_price) : 0;
+      const lineInclusive = (i.quantity || 1) * (framePrice + lensOptPrice + lensPkgPrice + addonPrice);
+
+      const category = (
+        i.product?.categoryName ||
+        (i.product as any)?.category_name ||
+        (i.product as any)?.category ||
+        (i as any).category ||
+        ''
+      ).toLowerCase();
+      const rate = category.includes('sunglass') ? 1.18 : 1.05;
+      const lineBase = lineInclusive / rate;
+      calculatedBase += lineBase;
+      calculatedGst += lineInclusive - lineBase;
+    });
+    return { baseTotal: calculatedBase, gstAmount: calculatedGst };
+  }, [cartItems]);
 
   return (
     <CartContext.Provider

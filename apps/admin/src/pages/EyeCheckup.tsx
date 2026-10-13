@@ -168,7 +168,9 @@ export default function EyeCheckup() {
       alert('Prescription record ID is missing. Please save again.');
       return;
     }
-    window.open(`/api/v1/prescriptions/${savedPrescriptionId}/print?print=true`, '_blank');
+    const rawApiBase = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/v1').replace(/\/+$/, '');
+    const apiBase = rawApiBase.includes('/api/v1') ? rawApiBase : `${rawApiBase}/api/v1`;
+    window.open(`${apiBase}/prescriptions/${savedPrescriptionId}/print?print=true`, '_blank');
   };
 
   // Share via WhatsApp Backend Handler

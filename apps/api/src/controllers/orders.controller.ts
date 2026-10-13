@@ -27,7 +27,7 @@ export async function listOrders(req: Request, res: Response, next: NextFunction
 
     let query = supabaseAdmin
       .from('orders')
-      .select('*, addresses(*), users(full_name, email, phone), order_items(*, product_variants(*, products(*)), lens_packages(name), lens_options(lens_name), prescriptions!order_items_prescription_id_fkey(*))', { count: 'exact' });
+      .select('*, addresses(*), users(full_name, email, phone), order_items(*, product_variants(*, products(*, categories(category_name))), lens_packages(name), lens_options(lens_name), prescriptions!order_items_prescription_id_fkey(*))', { count: 'exact' });
 
     if (user.role === 'Customer') {
       query = query.eq('user_id', user.id);
@@ -73,7 +73,7 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
           id, quantity, unit_price, total_price, variant_id, custom_name, prescription, prescription_id, prescription_status, lens_customization,
           product_variants (
             id, sku, color, selling_price, mrp,
-            products (id, product_name, model_number, brand_id, category_id),
+            products (id, product_name, model_number, brand_id, category_id, categories(category_name)),
             product_images (image_url, is_primary)
           ),
           lens_options (id, lens_name),
@@ -109,9 +109,24 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
     const customer = Array.isArray(order.users) ? order.users[0] : (order.users || null);
 
     const grandTotal = Number(order.grand_total || order.total_amount || 0);
-    // For GST-inclusive selling prices (5% GST):
-    const calculatedSubtotal = Number((grandTotal / 1.05).toFixed(2));
-    const taxAmount = Number((grandTotal - calculatedSubtotal).toFixed(2));
+    let calculatedSubtotal = 0;
+    let calculatedTax = 0;
+    if (order.order_items && order.order_items.length > 0) {
+      order.order_items.forEach((it: any) => {
+        const itemTot = Number(it.total_price || (Number(it.unit_price || 0) * (it.quantity || 1)));
+        const catName = it.product_variants?.products?.categories?.category_name || it.lens_customization?.category || '';
+        const itemRate = (Number(it.lens_customization?.gst_rate) === 18 || catName.toLowerCase() === 'sunglasses') ? 1.18 : 1.05;
+        const lineBase = itemTot / itemRate;
+        calculatedSubtotal += lineBase;
+        calculatedTax += (itemTot - lineBase);
+      });
+      calculatedSubtotal = Number(calculatedSubtotal.toFixed(2));
+      calculatedTax = Number(calculatedTax.toFixed(2));
+    } else {
+      calculatedSubtotal = Number((grandTotal / 1.05).toFixed(2));
+      calculatedTax = Number((grandTotal - calculatedSubtotal).toFixed(2));
+    }
+    const taxAmount = order.gst ? Number(order.gst) : calculatedTax;
     const cgst = Number((taxAmount / 2).toFixed(2));
     const sgst = Number((taxAmount / 2).toFixed(2));
 
@@ -178,7 +193,7 @@ export async function downloadInvoice(req: Request, res: Response, next: NextFun
     // 2. Fetch the target order using the appropriate column to prevent Postgres 22P02 syntax errors
     let orderQuery = supabaseAdmin
       .from('orders')
-      .select('*, addresses(*), users(*), payment_transactions(*), order_items(*, product_variants(*, products(*)), lens_packages(name), lens_options(lens_name), prescriptions!order_items_prescription_id_fkey(*))');
+      .select('*, addresses(*), users(*), payment_transactions(*), order_items(*, product_variants(*, products(*, categories(category_name))), lens_packages(name), lens_options(lens_name), prescriptions!order_items_prescription_id_fkey(*))');
 
     if (isUuid) {
       orderQuery = orderQuery.or(`id.eq.${rawId},razorpay_order_id.eq.${rawId}`);
