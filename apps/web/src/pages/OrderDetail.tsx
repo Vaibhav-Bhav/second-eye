@@ -130,10 +130,12 @@ export default function OrderDetail() {
   const orderAgeHours = order?.created_at
     ? (Date.now() - new Date(order.createdAt || order.created_at).getTime()) / (1000 * 60 * 60)
     : 999;
+  const normalizedStatus = (order?.status || order?.order_status || order?.orderStatus || '').toLowerCase();
+  const isCancelled = normalizedStatus === 'cancelled';
   const canCancel =
+    !isCancelled &&
     orderAgeHours <= 24 &&
-    ['Pending', 'Confirmed', 'Processing'].includes(order?.orderStatus || order?.order_status);
-  const isCancelled = (order?.orderStatus || order?.order_status) === 'Cancelled';
+    ['pending', 'confirmed', 'processing'].includes(normalizedStatus);
 
   // Dynamic estimated delivery: order.created_at + 4 to 5 calendar days
   const orderCreatedAt = new Date(order?.created_at || order?.createdAt || Date.now());
@@ -176,13 +178,13 @@ export default function OrderDetail() {
 
           <div className="flex flex-wrap items-center gap-2">
             <span className={`px-2.5 py-1 rounded-md text-xs font-semibold tracking-wide uppercase ${
-              (order.order_status === 'Cancelled' || order.orderStatus === 'Cancelled') ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-neutral-100 text-neutral-800'
+              isCancelled ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-neutral-100 text-neutral-800'
             }`}>
-              {order.orderStatus || order.order_status}
+              {order.status || order.orderStatus || order.order_status}
             </span>
 
             {/* Invoice / Receipt Button */}
-            {order.status !== 'cancelled' && order.status !== 'CANCELLED' && order.order_status?.toLowerCase() !== 'cancelled' && order.orderStatus?.toLowerCase() !== 'cancelled' && (
+            {!isCancelled && (
               <button
                 onClick={handleDownloadInvoice}
                 disabled={isDownloading}
@@ -210,35 +212,14 @@ export default function OrderDetail() {
         </div>
       </div>
 
-      {/* Prominent Cancelled Banner */}
-      {isCancelled && (
-        <div className="mb-6 rounded-2xl border border-rose-200 bg-rose-50/70 p-5 text-[#3B0B24] shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-rose-100 flex items-center justify-center shrink-0 text-rose-700">
-              <XCircle className="w-6 h-6" />
-            </div>
-            <div>
-              <h3 className="font-bold text-base text-gray-900">This Order Has Been Cancelled</h3>
-              <p className="text-xs sm:text-sm text-gray-600 mt-0.5">
-                {isCod
-                  ? 'Your COD order was cancelled immediately with zero charges.'
-                  : `A full refund of ${formatCurrencyINR(grandTotal)} will be credited back to your original payment source within 5–7 working days.`}
-              </p>
-            </div>
-          </div>
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-rose-200 text-rose-900 shrink-0">
-            Payment: {order.payment_status === 'Refunded' ? 'Refunded' : isCod ? 'Cancelled' : 'Refund Initiated'}
-          </span>
-        </div>
-      )}
-
       {/* Tracking Timeline */}
       <div className="mb-6">
         <OrderTrackingTimeline 
-          orderStatus={order.order_status || order.orderStatus} 
+          orderStatus={order.status || order.order_status || order.orderStatus} 
           awbCode={order.awb_code} 
           trackingEvents={trackingEvents} 
           estimatedDelivery={formattedEstimatedDelivery}
+          isCancelled={isCancelled}
         />
       </div>
 

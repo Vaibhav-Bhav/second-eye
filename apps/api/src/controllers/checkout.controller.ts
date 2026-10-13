@@ -592,22 +592,7 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
           };
         });
 
-        // 9a. Send Customer Email Receipt
-        notifier.sendOrderEmail(userRecord.email, {
-          customerName: customerName,
-          orderId: orderNumber,
-          items: emailItems,
-          subtotal: subtotal,
-          shipping: 0,
-          total: grandTotal,
-          shippingAddress: {
-            street: addressRecord.street || addressRecord.address_line_1 || '',
-            city: addressRecord.city || '',
-            state: addressRecord.state || '',
-            zipCode: addressRecord.zip_code || addressRecord.pincode || '',
-            country: addressRecord.country || ''
-          }
-        }).catch(err => console.error('Background Email failed:', err));
+        // Customer order confirmation email is handled via sendOrderConfirmationEmails (Rich template) below.
 
         // 9b. Send Customer WhatsApp Confirmation
         if (userRecord.phone) {
@@ -922,38 +907,7 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
       if (userRecord && addressRecord) {
         const customerName = userRecord.full_name || userRecord.name || 'Customer';
 
-        const emailItems = cartItems.map((item: any) => {
-          const variant = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
-          const product = variant?.products ? (Array.isArray(variant.products) ? variant.products[0] : variant.products) : null;
-          const framePrice = variant?.selling_price ?? 0;
-          const lensOptPrice = item.lens_options ? (Array.isArray(item.lens_options) ? item.lens_options[0].additional_price : item.lens_options.additional_price) : 0;
-          const lensPkgPrice = item.lens_packages ? (Array.isArray(item.lens_packages) ? item.lens_packages[0].price : item.lens_packages.price) : 0;
-
-          return {
-            name: product?.product_name || 'Eyewear Product',
-            quantity: item.quantity,
-            price: framePrice + lensOptPrice + lensPkgPrice,
-          };
-        });
-
-        notifier.sendOrderEmail(userRecord.email, {
-          customerName,
-          orderId: orderNumber,
-          items: emailItems,
-          subtotal,
-          shipping: deliveryCharge,
-          total: grandTotal,
-          paymentMethod: 'Cash on Delivery (COD)',
-          shippingAddress: {
-            fullName: addressRecord.full_name,
-            addressLine1: addressRecord.address_line1,
-            addressLine2: addressRecord.address_line2,
-            city: addressRecord.city,
-            state: addressRecord.state,
-            pincode: addressRecord.pincode,
-          },
-        }).catch(err => console.error('COD Order Email failed:', err));
-
+        // Customer order confirmation email is handled via sendOrderConfirmationEmails (Rich template) below.
         if (userRecord.phone) {
           notifier.sendWhatsAppConfirmation(userRecord.phone, orderNumber, customerName)
             .catch(err => console.error('COD WhatsApp Confirmation failed:', err));
