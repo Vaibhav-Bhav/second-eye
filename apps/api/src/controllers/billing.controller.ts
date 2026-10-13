@@ -205,6 +205,7 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
           quantity,
           unit_price: unitPrice,
           total_price: totalPrice,
+          gst_rate: appliedGstRate / 100,
           prescription: item.prescription || null,
           prescription_status: item.prescription ? 'Attached' : 'Not Applicable',
           lens_customization: {
@@ -254,6 +255,7 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
           quantity,
           unit_price: unitPrice,
           total_price: totalPrice,
+          gst_rate: appliedGstRate / 100,
           prescription: item.prescription || null,
           prescription_status: item.prescription ? 'Attached' : 'Not Applicable',
           lens_customization: {
@@ -281,6 +283,7 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
       order_status: 'Delivered',
       payment_status: 'Success',
       payment_method: formattedPaymentMethod,
+      channel: 'OFFLINE',
     };
 
     let { data: order, error: orderErr } = await supabaseAdmin
@@ -309,34 +312,49 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
       throw new ApiError(500, 'ORDER_ITEMS_ERROR', itemsInsertErr.message);
     }
 
-    // ── 4. Inventory Transactions ────────────────────────────────────────────
+    // ── 4. Inventory Transactions (Deduct Catalog Items from Branch Stock) ─────
     for (const item of items) {
       const isCustom = Boolean(item.is_custom || item.isCustom);
       if (isCustom) {
-        // Skip branch_inventory deduction for custom items (since they are uncatalogued walk-in items)
+        // Skip branch_inventory deduction for custom in-shop service items
         continue;
       }
 
       const variantId = item.variant_id || item.variantId;
       if (!variantId) continue;
+      const quantitySold = Number(item.quantity || item.qty || 1);
 
       const { data: bi } = await supabaseAdmin
         .from('branch_inventory')
-        .select('id')
+        .select('id, available_quantity')
         .eq('branch_id', branchId)
         .eq('variant_id', variantId)
-        .single();
+        .maybeSingle();
 
       if (bi) {
+        // The trigger trg_apply_inventory_transaction deducts quantity upon OFFLINE_SALE insertion
         const { error: txnErr } = await supabaseAdmin.from('inventory_transactions').insert({
           branch_inventory_id: bi.id,
           transaction_type: 'OFFLINE_SALE',
-          quantity: Number(item.quantity || item.qty || 1),
+          quantity: quantitySold,
           reference_id: order.id,
           performed_by: user.id,
+          remarks: `Offline sale #${orderNumber}`,
         });
-        if (txnErr && txnErr.code === '23514') {
-          throw new ApiError(422, 'INSUFFICIENT_STOCK', `Not enough stock for variant ${variantId}.`);
+
+        if (txnErr) {
+          if (txnErr.code === '23514') {
+            throw new ApiError(422, 'INSUFFICIENT_STOCK', `Not enough stock for variant ${variantId}.`);
+          }
+          console.error('[Billing] Inventory transaction insert error:', txnErr.message);
+          // Fallback manual deduction if trigger was bypassed
+          await supabaseAdmin
+            .from('branch_inventory')
+            .update({
+              available_quantity: Math.max(0, (bi.available_quantity || 0) - quantitySold),
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', bi.id);
         }
       }
     }

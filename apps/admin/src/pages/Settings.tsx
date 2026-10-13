@@ -14,10 +14,58 @@ export default function Settings() {
   const [branchModalOpen, setBranchModalOpen] = useState(false);
   const [editingBranch, setEditingBranch] = useState<any | null>(null);
 
+  const [isEditingCompany, setIsEditingCompany] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [companyForm, setCompanyForm] = useState({
+    companyName: '',
+    tagline: '',
+    gstin: '',
+    contactEmail: '',
+    contactPhone: '',
+    address: '',
+    city: '',
+    state: '',
+    pincode: '',
+  });
+
   const { data: company, isLoading: loadingCompany } = useQuery({
     queryKey: ['settings', 'company'],
     queryFn: () => apiClient.get<any>('/settings/company'),
   });
+
+  const updateCompanyMutation = useMutation({
+    mutationFn: (values: any) => apiClient.put('/settings/company', values),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['settings', 'company'] });
+      setIsEditingCompany(false);
+      setSaveMessage('Company settings saved successfully.');
+      setTimeout(() => setSaveMessage(null), 4000);
+    },
+    onError: (err: any) => {
+      setSaveMessage(err?.message || 'Failed to update company settings.');
+    },
+  });
+
+  const handleStartEdit = () => {
+    setCompanyForm({
+      companyName: company?.companyName || '',
+      tagline: company?.tagline || '',
+      gstin: company?.gstin || '',
+      contactEmail: company?.contactEmail || '',
+      contactPhone: company?.contactPhone || '',
+      address: company?.address || '',
+      city: company?.city || '',
+      state: company?.state || '',
+      pincode: company?.pincode || '',
+    });
+    setSaveMessage(null);
+    setIsEditingCompany(true);
+  };
+
+  const handleSaveCompany = (e: React.FormEvent) => {
+    e.preventDefault();
+    updateCompanyMutation.mutate(companyForm);
+  };
 
   const { data: branches, isLoading: loadingBranches } = useQuery({
     queryKey: ['settings', 'branches'],
@@ -39,26 +87,155 @@ export default function Settings() {
 
       {/* Company info card */}
       <div className="card p-5 space-y-4">
-        <h3 className="text-base font-semibold text-neutral-900">Company Information</h3>
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-semibold text-neutral-900">Company Information</h3>
+          {!isEditingCompany && (
+            <button
+              onClick={handleStartEdit}
+              className="btn-ghost text-xs !px-3 !py-1 text-primary hover:bg-primary/10 border border-primary/20 rounded-md font-medium"
+            >
+              Edit Details
+            </button>
+          )}
+        </div>
+
+        {saveMessage && (
+          <div className={`p-2.5 rounded-lg text-xs font-medium ${
+            saveMessage.includes('successfully') ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'
+          }`}>
+            {saveMessage}
+          </div>
+        )}
+
         {loadingCompany ? (
           <div className="flex justify-center py-4"><div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>
+        ) : isEditingCompany ? (
+          <form onSubmit={handleSaveCompany} className="space-y-4 pt-1">
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-medium text-neutral-700 block mb-1">Company Name</label>
+                <input
+                  type="text"
+                  className="input text-sm w-full"
+                  value={companyForm.companyName}
+                  onChange={(e) => setCompanyForm({ ...companyForm, companyName: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-neutral-700 block mb-1">GSTIN</label>
+                <input
+                  type="text"
+                  className="input text-sm w-full font-mono uppercase"
+                  value={companyForm.gstin}
+                  onChange={(e) => setCompanyForm({ ...companyForm, gstin: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-neutral-700 block mb-1">Contact Email</label>
+                <input
+                  type="email"
+                  className="input text-sm w-full"
+                  value={companyForm.contactEmail}
+                  onChange={(e) => setCompanyForm({ ...companyForm, contactEmail: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-neutral-700 block mb-1">Contact Phone</label>
+                <input
+                  type="text"
+                  className="input text-sm w-full"
+                  value={companyForm.contactPhone}
+                  onChange={(e) => setCompanyForm({ ...companyForm, contactPhone: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="text-xs font-medium text-neutral-700 block mb-1">Registered Address</label>
+                <input
+                  type="text"
+                  className="input text-sm w-full"
+                  value={companyForm.address}
+                  onChange={(e) => setCompanyForm({ ...companyForm, address: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-neutral-700 block mb-1">City</label>
+                <input
+                  type="text"
+                  className="input text-sm w-full"
+                  value={companyForm.city}
+                  onChange={(e) => setCompanyForm({ ...companyForm, city: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs font-medium text-neutral-700 block mb-1">State</label>
+                  <input
+                    type="text"
+                    className="input text-sm w-full"
+                    value={companyForm.state}
+                    onChange={(e) => setCompanyForm({ ...companyForm, state: e.target.value })}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-neutral-700 block mb-1">Pincode</label>
+                  <input
+                    type="text"
+                    className="input text-sm w-full"
+                    value={companyForm.pincode}
+                    onChange={(e) => setCompanyForm({ ...companyForm, pincode: e.target.value })}
+                    required
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-200">
+              <button
+                type="button"
+                className="btn-ghost text-xs"
+                onClick={() => setIsEditingCompany(false)}
+                disabled={updateCompanyMutation.isPending}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn-primary text-xs"
+                disabled={updateCompanyMutation.isPending}
+              >
+                {updateCompanyMutation.isPending ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
         ) : (
           <div className="grid sm:grid-cols-2 gap-4 text-sm">
             <div>
-              <span className="text-neutral-600 block text-xs">Company Name</span>
-              <span className="font-medium">{company?.companyName}</span>
+              <span className="text-neutral-500 block text-xs">Company Name</span>
+              <span className="font-semibold text-neutral-900">{company?.companyName}</span>
             </div>
             <div>
-              <span className="text-neutral-600 block text-xs">GSTIN</span>
-              <span className="font-mono">{company?.gstin}</span>
+              <span className="text-neutral-500 block text-xs">GSTIN</span>
+              <span className="font-mono font-medium text-neutral-900">{company?.gstin}</span>
             </div>
             <div>
-              <span className="text-neutral-600 block text-xs">Email</span>
-              <span>{company?.contactEmail}</span>
+              <span className="text-neutral-500 block text-xs">Email</span>
+              <span className="text-neutral-800">{company?.contactEmail}</span>
             </div>
             <div>
-              <span className="text-neutral-600 block text-xs">Phone</span>
-              <span>{company?.contactPhone}</span>
+              <span className="text-neutral-500 block text-xs">Phone</span>
+              <span className="text-neutral-800">{company?.contactPhone}</span>
+            </div>
+            <div className="sm:col-span-2">
+              <span className="text-neutral-500 block text-xs">Registered Address</span>
+              <span className="text-neutral-800">
+                {company?.address ? `${company.address}, ${company.city || ''}, ${company.state || ''} - ${company.pincode || ''}` : 'N/A'}
+              </span>
             </div>
           </div>
         )}

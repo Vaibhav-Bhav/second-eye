@@ -9,6 +9,7 @@ import { ShiprocketService } from '../services/shiprocket.service';
 import { NotificationService, resend } from '../services/notification.service';
 import { StorageService } from '../services/storage.service';
 import { processRazorpayRefund } from '../services/razorpay.service';
+import { replenishOrderInventory } from '../services/inventory.service';
 
 const razorpay = new Razorpay({
   key_id: env.RAZORPAY_KEY_ID,
@@ -359,61 +360,8 @@ export async function cancelOrder(req: Request, res: Response, next: NextFunctio
       }).eq('id', order.id);
     }
 
-    // 4. Inventory Restocking
-    const { data: orderItems } = await supabaseAdmin
-      .from('order_items')
-      .select('*')
-      .eq('order_id', order.id);
-
-    if (orderItems && orderItems.length > 0) {
-      for (const item of orderItems) {
-        if (!item.variant_id) continue;
-
-        const { data: invRow } = await supabaseAdmin
-          .from('branch_inventory')
-          .select('id, available_quantity')
-          .eq('branch_id', order.branch_id)
-          .eq('variant_id', item.variant_id)
-          .maybeSingle();
-
-        if (invRow) {
-          // Attempt RETURN_RESTOCK first
-          const { error: invTxnErr } = await supabaseAdmin
-            .from('inventory_transactions')
-            .insert({
-              branch_inventory_id: invRow.id,
-              performed_by: user.id,
-              transaction_type: 'RETURN_RESTOCK',
-              quantity: item.quantity,
-              reference_id: order.id,
-              remarks: 'Auto restock: Order cancelled within 24h window',
-            });
-
-          if (invTxnErr) {
-            // Fallback to ADJUSTMENT_INCREASE (handled automatically by apply_inventory_transaction trigger)
-            const { error: adjErr } = await supabaseAdmin
-              .from('inventory_transactions')
-              .insert({
-                branch_inventory_id: invRow.id,
-                performed_by: user.id,
-                transaction_type: 'ADJUSTMENT_INCREASE',
-                quantity: item.quantity,
-                reference_id: order.id,
-                remarks: 'Auto restock: Order cancelled within 24h window (RETURN_RESTOCK)',
-              });
-
-            if (adjErr) {
-              console.error('[Inventory Restock Error]:', adjErr);
-              // Fallback manual increment if trigger couldn't run
-              await supabaseAdmin
-                .from('branch_inventory')
-                .update({ available_quantity: (invRow.available_quantity || 0) + item.quantity })
-                .eq('id', invRow.id);
-            }
-          }
-        }
-      }
-    }
+    // 4. Inventory Restocking (with Idempotency Guard & Audit Trail)
+    await replenishOrderInventory(order.id, user.id);
 
     // 6. Automated Multi-Channel Alerts
     const customerName = order.users?.full_name || (Array.isArray(order.addresses) ? order.addresses[0]?.full_name : order.addresses?.full_name) || 'Valued Customer';

@@ -116,6 +116,7 @@ export default function Dashboard() {
             <ResponsiveContainer width="100%" height={260}>
               <BarChart
                 data={kpis.recentOrders
+                  .filter((o: any) => (o.order_status || o.orderStatus || '').toLowerCase() !== 'cancelled')
                   .slice()
                   .reverse()
                   .map((o: any) => ({

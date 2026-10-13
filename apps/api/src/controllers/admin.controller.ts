@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { supabaseAdmin } from '../config/supabase';
 import { ApiError } from '../middleware/error.middleware';
 import { ShiprocketService } from '../services/shiprocket.service';
+import { replenishOrderInventory } from '../services/inventory.service';
 
 // ── GET /admin/dashboard ─────────────────────────────────────────────
 // Returns KPIs, recent orders, and low-stock items.
@@ -18,33 +19,43 @@ export async function getDashboard(req: Request, res: Response, next: NextFuncti
       }
     }
 
-    // ── Revenue: payment_status = 'Success' AND order_status != 'Cancelled' ──
-    // Only sum orders that were actually paid and not cancelled.
+    // ── Revenue: Paid orders excluding cancelled/refunded ──
+    // Sums online and offline orders (including custom in-shop items) where payment succeeded and not cancelled.
     let revenueQuery = supabaseAdmin
       .from('orders')
-      .select('grand_total')
-      .eq('payment_status', 'Success')   // exact case-sensitive match ('Success')
-      .neq('order_status', 'Cancelled')  // exclude cancelled orders
+      .select('grand_total, payment_status, order_status')
       .is('deleted_at', null);
     if (branchFilter) revenueQuery = revenueQuery.eq('branch_id', branchFilter);
     const { data: revenueRows, error: revenueError } = await revenueQuery;
     if (revenueError) throw revenueError;
 
-    // Sum grand_total in Node — Supabase JS SDK does not support SUM() natively.
-    const totalRevenue = (revenueRows ?? []).reduce(
+    // Filter in Node with case-insensitivity:
+    const validRevenueRows = (revenueRows ?? []).filter((r: any) => {
+      const st = (r.order_status || '').toLowerCase();
+      const ps = (r.payment_status || '').toLowerCase();
+      const isCancelled = ['cancelled', 'refunded'].includes(st);
+      const isPaid = ['success', 'paid'].includes(ps);
+      return !isCancelled && isPaid;
+    });
+
+    const totalRevenue = validRevenueRows.reduce(
       (sum, r) => sum + Number(r.grand_total ?? 0),
       0,
     );
 
-    // ── Order count: all non-cancelled orders (any payment status) ──
+    // ── Order count: all active & fulfilled orders (excluding cancelled) ──
     let orderCountQuery = supabaseAdmin
       .from('orders')
-      .select('id', { count: 'exact', head: true })
-      .neq('order_status', 'Cancelled')
+      .select('id, order_status')
       .is('deleted_at', null);
     if (branchFilter) orderCountQuery = orderCountQuery.eq('branch_id', branchFilter);
-    const { count: totalOrders, error: orderCountError } = await orderCountQuery;
+    const { data: orderRows, error: orderCountError } = await orderCountQuery;
     if (orderCountError) throw orderCountError;
+
+    const totalOrders = (orderRows ?? []).filter((o: any) => {
+      const st = (o.order_status || '').toLowerCase();
+      return !['cancelled', 'refunded'].includes(st);
+    }).length;
 
     // Low stock count
     let lowStockQuery = supabaseAdmin
@@ -63,16 +74,19 @@ export async function getDashboard(req: Request, res: Response, next: NextFuncti
       .is('deleted_at', null);
     if (activeProductCountError) console.error('[Admin] activeProductCount error:', activeProductCountError);
 
-    // Recent orders (last 10)
+    // Recent orders for Revenue Chart & Feed (strictly exclude cancelled orders)
     let recentQuery = supabaseAdmin
       .from('orders')
       .select('*')
       .is('deleted_at', null)
-      .order('created_at', { ascending: false })
-      .limit(10);
+      .order('created_at', { ascending: false });
     if (branchFilter) recentQuery = recentQuery.eq('branch_id', branchFilter);
-    const { data: recentOrders, error: recentOrdersError } = await recentQuery;
+    const { data: rawRecentOrders, error: recentOrdersError } = await recentQuery;
     if (recentOrdersError) console.error('[Admin] recentOrders error:', recentOrdersError);
+
+    const recentOrders = (rawRecentOrders ?? [])
+      .filter((o: any) => (o.order_status || '').toLowerCase() !== 'cancelled')
+      .slice(0, 10);
 
     // Low stock items (≤ 5)
     // Use a manual join since the view may not be queryable via supabase-js
@@ -106,7 +120,7 @@ export async function getDashboard(req: Request, res: Response, next: NextFuncti
       };
     });
 
-    // ── Top 5 Selling Products by total units sold ──
+    // ── Top 5 Selling Products by total units sold (from non-cancelled orders only) ──
     let topSellingProducts: any[] = [];
     try {
       let items: any[] | null = null;
@@ -122,8 +136,7 @@ export async function getDashboard(req: Request, res: Response, next: NextFuncti
             products ( id, name )
           ),
           orders!inner ( order_status )
-        `)
-        .in('orders.order_status', ['Confirmed', 'Processing', 'Ready for Dispatch', 'Shipped', 'Delivered']);
+        `);
 
       if (!errName && itemsWithName) {
         items = itemsWithName;
@@ -139,8 +152,7 @@ export async function getDashboard(req: Request, res: Response, next: NextFuncti
               products ( id, product_name )
             ),
             orders!inner ( order_status )
-          `)
-          .in('orders.order_status', ['Confirmed', 'Processing', 'Ready for Dispatch', 'Shipped', 'Delivered']);
+          `);
 
         if (errProdName) {
           console.error('[Dashboard] Error fetching order items for top products:', errName || errProdName);
@@ -149,10 +161,17 @@ export async function getDashboard(req: Request, res: Response, next: NextFuncti
         }
       }
 
+      // Filter out line items belonging to cancelled or refunded orders
+      const nonCancelledItems = (items ?? []).filter((item: any) => {
+        const orderData = Array.isArray(item.orders) ? item.orders[0] : item.orders;
+        const st = (orderData?.order_status || '').toLowerCase();
+        return !['cancelled', 'refunded'].includes(st);
+      });
+
       // Aggregate quantities by products.name to calculate the top 5 sellers
       const productStatsMap: Record<string, { productId: string; productName: string; totalUnitsSold: number; totalRevenue: number }> = {};
 
-      for (const item of items ?? []) {
+      for (const item of nonCancelledItems) {
         const variant = (item as any).product_variants;
         const product = Array.isArray(variant?.products) ? variant.products[0] : variant?.products;
         const productName = product?.name || product?.product_name || 'Unknown Product';
@@ -605,15 +624,26 @@ export async function updateOrderStatus(req: Request, res: Response, next: NextF
     }
 
     // Update order status in orders table
+    const updatePayload: any = { order_status: newStatus };
+    const isCancelled = newStatus.toLowerCase() === 'cancelled';
+    if (isCancelled) {
+      updatePayload.cancelled_at = new Date().toISOString();
+    }
+
     const { data: updatedOrder, error: statusErr } = await supabaseAdmin
       .from('orders')
-      .update({ order_status: newStatus })
+      .update(updatePayload)
       .eq('id', targetOrderId)
       .select()
       .single();
 
     if (statusErr) {
       throw new ApiError(500, 'UPDATE_ERROR', statusErr.message);
+    }
+
+    // Automatically replenish inventory stock with audit record & idempotency check
+    if (isCancelled) {
+      await replenishOrderInventory(targetOrderId, req.user?.id);
     }
 
     res.json({
