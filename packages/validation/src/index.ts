@@ -147,10 +147,14 @@ export const offlineSaleItemSchema = z.object({
   is_custom: z.boolean().optional(),
   isCustom: z.boolean().optional(),
   name: z.string().optional(),
+  item_name: z.string().optional(),
   custom_item_name: z.string().optional(),
   price: z.number().optional(),
+  gst_rate: z.number().optional(),
+  gstRate: z.number().optional(),
+  category: z.string().optional(),
   prescription: z.record(z.any()).optional().nullable(),
-});
+}).passthrough();
 
 export const offlineSaleSchema = z.object({
   customerName: z.string().min(2),

@@ -48,6 +48,14 @@ interface CompletedSale {
   subtotal: number;
   gst: number;
   grandTotal: number;
+  totalCgst?: number;
+  totalSgst?: number;
+  taxBreakdown?: {
+    has18?: boolean;
+    has5?: boolean;
+    tier5?: { base: number; cgst: number; sgst: number; totalTax: number };
+    tier18?: { base: number; cgst: number; sgst: number; totalTax: number };
+  };
 }
 
 interface VariantOption {
@@ -233,6 +241,9 @@ export default function OfflineBilling() {
         subtotal: res.subtotal,
         gst: res.gst,
         grandTotal: res.grandTotal,
+        totalCgst: res.totalCgst ?? res.invoice?.cgst ?? (res.gst / 2),
+        totalSgst: res.totalSgst ?? res.invoice?.sgst ?? (res.gst / 2),
+        taxBreakdown: res.taxBreakdown,
       });
       setSendingWhatsApp(false);
       setSendingEmail(false);
@@ -298,9 +309,10 @@ export default function OfflineBilling() {
         const qty = Math.max(1, Number(item.quantity || 1));
         const rx = item.hasPrescription ? item.prescription : undefined;
         if (item.isCustom) {
-          const appliedGst = Number(item.gstRate) === 18 ? 18 : 5;
+          const appliedGst = Number(item.gstRate || 5) === 18 ? 18 : 5;
           return {
             is_custom: true,
+            item_name: item.name?.trim() || 'Custom In-Shop Item',
             name: item.name?.trim() || 'Custom In-Shop Item',
             price: Number(item.price || 0),
             quantity: qty,
@@ -314,7 +326,10 @@ export default function OfflineBilling() {
           return {
             is_custom: false,
             variant_id: item.variantId,
+            item_name: found?.label || 'Catalog Eyewear',
+            name: found?.label || 'Catalog Eyewear',
             quantity: qty,
+            price: found ? Number(found.price) : 0,
             gst_rate: appliedGst,
             gstRate: appliedGst,
             category: found?.isSunglasses ? 'sunglasses' : 'eyeglasses',
@@ -1003,6 +1018,56 @@ export default function OfflineBilling() {
                   <span className="font-mono text-neutral-900 text-xs">{saleResult.invoiceNumber}</span>
                 </div>
               )}
+              <div className="border-t border-neutral-200/80 pt-2 space-y-1.5">
+                <div className="flex justify-between text-xs text-neutral-600">
+                  <span>Subtotal (Base Value)</span>
+                  <span className="font-semibold text-neutral-800">{formatCurrencyINR(saleResult.subtotal)}</span>
+                </div>
+
+                {/* Tax Breakdown */}
+                {saleResult.taxBreakdown?.has18 && saleResult.taxBreakdown?.has5 ? (
+                  <>
+                    <div className="flex justify-between text-xs text-neutral-600">
+                      <span>5% GST Tier (2.5% CGST + 2.5% SGST)</span>
+                      <span className="font-semibold text-emerald-800">
+                        {formatCurrencyINR(saleResult.taxBreakdown.tier5?.totalTax ?? 0)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-xs text-neutral-600">
+                      <span>18% GST Tier (9% CGST + 9% SGST)</span>
+                      <span className="font-semibold text-amber-800">
+                        {formatCurrencyINR(saleResult.taxBreakdown.tier18?.totalTax ?? 0)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-[11px] text-neutral-500 pl-2">
+                      <span>Split</span>
+                      <span>CGST: {formatCurrencyINR(saleResult.totalCgst ?? saleResult.gst / 2)} | SGST: {formatCurrencyINR(saleResult.totalSgst ?? saleResult.gst / 2)}</span>
+                    </div>
+                  </>
+                ) : saleResult.taxBreakdown?.has18 || (saleResult.taxBreakdown?.tier18?.totalTax && saleResult.taxBreakdown.tier18.totalTax > 0) ? (
+                  <>
+                    <div className="flex justify-between text-xs text-neutral-600">
+                      <span>GST (18% - Sunglasses / Accessories)</span>
+                      <span className="font-semibold text-amber-800">{formatCurrencyINR(saleResult.gst)}</span>
+                    </div>
+                    <div className="flex justify-between text-[11px] text-neutral-500 pl-2">
+                      <span>Split (9% CGST + 9% SGST)</span>
+                      <span>CGST: {formatCurrencyINR(saleResult.totalCgst ?? saleResult.gst / 2)} | SGST: {formatCurrencyINR(saleResult.totalSgst ?? saleResult.gst / 2)}</span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex justify-between text-xs text-neutral-600">
+                      <span>GST (5% - Spectacles / Lenses)</span>
+                      <span className="font-semibold text-emerald-800">{formatCurrencyINR(saleResult.gst)}</span>
+                    </div>
+                    <div className="flex justify-between text-[11px] text-neutral-500 pl-2">
+                      <span>Split (2.5% CGST + 2.5% SGST)</span>
+                      <span>CGST: {formatCurrencyINR(saleResult.totalCgst ?? saleResult.gst / 2)} | SGST: {formatCurrencyINR(saleResult.totalSgst ?? saleResult.gst / 2)}</span>
+                    </div>
+                  </>
+                )}
+              </div>
               <div className="border-t border-neutral-200 pt-2 flex justify-between items-center">
                 <span className="font-bold text-neutral-900 text-sm">Grand Total (Paid)</span>
                 <span className="font-bold text-primary text-base">{formatCurrencyINR(saleResult.grandTotal)}</span>

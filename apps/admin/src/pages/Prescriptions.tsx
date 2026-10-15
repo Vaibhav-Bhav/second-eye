@@ -4,6 +4,7 @@ import { apiClient } from '../lib/api-client';
 import { formatCurrencyINR } from '@secondeye/utils';
 
 type FilterTab = 'All' | 'Pending Review' | 'Pending Submission' | 'Verified';
+type OrderStatusFilter = 'Active Orders' | 'Completed' | 'Cancelled' | 'All';
 
 interface PrescriptionOrder {
   id: string;
@@ -31,6 +32,7 @@ interface PrescriptionOrder {
 export default function Prescriptions() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<FilterTab>('All');
+  const [orderStatusFilter, setOrderStatusFilter] = useState<OrderStatusFilter>('Active Orders');
   const [search, setSearch] = useState('');
   const [selectedOrder, setSelectedOrder] = useState<PrescriptionOrder | null>(null);
 
@@ -50,7 +52,38 @@ export default function Prescriptions() {
     },
   });
 
+  // Calculate fulfillment filter counts
+  const orderStatusCounts = {
+    'Active Orders': orders.filter((o) => {
+      const s = (o.order_status || '').toLowerCase();
+      return s !== 'delivered' && s !== 'completed' && s !== 'cancelled' && s !== 'canceled';
+    }).length,
+    Completed: orders.filter((o) => {
+      const s = (o.order_status || '').toLowerCase();
+      return s === 'delivered' || s === 'completed';
+    }).length,
+    Cancelled: orders.filter((o) => {
+      const s = (o.order_status || '').toLowerCase();
+      return s === 'cancelled' || s === 'canceled';
+    }).length,
+    All: orders.length,
+  };
+
   const filteredOrders = orders.filter((o) => {
+    // 1. Order Fulfillment Filter
+    const st = (o.order_status || '').toLowerCase();
+    const isCompleted = st === 'delivered' || st === 'completed';
+    const isCancelled = st === 'cancelled' || st === 'canceled';
+
+    if (orderStatusFilter === 'Active Orders') {
+      if (isCompleted || isCancelled) return false;
+    } else if (orderStatusFilter === 'Completed') {
+      if (!isCompleted) return false;
+    } else if (orderStatusFilter === 'Cancelled') {
+      if (!isCancelled) return false;
+    }
+
+    // 2. Search query filter
     if (!search.trim()) return true;
     const query = search.toLowerCase();
     const orderNum = (o.order_number || o.id).toLowerCase();
@@ -79,9 +112,64 @@ export default function Prescriptions() {
         </div>
       </div>
 
-      {/* Tabs & Search */}
-      <div className="card p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex flex-wrap gap-2">
+      {/* Top Filter Bar: Order Fulfillment Status + Verification Status + Search */}
+      <div className="card p-4 space-y-3">
+        {/* Row 1: Order Fulfillment State Filter (Active Orders default) & Search */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-bold text-neutral-500 uppercase tracking-wider mr-1">
+              Order Status:
+            </span>
+            {(['Active Orders', 'Completed', 'Cancelled', 'All'] as OrderStatusFilter[]).map((filter) => {
+              const count = orderStatusCounts[filter];
+              const isActive = orderStatusFilter === filter;
+              return (
+                <button
+                  key={filter}
+                  onClick={() => setOrderStatusFilter(filter)}
+                  className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                    isActive
+                      ? 'bg-neutral-900 text-white shadow-sm'
+                      : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'
+                  }`}
+                >
+                  <span>{filter}</span>
+                  <span
+                    className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                      isActive ? 'bg-white/20 text-white' : 'bg-neutral-200 text-neutral-700'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative min-w-[260px]">
+            <input
+              type="text"
+              placeholder="Search order #, customer, phone..."
+              className="input w-full text-xs pl-8 py-2"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <svg
+              className="w-4 h-4 text-neutral-400 absolute left-2.5 top-2.5 pointer-events-none"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+        </div>
+
+        {/* Row 2: Verification Status Sub-tabs (Pending Review, Pending Submission, Verified, All) */}
+        <div className="pt-2 border-t border-neutral-100 flex items-center gap-2 flex-wrap">
+          <span className="text-xs font-bold text-neutral-500 uppercase tracking-wider mr-1">
+            Verification:
+          </span>
           {(['All', 'Pending Review', 'Pending Submission', 'Verified'] as FilterTab[]).map((tab) => {
             const count = counts[tab];
             const isActive = activeTab === tab;
@@ -89,7 +177,7 @@ export default function Prescriptions() {
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
                   isActive
                     ? 'bg-[#3B0B24] text-white shadow-sm'
                     : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'
@@ -97,7 +185,7 @@ export default function Prescriptions() {
               >
                 <span>{tab}</span>
                 <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full ${
                     isActive ? 'bg-white/20 text-white' : 'bg-neutral-200 text-neutral-700'
                   }`}
                 >
@@ -106,24 +194,6 @@ export default function Prescriptions() {
               </button>
             );
           })}
-        </div>
-
-        <div className="relative min-w-[260px]">
-          <input
-            type="text"
-            placeholder="Search order #, customer, phone..."
-            className="input w-full text-xs pl-8 py-2"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <svg
-            className="w-4 h-4 text-neutral-400 absolute left-2.5 top-2.5 pointer-events-none"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
         </div>
       </div>
 
@@ -153,6 +223,7 @@ export default function Prescriptions() {
                   <th className="text-left px-5 py-3 font-semibold text-neutral-600 text-xs">Frame & Lens Package</th>
                   <th className="text-center px-5 py-3 font-semibold text-neutral-600 text-xs">Prescription Type</th>
                   <th className="text-center px-5 py-3 font-semibold text-neutral-600 text-xs">Verification Status</th>
+                  <th className="text-center px-5 py-3 font-semibold text-neutral-600 text-xs">Order Status</th>
                   <th className="text-right px-5 py-3 font-semibold text-neutral-600 text-xs">Action</th>
                 </tr>
               </thead>
@@ -214,6 +285,10 @@ export default function Prescriptions() {
                         <StatusBadge status={order.prescription_status} />
                       </td>
 
+                      <td className="px-5 py-3.5 text-center">
+                        <OrderStatusBadge status={order.order_status} />
+                      </td>
+
                       <td className="px-5 py-3.5 text-right">
                         <button
                           onClick={() => setSelectedOrder(order)}
@@ -245,6 +320,48 @@ export default function Prescriptions() {
         />
       )}
     </div>
+  );
+}
+
+function OrderStatusBadge({ status }: { status?: string }) {
+  const norm = (status || 'Confirmed').toLowerCase();
+
+  // Delivered / Completed (Green badge)
+  if (norm === 'delivered' || norm === 'completed') {
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+        {status === 'Delivered' ? 'Delivered' : 'Completed'}
+      </span>
+    );
+  }
+
+  // In Production / Processing (Purple badge)
+  if (norm.includes('production') || norm.includes('processing')) {
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800 border border-purple-200">
+        <span className="w-1.5 h-1.5 rounded-full bg-purple-600 animate-pulse" />
+        {status || 'In Production'}
+      </span>
+    );
+  }
+
+  // Cancelled (Red/Grey badge)
+  if (norm === 'cancelled' || norm === 'canceled') {
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 border border-rose-200">
+        <span className="w-1.5 h-1.5 rounded-full bg-rose-600" />
+        Cancelled
+      </span>
+    );
+  }
+
+  // Confirmed / Pending / Ready for Dispatch (Blue badge)
+  return (
+    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-200">
+      <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
+      {status || 'Confirmed'}
+    </span>
   );
 }
 

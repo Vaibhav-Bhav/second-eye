@@ -1,4 +1,7 @@
 import { Resend } from 'resend';
+import { sendOfflineInvoiceEmail, sendPrescriptionEmail } from './email.service';
+
+export { sendOfflineInvoiceEmail, sendPrescriptionEmail } from './email.service';
 
 // Initialize Resend
 export const resend = new Resend(process.env.RESEND_API_KEY || 're_mock_key');
@@ -341,12 +344,12 @@ export class NotificationService {
   }
 
   /**
-   * 3. Prescription Ready Notification to Customer
+   * 3. Prescription Ready Notification to Customer (< 25 KB lightweight template)
    */
   public static async sendPrescriptionReadyEmail(customerEmail: string, rxData: any): Promise<void> {
     try {
       const {
-        patientName = 'Valued Customer',
+        patientName = 'Valued Patient',
         prescriptionRef = 'RX-' + Date.now(),
         sphOD = '0.00',
         cylOD = '0.00',
@@ -358,113 +361,43 @@ export class NotificationService {
         addOS = '+0.00',
         pd = '64 mm',
         notes = '',
-        downloadUrl = `https://secondeye.co/profile`,
+        downloadUrl,
       } = rxData;
 
-      const html = `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
-          <div style="background-color: #3B0B24; color: #ffffff; padding: 20px; border-radius: 8px; text-align: center;">
-            <h2 style="margin: 0; font-size: 20px;">SecondEye Opticals — Your Prescription is Ready</h2>
-            <p style="margin: 4px 0 0 0; font-size: 13px; color: #fbcfe8;">Ref #${prescriptionRef}</p>
-          </div>
-          <p style="margin-top: 18px;">Hi <strong>${patientName}</strong>,</p>
-          <p>Your digital optical prescription is now verified and saved to your SecondEye profile.</p>
-
-          <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13px; text-align: center; border: 1px solid #e5e7eb;">
-            <thead>
-              <tr style="background-color: #f9fafb;">
-                <th style="padding: 8px; border: 1px solid #e5e7eb;">Eye</th>
-                <th style="padding: 8px; border: 1px solid #e5e7eb;">SPH</th>
-                <th style="padding: 8px; border: 1px solid #e5e7eb;">CYL</th>
-                <th style="padding: 8px; border: 1px solid #e5e7eb;">AXIS</th>
-                <th style="padding: 8px; border: 1px solid #e5e7eb;">ADD</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td style="padding: 8px; border: 1px solid #e5e7eb; font-weight: bold;">OD (Right)</td>
-                <td style="padding: 8px; border: 1px solid #e5e7eb;">${sphOD}</td>
-                <td style="padding: 8px; border: 1px solid #e5e7eb;">${cylOD}</td>
-                <td style="padding: 8px; border: 1px solid #e5e7eb;">${axisOD}</td>
-                <td style="padding: 8px; border: 1px solid #e5e7eb;">${addOD}</td>
-              </tr>
-              <tr>
-                <td style="padding: 8px; border: 1px solid #e5e7eb; font-weight: bold;">OS (Left)</td>
-                <td style="padding: 8px; border: 1px solid #e5e7eb;">${sphOS}</td>
-                <td style="padding: 8px; border: 1px solid #e5e7eb;">${cylOS}</td>
-                <td style="padding: 8px; border: 1px solid #e5e7eb;">${axisOS}</td>
-                <td style="padding: 8px; border: 1px solid #e5e7eb;">${addOS}</td>
-              </tr>
-            </tbody>
-          </table>
-          <p style="font-size: 13px;"><strong>Pupillary Distance (PD):</strong> ${pd}</p>
-          ${notes ? `<p style="font-size: 13px; color: #6b7280;"><strong>Notes:</strong> ${notes}</p>` : ''}
-
-          <div style="text-align: center; margin: 24px 0 10px;">
-            <a href="${downloadUrl}" style="background-color: #3B0B24; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: bold; font-size: 14px; display: inline-block;">
-              View & Order Frames with this Power
-            </a>
-          </div>
-        </div>
-      `;
-
-      if (process.env.RESEND_API_KEY && !process.env.RESEND_API_KEY.includes('mock')) {
-        const { data: rxData, error: rxErr } = await resend.emails.send({
-          from: 'SecondEye Opticals <prescriptions@secondeye.in>',
-          to: customerEmail,
-          subject: `Your Optical Prescription #${prescriptionRef} is Ready`,
-          html,
-        });
-        if (rxErr) {
-          console.error('[Resend Error] Prescription ready email failed:', rxErr);
-        } else {
-          console.log('[Email] Prescription ready email sent to', customerEmail, 'id:', rxData?.id);
-        }
-      } else {
-        console.log(`[Email Preview] Prescription ready email would be sent to ${customerEmail}`);
-      }
+      await sendPrescriptionEmail({
+        customerEmail,
+        patientName,
+        prescriptionRef,
+        sphOd: sphOD,
+        cylOd: cylOD,
+        axisOd: axisOD,
+        addOd: addOD,
+        sphOs: sphOS,
+        cylOs: cylOS,
+        axisOs: axisOS,
+        addOs: addOS,
+        pd,
+        notes,
+        downloadUrl,
+      });
     } catch (err) {
       console.error('Error sending prescription ready email:', err);
     }
   }
 
+  public static async sendPrescriptionEmail(params: any): Promise<void> {
+    return sendPrescriptionEmail(params);
+  }
+
   /**
-   * 4. Offline / Digital Tax Invoice to Customer
+   * 4. Offline / Digital Tax Invoice to Customer (< 25 KB lightweight template)
    */
   public static async sendOfflineInvoiceEmail(customerEmail: string, invoiceData: any): Promise<void> {
     try {
-      const {
-        customerName = 'Valued Customer',
-        invoiceNumber,
-        grandTotal,
-        invoiceHtml,
-      } = invoiceData;
-
-      const html = invoiceHtml || `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
-          <h2 style="color: #3B0B24; margin-top: 0;">Tax Invoice — ${invoiceNumber}</h2>
-          <p>Hi <strong>${customerName}</strong>,</p>
-          <p>Thank you for visiting SecondEye Opticals. Please find your official GST Tax Invoice below.</p>
-          <p><strong>Total Amount:</strong> ₹${grandTotal}</p>
-          <p>Your frames and lenses include full manufacturer warranty and optical aftercare.</p>
-        </div>
-      `;
-
-      if (process.env.RESEND_API_KEY && !process.env.RESEND_API_KEY.includes('mock')) {
-        const { data: invData, error: invErr } = await resend.emails.send({
-          from: 'SecondEye Opticals <invoices@secondeye.in>',
-          to: customerEmail,
-          subject: `GST Tax Invoice - ${invoiceNumber}`,
-          html,
-        });
-        if (invErr) {
-          console.error('[Resend Error] Offline invoice email failed:', invErr);
-        } else {
-          console.log('[Email] Invoice email sent to', customerEmail, 'id:', invData?.id);
-        }
-      } else {
-        console.log(`[Email Preview] Invoice email for ${invoiceNumber} would be sent to ${customerEmail}`);
+      if (invoiceData && typeof invoiceData === 'object' && !invoiceData.customerEmail) {
+        invoiceData.customerEmail = customerEmail;
       }
+      await sendOfflineInvoiceEmail(invoiceData);
     } catch (err) {
       console.error('Error sending offline invoice email:', err);
     }

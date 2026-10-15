@@ -4,6 +4,7 @@ import { ApiError } from '../middleware/error.middleware';
 import { NotificationService, resend } from '../services/notification.service';
 import { renderPrescriptionHtml } from '../services/prescription-template.service';
 import { StorageService } from '../services/storage.service';
+import { sendPrescriptionEmail } from '../services/email.service';
 
 // GET /api/v1/prescriptions - Returns all prescriptions for req.user.id sorted by created_at DESC
 export async function getPrescriptions(req: Request, res: Response, next: NextFunction) {
@@ -688,12 +689,11 @@ Your prescription is safely saved with us! Show this message in-store or visit s
         }
       }
 
-      const html = renderPrescriptionHtml({
-        prescriptionNumber: prescriptionRef,
-        date: new Date(rx.created_at || Date.now()).toLocaleDateString('en-IN'),
-        customerName,
-        customerPhone,
+      await sendPrescriptionEmail({
         customerEmail,
+        patientName: customerName,
+        prescriptionRef,
+        date: new Date(rx.created_at || Date.now()).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
         branchName,
         branchAddress,
         branchPhone,
@@ -708,25 +708,10 @@ Your prescription is safely saved with us! Show this message in-store or visit s
         addOs: add_os,
         pd,
         notes,
+        downloadUrl: `https://api.secondeye.in/api/v1/prescriptions/${rx.id}/print`,
       });
 
-      if (!process.env.RESEND_API_KEY || process.env.RESEND_API_KEY.includes('mock')) {
-        console.log(`[Email Preview] Mock Resend API key detected. Prescription ${prescriptionRef} would be sent to ${customerEmail}`);
-      } else {
-        const { data: emailData, error: emailErr } = await resend.emails.send({
-          from: 'SecondEye Opticals <prescriptions@secondeye.in>',
-          to: customerEmail,
-          subject: `Official Eye Prescription Report - ${prescriptionRef}`,
-          html,
-        });
-
-        if (emailErr) {
-          console.error('[Resend Error] Prescription email dispatch failed:', emailErr);
-          throw new ApiError(500, 'EMAIL_SEND_ERROR', `Resend email failed: ${emailErr.message}`);
-        }
-
-        console.log(`[Email] Prescription ${prescriptionRef} sent to ${customerEmail}, id:`, emailData?.id);
-      }
+      console.log(`[Email] Prescription ${prescriptionRef} sent to ${customerEmail}`);
     }
 
     res.json({

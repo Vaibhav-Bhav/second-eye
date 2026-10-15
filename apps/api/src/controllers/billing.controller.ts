@@ -6,6 +6,7 @@ import { generateOrderNumber, calculateLineGst } from '@secondeye/utils';
 import { GST_DEFAULT_RATE_PERCENT, getGstRatePercentForCategory } from '@secondeye/config';
 import { NotificationService, resend } from '../services/notification.service';
 import { renderTaxInvoiceHtml } from '../services/invoice-template.service';
+import { sendOfflineInvoiceEmail } from '../services/email.service';
 
 // ── POST /billing/offline-sale ───────────────────────────────────────
 // Walk-in sale by Branch Manager or Owner.
@@ -178,6 +179,16 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     let totalBaseAmount = 0;
     const orderItems: any[] = [];
 
+    let tier5Base = 0;
+    let tier5Cgst = 0;
+    let tier5Sgst = 0;
+    let tier5Gst = 0;
+
+    let tier18Base = 0;
+    let tier18Cgst = 0;
+    let tier18Sgst = 0;
+    let tier18Gst = 0;
+
     for (const item of items) {
       const isCustom = Boolean(item.is_custom || item.isCustom);
       const quantity = Math.max(1, Number(item.quantity || item.qty || 1));
@@ -187,7 +198,7 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
 
       if (isCustom) {
         unitPrice = Number(item.price || item.unit_price || 0);
-        const itemName = (item.name || item.custom_item_name || 'Custom In-Shop Item').trim();
+        const itemName = (item.item_name || item.name || item.custom_item_name || 'Custom In-Shop Item').trim();
         const totalPrice = unitPrice * quantity;
         totalGross += totalPrice;
 
@@ -199,6 +210,18 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
         totalExtractedSgst += lineTax.sgst;
         totalExtractedGst += lineTax.totalGst;
 
+        if (appliedGstRate === 18) {
+          tier18Base += lineTax.basePrice;
+          tier18Cgst += lineTax.cgst;
+          tier18Sgst += lineTax.sgst;
+          tier18Gst += lineTax.totalGst;
+        } else {
+          tier5Base += lineTax.basePrice;
+          tier5Cgst += lineTax.cgst;
+          tier5Sgst += lineTax.sgst;
+          tier5Gst += lineTax.totalGst;
+        }
+
         orderItems.push({
           variant_id: null,
           custom_item_name: itemName,
@@ -206,7 +229,9 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
           quantity,
           unit_price: unitPrice,
           total_price: totalPrice,
-          gst_rate: appliedGstRate / 100,
+          gst_rate: appliedGstRate,
+          cgst_amount: Math.round(lineTax.cgst * 100) / 100,
+          sgst_amount: Math.round(lineTax.sgst * 100) / 100,
           prescription: item.prescription || null,
           prescription_status: item.prescription ? 'Attached' : 'Not Applicable',
           lens_customization: {
@@ -253,13 +278,27 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
         totalExtractedSgst += lineTax.sgst;
         totalExtractedGst += lineTax.totalGst;
 
+        if (appliedGstRate === 18) {
+          tier18Base += lineTax.basePrice;
+          tier18Cgst += lineTax.cgst;
+          tier18Sgst += lineTax.sgst;
+          tier18Gst += lineTax.totalGst;
+        } else {
+          tier5Base += lineTax.basePrice;
+          tier5Cgst += lineTax.cgst;
+          tier5Sgst += lineTax.sgst;
+          tier5Gst += lineTax.totalGst;
+        }
+
         orderItems.push({
           variant_id: variantId,
           lens_type_id: item.lens_type_id ?? item.lensTypeId ?? null,
           quantity,
           unit_price: unitPrice,
           total_price: totalPrice,
-          gst_rate: appliedGstRate / 100,
+          gst_rate: appliedGstRate,
+          cgst_amount: Math.round(lineTax.cgst * 100) / 100,
+          sgst_amount: Math.round(lineTax.sgst * 100) / 100,
           prescription: item.prescription || null,
           prescription_status: item.prescription ? 'Attached' : 'Not Applicable',
           lens_customization: {
@@ -369,10 +408,12 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     const extractedGst = Math.round(totalExtractedGst * 100) / 100;
     const baseSubtotal = Math.round(totalBaseAmount * 100) / 100;
 
+    const predominantRate = tier18Gst > 0 && tier5Gst === 0 ? 18 : (tier5Gst > 0 && tier18Gst === 0 ? 5 : 18);
+
     const invoice = await generateInvoice(
       order.id,
       baseSubtotal,
-      GST_DEFAULT_RATE_PERCENT,
+      predominantRate,
       true,
       formattedPaymentMethod,
       {
@@ -406,13 +447,15 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
 
     if (invoice?.invoiceId) {
       try {
-        const { error: invErr } = await supabaseAdmin
+        await supabaseAdmin
           .from('invoices')
-          .update({ payment_method: formattedPaymentMethod } as any)
+          .update({
+            payment_method: formattedPaymentMethod,
+            cgst_amount: Math.round(totalExtractedCgst * 100) / 100,
+            sgst_amount: Math.round(totalExtractedSgst * 100) / 100,
+            gst_rate: predominantRate,
+          } as any)
           .eq('id', invoice.invoiceId);
-        if (invErr && !invErr.message?.includes('payment_method')) {
-          console.warn('Invoice payment_method update warning:', invErr.message);
-        }
       } catch (e) {
         // invoices.payment_method might not exist yet
       }
@@ -432,12 +475,33 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
         subtotal: baseSubtotal,
         gst: invoice.totalGst,
         grandTotal,
+        totalCgst: Math.round(totalExtractedCgst * 100) / 100,
+        totalSgst: Math.round(totalExtractedSgst * 100) / 100,
+        taxBreakdown: {
+          has18: tier18Gst > 0,
+          has5: tier5Gst > 0,
+          tier5: {
+            base: Math.round(tier5Base * 100) / 100,
+            cgst: Math.round(tier5Cgst * 100) / 100,
+            sgst: Math.round(tier5Sgst * 100) / 100,
+            totalTax: Math.round(tier5Gst * 100) / 100,
+          },
+          tier18: {
+            base: Math.round(tier18Base * 100) / 100,
+            cgst: Math.round(tier18Cgst * 100) / 100,
+            sgst: Math.round(tier18Sgst * 100) / 100,
+            totalTax: Math.round(tier18Gst * 100) / 100,
+          },
+        },
         invoice: {
           id: invoice.invoiceId,
           invoiceNumber: invoice.invoiceNumber,
           cgst: invoice.cgst,
           sgst: invoice.sgst,
           igst: invoice.igst,
+          cgst_amount: Math.round(totalExtractedCgst * 100) / 100,
+          sgst_amount: Math.round(totalExtractedSgst * 100) / 100,
+          gst_rate: predominantRate,
         },
       },
     });
@@ -628,21 +692,40 @@ export async function shareInvoice(req: Request, res: Response, next: NextFuncti
         throw new ApiError(400, 'BAD_REQUEST', 'Customer email is required to send invoice via email');
       }
 
-      const html = renderTaxInvoiceHtml(order);
+      const invRecord = Array.isArray(order.invoices) ? order.invoices[0] : order.invoices;
+      const invoiceNumber = invRecord?.invoice_number || `INV-${order.order_number}`;
 
-      const { data: emailData, error: emailErr } = await resend.emails.send({
-        from: 'SecondEye Opticals <invoices@secondeye.in>',
-        to: customerEmail,
-        subject: 'Tax Invoice - ' + order.order_number,
-        html,
+      const emailItems = (order.order_items || []).map((it: any) => {
+        const name = it.custom_name || it.custom_item_name || it.product_variants?.products?.product_name || 'Store Item';
+        const rawGst = Number(it.gst_rate ?? it.lens_customization?.gst_rate);
+        const is18 = rawGst === 18 || rawGst === 0.18;
+        return {
+          name,
+          quantity: it.quantity || 1,
+          price: Number(it.total_price || (it.unit_price * (it.quantity || 1))),
+          gstRate: is18 ? 18 : 5,
+          cgst: Number(it.cgst_amount ?? it.lens_customization?.cgst ?? 0),
+          sgst: Number(it.sgst_amount ?? it.lens_customization?.sgst ?? 0),
+        };
       });
 
-      if (emailErr) {
-        console.error('[Resend Error] Invoice email dispatch failed:', emailErr);
-        throw new ApiError(500, 'EMAIL_SEND_ERROR', `Resend email failed: ${emailErr.message}`);
-      }
+      await sendOfflineInvoiceEmail({
+        customerEmail,
+        customerName,
+        orderNumber: order.order_number,
+        invoiceNumber,
+        date: new Date(order.created_at || Date.now()).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+        grandTotal: Number(order.grand_total),
+        subtotal: Number(order.subtotal),
+        totalGst: Number(order.gst),
+        cgst: Number(invRecord?.cgst ?? order.gst / 2),
+        sgst: Number(invRecord?.sgst ?? order.gst / 2),
+        downloadUrl: `https://api.secondeye.in/api/v1/invoices/${order.id}/download`,
+        items: emailItems,
+        paymentMethod: order.payment_method || 'Cash',
+      });
 
-      console.log('[Email] Offline invoice sent to', customerEmail, 'id:', emailData?.id);
+      console.log('[Email] Offline invoice email sent to', customerEmail);
     }
 
     // 5. Return success with whatsappUrl and invoiceUrl

@@ -14,6 +14,16 @@ export function renderTaxInvoiceHtml(order: any): string {
   let totalSgst = 0;
   let grandTotal = 0;
 
+  let tier5Base = 0;
+  let tier5Cgst = 0;
+  let tier5Sgst = 0;
+  let tier5TotalTax = 0;
+
+  let tier18Base = 0;
+  let tier18Cgst = 0;
+  let tier18Sgst = 0;
+  let tier18TotalTax = 0;
+
   let itemsHtml = '';
   let prescriptionsHtml = '';
 
@@ -63,6 +73,18 @@ export function renderTaxInvoiceHtml(order: any): string {
 
     totalCgst += cgst;
     totalSgst += sgst;
+
+    if (gstPercentage === 18) {
+      tier18Base += basePrice;
+      tier18Cgst += cgst;
+      tier18Sgst += sgst;
+      tier18TotalTax += totalTaxForLine;
+    } else {
+      tier5Base += basePrice;
+      tier5Cgst += cgst;
+      tier5Sgst += sgst;
+      tier5TotalTax += totalTaxForLine;
+    }
 
     const itemName = item.custom_name || item.custom_item_name || item.product_variants?.products?.product_name || 'Custom Store Item';
 
@@ -368,17 +390,59 @@ export function renderTaxInvoiceHtml(order: any): string {
       <div style="display: flex; justify-content: flex-end; margin-top: 20px;">
         <table style="width: 320px; text-align: right; font-size: 12px; border-collapse: collapse;">
           <tr>
-            <td style="padding: 4px 0;">Subtotal:</td>
+            <td style="padding: 4px 0;">Subtotal (Taxable Value):</td>
             <td style="padding: 4px 0;">₹${(grandTotal - totalCgst - totalSgst).toFixed(2)}</td>
           </tr>
+          ${
+            tier18TotalTax > 0 && tier5TotalTax > 0
+              ? `
           <tr>
-            <td style="padding: 4px 0;">Total CGST:</td>
+            <td style="padding: 4px 0; color: #555;">GST 5% Tier (Base: ₹${tier5Base.toFixed(2)}):</td>
+            <td style="padding: 4px 0;">₹${tier5TotalTax.toFixed(2)} <small style="color: #666;">(CGST 2.5%: ₹${tier5Cgst.toFixed(2)}, SGST 2.5%: ₹${tier5Sgst.toFixed(2)})</small></td>
+          </tr>
+          <tr>
+            <td style="padding: 4px 0; color: #555;">GST 18% Tier (Base: ₹${tier18Base.toFixed(2)}):</td>
+            <td style="padding: 4px 0;">₹${tier18TotalTax.toFixed(2)} <small style="color: #666;">(CGST 9%: ₹${tier18Cgst.toFixed(2)}, SGST 9%: ₹${tier18Sgst.toFixed(2)})</small></td>
+          </tr>
+          <tr>
+            <td style="padding: 4px 0; font-weight: 600;">Total CGST:</td>
+            <td style="padding: 4px 0; font-weight: 600;">₹${totalCgst.toFixed(2)}</td>
+          </tr>
+          <tr>
+            <td style="padding: 4px 0; font-weight: 600;">Total SGST:</td>
+            <td style="padding: 4px 0; font-weight: 600;">₹${totalSgst.toFixed(2)}</td>
+          </tr>
+          `
+              : tier18TotalTax > 0
+              ? `
+          <tr>
+            <td style="padding: 4px 0;">CGST (9%):</td>
             <td style="padding: 4px 0;">₹${totalCgst.toFixed(2)}</td>
           </tr>
           <tr>
-            <td style="padding: 4px 0;">Total SGST:</td>
+            <td style="padding: 4px 0;">SGST (9%):</td>
             <td style="padding: 4px 0;">₹${totalSgst.toFixed(2)}</td>
           </tr>
+          <tr>
+            <td style="padding: 4px 0; color: #555;">Total GST (18%):</td>
+            <td style="padding: 4px 0; font-weight: 600;">₹${(totalCgst + totalSgst).toFixed(2)}</td>
+          </tr>
+          `
+              : `
+          <tr>
+            <td style="padding: 4px 0;">CGST (2.5%):</td>
+            <td style="padding: 4px 0;">₹${totalCgst.toFixed(2)}</td>
+          </tr>
+          <tr>
+            <td style="padding: 4px 0;">SGST (2.5%):</td>
+            <td style="padding: 4px 0;">₹${totalSgst.toFixed(2)}</td>
+          </tr>
+          <tr>
+            <td style="padding: 4px 0; color: #555;">Total GST (5%):</td>
+            <td style="padding: 4px 0; font-weight: 600;">₹${(totalCgst + totalSgst).toFixed(2)}</td>
+          </tr>
+          `
+          }
           <tr style="border-top: 2px solid #5A0A2B; color: #5A0A2B; font-weight: 800; font-size: 16px;">
             <td style="padding: 8px 0;">Grand Total:</td>
             <td style="padding: 8px 0;">₹${grandTotal.toFixed(2)}</td>
