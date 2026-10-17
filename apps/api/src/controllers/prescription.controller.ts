@@ -547,8 +547,8 @@ export async function getPrescriptionPrintHtml(req: Request, res: Response, next
     let branchName = rx.branches?.branch_name || 'SecondEye Optical — Flagship Store';
     let branchAddress = rx.branches
       ? `${rx.branches.address}, ${rx.branches.city}, ${rx.branches.state} ${rx.branches.pincode}`
-      : 'F.C. Road, Shivajinagar, Pune, Maharashtra 411004';
-    let branchPhone = rx.branches?.phone || '+91 91722 94410';
+      : 'Shop no 3, Ground Floor, Solitaire Business Hub, nearby Neco Garden Road, Clover Park, Viman Nagar, Pune, Maharashtra 411014';
+    let branchPhone = rx.branches?.phone || '+91 70306 54027';
 
     const branchId = rx.branch_id || d.branch_id;
     if (!rx.branches && branchId) {
@@ -672,8 +672,8 @@ Your prescription is safely saved with us! Show this message in-store or visit s
       let branchName = rx.branches?.branch_name || 'SecondEye Optical — Flagship Store';
       let branchAddress = rx.branches
         ? `${rx.branches.address}, ${rx.branches.city}, ${rx.branches.state} ${rx.branches.pincode}`
-        : 'F.C. Road, Shivajinagar, Pune, Maharashtra 411004';
-      let branchPhone = rx.branches?.phone || '+91 91722 94410';
+        : 'Shop no 3, Ground Floor, Solitaire Business Hub, nearby Neco Garden Road, Clover Park, Viman Nagar, Pune, Maharashtra 411014';
+      let branchPhone = rx.branches?.phone || '+91 70306 54027';
 
       const branchId = rx.branch_id || d.branch_id;
       if (!rx.branches && branchId) {

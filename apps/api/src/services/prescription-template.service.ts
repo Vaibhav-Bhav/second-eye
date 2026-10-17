@@ -33,7 +33,7 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
   const clinicName = 'SECOND EYE OPTICALS & CLINIC';
   const clinicAddress =
     data.branchAddress ||
-    'Shop No. 3, Neco Garden Society - Tulip, Viman Nagar, Pune, Maharashtra 411014';
+    'Shop no 3, Ground Floor, Solitaire Business Hub, nearby Neco Garden Road, Clover Park, Viman Nagar, Pune, Maharashtra 411014';
   const clinicMobile = data.branchPhone || '+91 70306 54027';
   const clinicEmail = 'secondeye.co@gmail.com';
   const optometristName = data.optometristName || 'Dr. Mayur (Senior Optometrist)';

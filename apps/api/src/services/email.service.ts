@@ -331,7 +331,7 @@ export function renderOfflineInvoiceEmailHtml(params: SendOfflineInvoiceEmailPar
                 SecondEye Optical & Clinic
               </p>
               <p style="margin: 0 0 8px 0; font-size: 11px; color: #6b7280; line-height: 16px;">
-                FC Road, Shivajinagar, Pune, Maharashtra 411004 • Help & Support: +91 91722 94410
+                Shop no 3, Ground Floor, Solitaire Business Hub, nearby Neco Garden Road, Clover Park, Viman Nagar, Pune, Maharashtra 411014 • Help & Support: +91 70306 54027
               </p>
               <p style="margin: 0; font-size: 10px; color: #9ca3af;">
                 GSTIN: 27AASCS3920M1ZH • Terms: Exchange within 7 days with original invoice.
@@ -356,8 +356,8 @@ export function renderPrescriptionEmailHtml(params: SendPrescriptionEmailParams)
   const date = params.date || new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
   const optometristName = params.optometristName || 'Dr. Mayur (Senior Optometrist)';
   const branchName = params.branchName || 'SecondEye Optical — Flagship Clinic';
-  const branchAddress = params.branchAddress || 'FC Road, Shivajinagar, Pune, MH 411004';
-  const branchPhone = params.branchPhone || '+91 91722 94410';
+  const branchAddress = params.branchAddress || 'Shop no 3, Ground Floor, Solitaire Business Hub, nearby Neco Garden Road, Clover Park, Viman Nagar, Pune, Maharashtra 411014';
+  const branchPhone = params.branchPhone || '+91 70306 54027';
   const downloadUrl = params.downloadUrl || `https://api.secondeye.in/api/v1/prescriptions/${prescriptionRef}/print`;
 
   const sphOd = params.sphOd || '0.00';

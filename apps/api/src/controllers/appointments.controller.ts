@@ -35,7 +35,7 @@ export async function createAppointment(req: Request, res: Response, next: NextF
 
     // 1. Resolve branch details
     let branchName = 'SecondEye Optical — Pune Flagship';
-    let branchAddress = 'F.C. Road, Shivajinagar, Pune, Maharashtra 411004';
+    let branchAddress = 'Shop no 3, Ground Floor, Solitaire Business Hub, nearby Neco Garden Road, Clover Park, Viman Nagar, Pune, Maharashtra 411014';
 
     if (targetBranchId) {
       const { data: branch } = await supabaseAdmin
