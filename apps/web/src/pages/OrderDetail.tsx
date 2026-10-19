@@ -5,7 +5,7 @@ import { Download, MapPin, Package, CreditCard, AlertCircle, Loader2, XCircle } 
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 import { apiClient } from '../lib/api-client';
-import { formatCurrencyINR } from '@secondeye/utils';
+import { formatCurrencyINR, getOrderTaxDetails } from '@secondeye/utils';
 import { OrderTrackingTimeline, TrackingEvent } from '../components/OrderTrackingTimeline';
 
 export default function OrderDetail() {
@@ -152,6 +152,7 @@ export default function OrderDetail() {
 
   const subtotal = Number(order.subtotal) || 0;
   const grandTotal = Number(order.total_amount ?? order.grand_total) || 0;
+  const taxDetails = getOrderTaxDetails(order);
 
   return (
     <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 py-6 overflow-x-hidden min-h-screen">
@@ -382,11 +383,11 @@ export default function OrderDetail() {
               </div>
             )}
             <div className="flex justify-between items-center">
-              <span>GST (5%)</span>
+              <span>{taxDetails.gstLabel}</span>
               <span className="font-medium text-neutral-900">₹{Number(order.tax_amount || order.gst || 0).toLocaleString('en-IN')}</span>
             </div>
             <div className="flex justify-between items-center text-[10px] text-neutral-400 pl-1">
-              <span>CGST (2.5%) + SGST (2.5%)</span>
+              <span>{taxDetails.splitLabel}</span>
               <span>₹{(Number(order.tax_amount || order.gst || 0) / 2).toFixed(2)} each</span>
             </div>
             <div className="flex justify-between items-center">

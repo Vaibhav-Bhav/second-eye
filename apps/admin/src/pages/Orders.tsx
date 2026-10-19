@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../lib/api-client';
 import { useAuth } from '../contexts/AuthContext';
 import type { Order } from '@secondeye/types';
-import { formatCurrencyINR } from '@secondeye/utils';
+import { formatCurrencyINR, getOrderTaxDetails } from '@secondeye/utils';
 
 export default function Orders() {
   const { user } = useAuth();
@@ -222,6 +222,9 @@ function OrderDetailModal({ order, onClose }: { order: any; onClose: () => void 
     ? order.payment_transactions.find((t: any) => t.payment_method?.toLowerCase().includes('refund'))
     : null;
 
+  // Determine dynamic tax labels (5%, 18%, or Mixed)
+  const taxDetails = getOrderTaxDetails(order);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
       <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6" onClick={(e) => e.stopPropagation()}>
@@ -302,11 +305,11 @@ function OrderDetailModal({ order, onClose }: { order: any; onClose: () => void 
               <span>{formatCurrencyINR(Number(order.grandTotal ?? order.grand_total ?? 0) - Number(order.gst ?? 0))}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-neutral-600">GST (5%)</span>
+              <span className="text-neutral-600">{taxDetails.gstLabel}</span>
               <span>{formatCurrencyINR(Number(order.gst ?? 0))}</span>
             </div>
             <div className="flex justify-between text-xs text-neutral-400 pl-2">
-              <span>CGST (2.5%) + SGST (2.5%)</span>
+              <span>{taxDetails.splitLabel}</span>
               <span>{formatCurrencyINR(Number(order.gst ?? 0) / 2)} each</span>
             </div>
             <div className="flex justify-between">
