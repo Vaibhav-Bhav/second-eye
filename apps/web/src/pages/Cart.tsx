@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { Trash2, Minus, Plus, ArrowRight, ShoppingBag, Edit2 } from 'lucide-react';
 import { useCart } from '../contexts/CartContext';
 import { useAuth } from '../contexts/AuthContext';
-import { formatCurrencyINR } from '@secondeye/utils';
+import { formatCurrencyINR, getOrderTaxDetails } from '@secondeye/utils';
 import LensConfigurator from '../components/product/LensConfigurator';
 
 export default function Cart() {
@@ -196,8 +196,12 @@ export default function Cart() {
                   <span className="font-medium text-gray-800">{formatCurrencyINR(baseTotal)}</span>
                 </div>
                 <div className="flex justify-between text-gray-500">
-                  <span>GST (CGST + SGST)</span>
+                  <span>{getOrderTaxDetails({ items }).gstLabel}</span>
                   <span className="font-medium text-gray-800">{formatCurrencyINR(gstAmount)}</span>
+                </div>
+                <div className="flex justify-between text-xs text-gray-400 pl-2">
+                  <span>{getOrderTaxDetails({ items }).splitLabel}</span>
+                  <span>{formatCurrencyINR(gstAmount / 2)} each</span>
                 </div>
                 <div className="flex justify-between text-gray-500">
                   <span>Delivery Charges</span>

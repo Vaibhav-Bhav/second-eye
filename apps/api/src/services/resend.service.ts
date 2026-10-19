@@ -1,5 +1,6 @@
 import { Resend } from 'resend';
 import { supabase, supabaseAdmin } from '../config/supabase';
+import { getOrderTaxDetails } from '@secondeye/utils';
 
 const resend = new Resend(process.env.RESEND_API_KEY || 're_mock_key');
 
@@ -23,7 +24,7 @@ export async function sendOrderConfirmationEmails(orderId: string) {
             sku,
             color,
             selling_price,
-            products (id, product_name),
+            products (id, product_name, gst_rate),
             product_images (image_url, is_primary)
           ),
           lens_packages (*),
@@ -47,9 +48,9 @@ export async function sendOrderConfirmationEmails(orderId: string) {
     const customerPhone = shippingAddress?.phone || customer?.phone || 'N/A';
 
     const grandTotal = Number(order.grand_total || order.total_amount || 0);
-    // 5% GST breakdown:
-    const subtotalExGst = grandTotal / 1.05;
-    const gstAmount = grandTotal - subtotalExGst;
+    const taxDetails = getOrderTaxDetails(order);
+    const gstAmount = Number(order.gst ?? (grandTotal - (order.subtotal || grandTotal / (1 + (taxDetails.effectiveRate ?? 5) / 100))));
+    const subtotalExGst = order.subtotal ? Number(order.subtotal) : grandTotal - gstAmount;
     const cgst = gstAmount / 2;
     const sgst = gstAmount / 2;
 
@@ -252,15 +253,15 @@ export async function sendOrderConfirmationEmails(orderId: string) {
               <div style="background: #fafafa; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; margin-bottom: 20px;">
                 <h3 style="margin: 0 0 12px 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; color: #3B0B24; font-weight: 700;">Financial Summary</h3>
                 <div style="display: flex; justify-content: space-between; font-size: 13px; color: #4b5563; margin-bottom: 6px;">
-                  <span>Subtotal (Excl. 5% GST)</span>
+                  <span>Subtotal (Excl. GST)</span>
                   <span>₹${subtotalExGst.toFixed(2)}</span>
                 </div>
                 <div style="display: flex; justify-content: space-between; font-size: 13px; color: #4b5563; margin-bottom: 6px;">
-                  <span>GST (5%)</span>
+                  <span>${taxDetails.gstLabel}</span>
                   <span>₹${gstAmount.toFixed(2)}</span>
                 </div>
                 <div style="display: flex; justify-content: space-between; font-size: 11px; color: #9ca3af; margin-bottom: 6px; padding-left: 8px;">
-                  <span>CGST (2.5%) + SGST (2.5%)</span>
+                  <span>${taxDetails.splitLabel}</span>
                   <span>₹${cgst.toFixed(2)} each</span>
                 </div>
                 <div style="display: flex; justify-content: space-between; font-size: 13px; color: #15803d; font-weight: 600; margin-bottom: 10px;">

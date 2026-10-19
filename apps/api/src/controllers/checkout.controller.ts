@@ -264,7 +264,7 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
         product_variants (
           id,
           selling_price,
-          products ( id, name:product_name ),
+          products ( id, name:product_name, gst_rate, categories(category_name) ),
           product_images ( image_url )
         ),
         lens_options ( id, name:lens_name, additional_price ),
@@ -302,12 +302,19 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
 
     // 3. Recalculate totals and determine prescription status per item
     let subtotal = 0;
+    let totalOrderGst = 0;
     const orderItemsData: any[] = [];
 
     for (const item of cartItems) {
       const variant = Array.isArray(item.product_variants)
         ? item.product_variants[0]
         : (item.product_variants as any);
+      const prod = variant?.products ? (Array.isArray(variant.products) ? variant.products[0] : variant.products) : null;
+      const catName = prod?.categories?.category_name || '';
+      const rawGst = Number(prod?.gst_rate ?? (catName.toLowerCase().includes('sunglass') ? 18 : 5));
+      const itemGst = [2.5, 5, 9, 18].includes(rawGst) ? rawGst : (rawGst <= 1 && rawGst > 0 ? rawGst * 100 : 5);
+      const rateMultiplier = 1 + itemGst / 100;
+
       const lensOpt = item.lens_options
         ? (Array.isArray(item.lens_options) ? item.lens_options[0] : item.lens_options)
         : null;
@@ -323,6 +330,10 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
       const unitPrice = framePrice + lensOptPrice + lensPkgPrice + addonPrice;
       const totalPrice = unitPrice * item.quantity;
       subtotal += totalPrice;
+
+      const lineBase = totalPrice / rateMultiplier;
+      const lineTax = totalPrice - lineBase;
+      totalOrderGst += lineTax;
 
       // Determine item prescription status
       const prescObj = Array.isArray(item.prescriptions) ? item.prescriptions[0] : (item as any).prescriptions;
@@ -343,6 +354,7 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
         addon_name: cust?.addon_name || '',
         addon_price: addonPrice,
         prescription: rxData,
+        gst_rate: itemGst,
       };
 
       orderItemsData.push({
@@ -356,6 +368,9 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
         quantity: item.quantity,
         unit_price: unitPrice,
         total_price: totalPrice,
+        gst_rate: itemGst,
+        cgst_amount: Math.round((lineTax / 2) * 100) / 100,
+        sgst_amount: Math.round((lineTax / 2) * 100) / 100,
       });
     }
 
@@ -372,9 +387,8 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
     const discount = calculateCouponDiscount(cartItems, couponCode);
     const grandTotal = Math.max(0, subtotal - discount);
 
-    // Prices are GST-inclusive — back-calculate the GST component to store it (5% GST total)
-    const gstRate = 0.05; // 5% GST (2.5% CGST + 2.5% SGST)
-    const gst = Math.round((grandTotal - grandTotal / (1 + gstRate)) * 100) / 100;
+    // GST calculation matching configured product rates
+    const gst = Math.round(totalOrderGst * 100) / 100;
 
     // Generate order number
     const orderNumber = `SE-${Date.now()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
@@ -710,7 +724,7 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
           color,
           selling_price,
           mrp,
-          products ( id, name:product_name )
+          products ( id, name:product_name, gst_rate, categories(category_name) )
         ),
         lens_options (*),
         lens_packages (*),
@@ -752,8 +766,15 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
 
     // 4. Calculate Totals (GST-inclusive, subtotal, grand total)
     let subtotal = 0;
+    let totalOrderGst = 0;
     const orderItemsData = cartItems.map((item: any) => {
       const variant = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
+      const prod = variant?.products ? (Array.isArray(variant.products) ? variant.products[0] : variant.products) : null;
+      const catName = prod?.categories?.category_name || '';
+      const rawGst = Number(prod?.gst_rate ?? (catName.toLowerCase().includes('sunglass') ? 18 : 5));
+      const itemGst = [2.5, 5, 9, 18].includes(rawGst) ? rawGst : (rawGst <= 1 && rawGst > 0 ? rawGst * 100 : 5);
+      const rateMultiplier = 1 + itemGst / 100;
+
       const lensOpt = Array.isArray(item.lens_options) ? item.lens_options[0] : item.lens_options;
       const lensPkg = Array.isArray(item.lens_packages) ? item.lens_packages[0] : item.lens_packages;
       const cust = (item.lens_customization as any) || {};
@@ -766,6 +787,10 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
       const totalPrice = unitPrice * item.quantity;
 
       subtotal += totalPrice;
+
+      const lineBase = totalPrice / rateMultiplier;
+      const lineTax = totalPrice - lineBase;
+      totalOrderGst += lineTax;
 
       const prescObj = Array.isArray(item.prescriptions) ? item.prescriptions[0] : item.prescriptions;
       const rxData = item.prescription || cust?.prescription || cust?.prescription_data || prescObj?.details || prescObj || null;
@@ -785,6 +810,7 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
         addon_name: cust?.addon_name || '',
         addon_price: addonPrice,
         prescription: rxData,
+        gst_rate: itemGst,
       };
 
       return {
@@ -798,6 +824,9 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
         quantity: item.quantity,
         unit_price: unitPrice,
         total_price: totalPrice,
+        gst_rate: itemGst,
+        cgst_amount: Math.round((lineTax / 2) * 100) / 100,
+        sgst_amount: Math.round((lineTax / 2) * 100) / 100,
       };
     });
 
@@ -812,8 +841,7 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
     const discount = calculateCouponDiscount(cartItems, couponCode);
     const grandTotal = Math.max(0, subtotal - discount);
 
-    const gstRate = 0.18;
-    const gst = Math.round((grandTotal - grandTotal / (1 + gstRate)) * 100) / 100;
+    const gst = Math.round(totalOrderGst * 100) / 100;
     const deliveryCharge = 0;
     const orderNumber = `SE-${Date.now()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
 

@@ -57,6 +57,8 @@ export interface Product {
   // Denormalized rating rollup (see DDD Table 25 note + product_reviews trigger)
   averageRating: number;
   reviewCount: number;
+  gstRate?: number;
+  gst_rate?: number;
   variants?: ProductVariant[];
 }
 

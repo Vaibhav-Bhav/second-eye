@@ -6,7 +6,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
 import { supabase } from '../lib/supabase';
 import { apiClient } from '../lib/api-client';
-import { formatCurrencyINR } from '@secondeye/utils';
+import { formatCurrencyINR, getOrderTaxDetails } from '@secondeye/utils';
 import { toast } from 'sonner';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -285,6 +285,7 @@ export default function Checkout() {
   const payableTotal = inclusiveTotal;
   const payableBaseTotal = baseTotal;
   const payableGstAmount = gstAmount;
+  const cartTaxDetails = getOrderTaxDetails({ items: cartItems });
 
   // ── Remove cart item ──
   const handleRemoveItem = async (cartId: string) => {
@@ -855,11 +856,11 @@ export default function Checkout() {
                 <span className="font-medium text-neutral-900">{formatCurrencyINR(payableBaseTotal)}</span>
               </div>
               <div className="flex justify-between text-neutral-600">
-                <span>GST (CGST + SGST)</span>
+                <span>{cartTaxDetails.gstLabel}</span>
                 <span className="font-medium text-neutral-900">{formatCurrencyINR(payableGstAmount)}</span>
               </div>
               <div className="flex justify-between text-[11px] text-neutral-400 pl-2">
-                <span>CGST + SGST Breakdown</span>
+                <span>{cartTaxDetails.splitLabel}</span>
                 <span>{formatCurrencyINR(payableGstAmount / 2)} each</span>
               </div>
               <div className="flex justify-between text-neutral-600">

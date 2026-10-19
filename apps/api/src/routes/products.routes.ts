@@ -117,6 +117,8 @@ const createProductSchema = z.object({
   gender: z.enum(['Men', 'Women', 'Unisex', 'Kids']).optional(),
   isFeatured: z.boolean().optional(),
   isActive: z.boolean().optional(),
+  gstRate: z.number().optional().nullable(),
+  gst_rate: z.number().optional().nullable(),
   variants: z.array(z.any()).optional(),
 }).refine((data) => !!(data.categoryId || data.category_id), {
   message: 'Category is required',

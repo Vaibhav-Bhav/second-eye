@@ -178,16 +178,7 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     let totalExtractedGst = 0;
     let totalBaseAmount = 0;
     const orderItems: any[] = [];
-
-    let tier5Base = 0;
-    let tier5Cgst = 0;
-    let tier5Sgst = 0;
-    let tier5Gst = 0;
-
-    let tier18Base = 0;
-    let tier18Cgst = 0;
-    let tier18Sgst = 0;
-    let tier18Gst = 0;
+    const taxTiers = new Map<number, { base: number; cgst: number; sgst: number; totalTax: number }>();
 
     for (const item of items) {
       const isCustom = Boolean(item.is_custom || item.isCustom);
@@ -203,24 +194,32 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
         totalGross += totalPrice;
 
         const rawCustomGst = Number(item.gst_rate ?? item.gstRate);
-        appliedGstRate = (rawCustomGst === 18 || rawCustomGst === 0.18) ? 18 : 5;
+        if ([2.5, 5, 9, 18].includes(rawCustomGst)) {
+          appliedGstRate = rawCustomGst;
+        } else if (rawCustomGst === 0.025) {
+          appliedGstRate = 2.5;
+        } else if (rawCustomGst === 0.05) {
+          appliedGstRate = 5;
+        } else if (rawCustomGst === 0.09) {
+          appliedGstRate = 9;
+        } else if (rawCustomGst === 0.18) {
+          appliedGstRate = 18;
+        } else {
+          appliedGstRate = 5;
+        }
+
         const lineTax = calculateLineGst(totalPrice, appliedGstRate, true);
         totalBaseAmount += lineTax.basePrice;
         totalExtractedCgst += lineTax.cgst;
         totalExtractedSgst += lineTax.sgst;
         totalExtractedGst += lineTax.totalGst;
 
-        if (appliedGstRate === 18) {
-          tier18Base += lineTax.basePrice;
-          tier18Cgst += lineTax.cgst;
-          tier18Sgst += lineTax.sgst;
-          tier18Gst += lineTax.totalGst;
-        } else {
-          tier5Base += lineTax.basePrice;
-          tier5Cgst += lineTax.cgst;
-          tier5Sgst += lineTax.sgst;
-          tier5Gst += lineTax.totalGst;
-        }
+        const tier = taxTiers.get(appliedGstRate) || { base: 0, cgst: 0, sgst: 0, totalTax: 0 };
+        tier.base += lineTax.basePrice;
+        tier.cgst += lineTax.cgst;
+        tier.sgst += lineTax.sgst;
+        tier.totalTax += lineTax.totalGst;
+        taxTiers.set(appliedGstRate, tier);
 
         orderItems.push({
           variant_id: null,
@@ -249,7 +248,7 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
 
         const { data: variant } = await supabaseAdmin
           .from('product_variants')
-          .select('selling_price, products(category_id, categories(category_name))')
+          .select('selling_price, products(category_id, gst_rate, categories(category_name))')
           .eq('id', variantId)
           .single();
 
@@ -264,10 +263,18 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
         categoryName = cat?.category_name || item.category || '';
 
         const rawCatalogGst = Number(item.gst_rate ?? item.gstRate);
-        if (rawCatalogGst === 18 || rawCatalogGst === 0.18) {
-          appliedGstRate = 18;
-        } else if (rawCatalogGst === 5 || rawCatalogGst === 0.05) {
+        if ([2.5, 5, 9, 18].includes(rawCatalogGst)) {
+          appliedGstRate = rawCatalogGst;
+        } else if (rawCatalogGst === 0.025) {
+          appliedGstRate = 2.5;
+        } else if (rawCatalogGst === 0.05) {
           appliedGstRate = 5;
+        } else if (rawCatalogGst === 0.09) {
+          appliedGstRate = 9;
+        } else if (rawCatalogGst === 0.18) {
+          appliedGstRate = 18;
+        } else if (prod?.gst_rate != null) {
+          appliedGstRate = Number(prod.gst_rate);
         } else {
           appliedGstRate = getGstRatePercentForCategory(categoryName);
         }
@@ -278,17 +285,12 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
         totalExtractedSgst += lineTax.sgst;
         totalExtractedGst += lineTax.totalGst;
 
-        if (appliedGstRate === 18) {
-          tier18Base += lineTax.basePrice;
-          tier18Cgst += lineTax.cgst;
-          tier18Sgst += lineTax.sgst;
-          tier18Gst += lineTax.totalGst;
-        } else {
-          tier5Base += lineTax.basePrice;
-          tier5Cgst += lineTax.cgst;
-          tier5Sgst += lineTax.sgst;
-          tier5Gst += lineTax.totalGst;
-        }
+        const tier = taxTiers.get(appliedGstRate) || { base: 0, cgst: 0, sgst: 0, totalTax: 0 };
+        tier.base += lineTax.basePrice;
+        tier.cgst += lineTax.cgst;
+        tier.sgst += lineTax.sgst;
+        tier.totalTax += lineTax.totalGst;
+        taxTiers.set(appliedGstRate, tier);
 
         orderItems.push({
           variant_id: variantId,
@@ -408,7 +410,14 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     const extractedGst = Math.round(totalExtractedGst * 100) / 100;
     const baseSubtotal = Math.round(totalBaseAmount * 100) / 100;
 
-    const predominantRate = tier18Gst > 0 && tier5Gst === 0 ? 18 : (tier5Gst > 0 && tier18Gst === 0 ? 5 : 18);
+    let predominantRate = 5;
+    let maxTaxInTier = -1;
+    for (const [rate, t] of taxTiers.entries()) {
+      if (t.totalTax > maxTaxInTier) {
+        maxTaxInTier = t.totalTax;
+        predominantRate = rate;
+      }
+    }
 
     const invoice = await generateInvoice(
       order.id,
@@ -465,6 +474,20 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     // directly from the orders rows we just inserted — it auto-updates.
     // No manual write needed here.
 
+    const tiersObj: Record<string, any> = {};
+    for (const [rate, t] of taxTiers.entries()) {
+      tiersObj[String(rate)] = {
+        base: Math.round(t.base * 100) / 100,
+        cgst: Math.round(t.cgst * 100) / 100,
+        sgst: Math.round(t.sgst * 100) / 100,
+        totalTax: Math.round(t.totalTax * 100) / 100,
+      };
+    }
+    const tier5 = taxTiers.get(5) || { base: 0, cgst: 0, sgst: 0, totalTax: 0 };
+    const tier18 = taxTiers.get(18) || { base: 0, cgst: 0, sgst: 0, totalTax: 0 };
+    const tier9 = taxTiers.get(9) || { base: 0, cgst: 0, sgst: 0, totalTax: 0 };
+    const tier2_5 = taxTiers.get(2.5) || { base: 0, cgst: 0, sgst: 0, totalTax: 0 };
+
     res.status(201).json({
       success: true,
       message: 'Offline sale completed.',
@@ -478,20 +501,35 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
         totalCgst: Math.round(totalExtractedCgst * 100) / 100,
         totalSgst: Math.round(totalExtractedSgst * 100) / 100,
         taxBreakdown: {
-          has18: tier18Gst > 0,
-          has5: tier5Gst > 0,
+          has18: (taxTiers.get(18)?.totalTax ?? 0) > 0,
+          has5: (taxTiers.get(5)?.totalTax ?? 0) > 0,
+          has9: (taxTiers.get(9)?.totalTax ?? 0) > 0,
+          has2_5: (taxTiers.get(2.5)?.totalTax ?? 0) > 0,
           tier5: {
-            base: Math.round(tier5Base * 100) / 100,
-            cgst: Math.round(tier5Cgst * 100) / 100,
-            sgst: Math.round(tier5Sgst * 100) / 100,
-            totalTax: Math.round(tier5Gst * 100) / 100,
+            base: Math.round(tier5.base * 100) / 100,
+            cgst: Math.round(tier5.cgst * 100) / 100,
+            sgst: Math.round(tier5.sgst * 100) / 100,
+            totalTax: Math.round(tier5.totalTax * 100) / 100,
           },
           tier18: {
-            base: Math.round(tier18Base * 100) / 100,
-            cgst: Math.round(tier18Cgst * 100) / 100,
-            sgst: Math.round(tier18Sgst * 100) / 100,
-            totalTax: Math.round(tier18Gst * 100) / 100,
+            base: Math.round(tier18.base * 100) / 100,
+            cgst: Math.round(tier18.cgst * 100) / 100,
+            sgst: Math.round(tier18.sgst * 100) / 100,
+            totalTax: Math.round(tier18.totalTax * 100) / 100,
           },
+          tier9: {
+            base: Math.round(tier9.base * 100) / 100,
+            cgst: Math.round(tier9.cgst * 100) / 100,
+            sgst: Math.round(tier9.sgst * 100) / 100,
+            totalTax: Math.round(tier9.totalTax * 100) / 100,
+          },
+          tier2_5: {
+            base: Math.round(tier2_5.base * 100) / 100,
+            cgst: Math.round(tier2_5.cgst * 100) / 100,
+            sgst: Math.round(tier2_5.sgst * 100) / 100,
+            totalTax: Math.round(tier2_5.totalTax * 100) / 100,
+          },
+          tiers: tiersObj,
         },
         invoice: {
           id: invoice.invoiceId,
@@ -697,13 +735,13 @@ export async function shareInvoice(req: Request, res: Response, next: NextFuncti
 
       const emailItems = (order.order_items || []).map((it: any) => {
         const name = it.custom_name || it.custom_item_name || it.product_variants?.products?.product_name || 'Store Item';
-        const rawGst = Number(it.gst_rate ?? it.lens_customization?.gst_rate);
-        const is18 = rawGst === 18 || rawGst === 0.18;
+        const rawGst = Number(it.gst_rate ?? it.lens_customization?.gst_rate ?? 5);
+        const resolvedGst = rawGst <= 1 && rawGst > 0 ? rawGst * 100 : rawGst;
         return {
           name,
           quantity: it.quantity || 1,
           price: Number(it.total_price || (it.unit_price * (it.quantity || 1))),
-          gstRate: is18 ? 18 : 5,
+          gstRate: resolvedGst,
           cgst: Number(it.cgst_amount ?? it.lens_customization?.cgst ?? 0),
           sgst: Number(it.sgst_amount ?? it.lens_customization?.sgst ?? 0),
         };

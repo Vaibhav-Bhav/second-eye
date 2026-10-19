@@ -322,9 +322,14 @@ export default function Products() {
                         </div>
                         <div className="min-w-0">
                           <p className="font-medium text-neutral-900 truncate">{product.productName}</p>
-                          {product.isFeatured && (
-                            <span className="text-[10px] text-primary font-semibold uppercase">Featured</span>
-                          )}
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            {product.isFeatured && (
+                              <span className="text-[10px] text-primary font-semibold uppercase">Featured</span>
+                            )}
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-600 font-medium">
+                              {Number(product.gstRate ?? product.gst_rate ?? 5)}% GST
+                            </span>
+                          </div>
                         </div>
                       </div>
                     </td>

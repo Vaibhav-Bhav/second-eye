@@ -29,10 +29,7 @@ export interface SendOfflineInvoiceEmailParams {
   paymentMethod?: string;
   downloadUrl?: string;
   items?: InvoiceEmailItem[];
-  taxBreakdown?: {
-    tier5?: { base: number; cgst: number; sgst: number; totalTax: number };
-    tier18?: { base: number; cgst: number; sgst: number; totalTax: number };
-  };
+  taxBreakdown?: any;
 }
 
 export interface SendPrescriptionEmailParams {
@@ -72,16 +69,8 @@ export function renderOfflineInvoiceEmailHtml(params: SendOfflineInvoiceEmailPar
 
   const items = params.items || [];
 
-  // Calculate items and tiers if not explicitly provided
-  let tier5Base = params.taxBreakdown?.tier5?.base ?? 0;
-  let tier5Tax = params.taxBreakdown?.tier5?.totalTax ?? (params.taxBreakdown?.tier5 ? params.taxBreakdown.tier5.cgst + params.taxBreakdown.tier5.sgst : 0);
-  let tier5Cgst = params.taxBreakdown?.tier5?.cgst ?? 0;
-  let tier5Sgst = params.taxBreakdown?.tier5?.sgst ?? 0;
-
-  let tier18Base = params.taxBreakdown?.tier18?.base ?? 0;
-  let tier18Tax = params.taxBreakdown?.tier18?.totalTax ?? (params.taxBreakdown?.tier18 ? params.taxBreakdown.tier18.cgst + params.taxBreakdown.tier18.sgst : 0);
-  let tier18Cgst = params.taxBreakdown?.tier18?.cgst ?? 0;
-  let tier18Sgst = params.taxBreakdown?.tier18?.sgst ?? 0;
+  // Dynamic GST tier aggregation
+  const itemTiers = new Map<number, { base: number; cgst: number; sgst: number; totalTax: number }>();
 
   let itemsHtml = '';
   if (items.length > 0) {
@@ -89,27 +78,21 @@ export function renderOfflineInvoiceEmailHtml(params: SendOfflineInvoiceEmailPar
       const qty = Math.max(1, Number(item.quantity || 1));
       const totalLinePrice = Number(item.price || 0);
       const rawGst = Number(item.gstRate ?? (item as any).gst_rate ?? 5);
-      const is18 = rawGst === 18 || rawGst === 0.18;
-      const ratePercent = is18 ? 18 : 5;
+      const ratePercent = [2.5, 5, 9, 18].includes(rawGst)
+        ? rawGst
+        : (rawGst <= 1 && rawGst > 0 ? rawGst * 100 : (rawGst === 18 ? 18 : 5));
       const rateMultiplier = 1 + ratePercent / 100;
       const baseLinePrice = item.basePrice ?? (totalLinePrice / rateMultiplier);
       const taxLinePrice = totalLinePrice - baseLinePrice;
       const lineCgst = item.cgst ?? (taxLinePrice / 2);
       const lineSgst = item.sgst ?? (taxLinePrice / 2);
 
-      if (!params.taxBreakdown) {
-        if (is18) {
-          tier18Base += baseLinePrice;
-          tier18Tax += taxLinePrice;
-          tier18Cgst += lineCgst;
-          tier18Sgst += lineSgst;
-        } else {
-          tier5Base += baseLinePrice;
-          tier5Tax += taxLinePrice;
-          tier5Cgst += lineCgst;
-          tier5Sgst += lineSgst;
-        }
-      }
+      const existingTier = itemTiers.get(ratePercent) || { base: 0, cgst: 0, sgst: 0, totalTax: 0 };
+      existingTier.base += baseLinePrice;
+      existingTier.cgst += lineCgst;
+      existingTier.sgst += lineSgst;
+      existingTier.totalTax += taxLinePrice;
+      itemTiers.set(ratePercent, existingTier);
 
       const bgRow = idx % 2 === 0 ? '#ffffff' : '#f9fafb';
       itemsHtml += `
@@ -120,7 +103,7 @@ export function renderOfflineInvoiceEmailHtml(params: SendOfflineInvoiceEmailPar
           <td align="center" style="padding: 10px 12px; border-bottom: 1px solid #e5e7eb; font-size: 13px; color: #4b5563;">
             ${qty}
           </td>
-          <td align="center" style="padding: 10px 12px; border-bottom: 1px solid #e5e7eb; font-size: 12px; color: ${is18 ? '#7c2d12' : '#047857'}; font-weight: 600;">
+          <td align="center" style="padding: 10px 12px; border-bottom: 1px solid #e5e7eb; font-size: 12px; color: ${ratePercent === 18 ? '#7c2d12' : '#047857'}; font-weight: 600;">
             ${ratePercent}%
           </td>
           <td align="right" style="padding: 10px 12px; border-bottom: 1px solid #e5e7eb; font-size: 13px; color: #111827; font-weight: 600;">
@@ -139,46 +122,42 @@ export function renderOfflineInvoiceEmailHtml(params: SendOfflineInvoiceEmailPar
     `;
   }
 
-  const calculatedSubtotal = params.subtotal ?? (tier5Base + tier18Base > 0 ? tier5Base + tier18Base : grandTotal / 1.05);
-  const calculatedTotalGst = params.totalGst ?? (tier5Tax + tier18Tax > 0 ? tier5Tax + tier18Tax : grandTotal - calculatedSubtotal);
+  let totalTierBase = 0;
+  let totalTierTax = 0;
+  for (const t of itemTiers.values()) {
+    totalTierBase += t.base;
+    totalTierTax += t.totalTax;
+  }
+
+  const calculatedSubtotal = params.subtotal ?? (totalTierBase > 0 ? totalTierBase : grandTotal / 1.05);
+  const calculatedTotalGst = params.totalGst ?? (totalTierTax > 0 ? totalTierTax : grandTotal - calculatedSubtotal);
 
   // Generate dynamic tax breakdown rows
   let taxBreakdownRows = '';
-  const hasTier18 = tier18Tax > 0;
-  const hasTier5 = tier5Tax > 0 || (!hasTier18 && calculatedTotalGst > 0);
-
-  if (hasTier18 && hasTier5) {
-    taxBreakdownRows = `
+  if (itemTiers.size > 1) {
+    taxBreakdownRows = Array.from(itemTiers.entries())
+      .sort(([a], [b]) => a - b)
+      .map(([rate, t]) => {
+        const half = (rate / 2).toFixed(2).replace(/\.00$/, '');
+        return `
       <tr>
-        <td style="padding: 4px 0; font-size: 12px; color: #4b5563;">5% GST (2.5% CGST + 2.5% SGST):</td>
-        <td align="right" style="padding: 4px 0; font-size: 12px; color: #111827; font-weight: 600;">₹${tier5Tax.toFixed(2)}</td>
+        <td style="padding: 4px 0; font-size: 12px; color: #4b5563;">${rate}% GST (${half}% CGST + ${half}% SGST):</td>
+        <td align="right" style="padding: 4px 0; font-size: 12px; color: #111827; font-weight: 600;">₹${t.totalTax.toFixed(2)}</td>
       </tr>
-      <tr>
-        <td style="padding: 4px 0; font-size: 12px; color: #4b5563;">18% GST (9% CGST + 9% SGST):</td>
-        <td align="right" style="padding: 4px 0; font-size: 12px; color: #111827; font-weight: 600;">₹${tier18Tax.toFixed(2)}</td>
-      </tr>
-    `;
-  } else if (hasTier18) {
-    taxBreakdownRows = `
-      <tr>
-        <td style="padding: 4px 0; font-size: 12px; color: #4b5563;">CGST (9%):</td>
-        <td align="right" style="padding: 4px 0; font-size: 12px; color: #111827; font-weight: 600;">₹${tier18Cgst.toFixed(2)}</td>
-      </tr>
-      <tr>
-        <td style="padding: 4px 0; font-size: 12px; color: #4b5563;">SGST (9%):</td>
-        <td align="right" style="padding: 4px 0; font-size: 12px; color: #111827; font-weight: 600;">₹${tier18Sgst.toFixed(2)}</td>
-      </tr>
-    `;
+        `;
+      }).join('');
   } else {
-    const cgstAmt = params.cgst ?? (tier5Cgst > 0 ? tier5Cgst : calculatedTotalGst / 2);
-    const sgstAmt = params.sgst ?? (tier5Sgst > 0 ? tier5Sgst : calculatedTotalGst / 2);
+    const singleRate = itemTiers.size === 1 ? Array.from(itemTiers.keys())[0] : (params.taxBreakdown?.has18 ? 18 : 5);
+    const half = (singleRate / 2).toFixed(2).replace(/\.00$/, '');
+    const cgstAmt = params.cgst ?? (itemTiers.get(singleRate)?.cgst ?? calculatedTotalGst / 2);
+    const sgstAmt = params.sgst ?? (itemTiers.get(singleRate)?.sgst ?? calculatedTotalGst / 2);
     taxBreakdownRows = `
       <tr>
-        <td style="padding: 4px 0; font-size: 12px; color: #4b5563;">CGST (2.5%):</td>
+        <td style="padding: 4px 0; font-size: 12px; color: #4b5563;">CGST (${half}%):</td>
         <td align="right" style="padding: 4px 0; font-size: 12px; color: #111827; font-weight: 600;">₹${cgstAmt.toFixed(2)}</td>
       </tr>
       <tr>
-        <td style="padding: 4px 0; font-size: 12px; color: #4b5563;">SGST (2.5%):</td>
+        <td style="padding: 4px 0; font-size: 12px; color: #4b5563;">SGST (${half}%):</td>
         <td align="right" style="padding: 4px 0; font-size: 12px; color: #111827; font-weight: 600;">₹${sgstAmt.toFixed(2)}</td>
       </tr>
     `;

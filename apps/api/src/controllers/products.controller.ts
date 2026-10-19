@@ -70,6 +70,8 @@ function transformProduct(row: any) {
     isActive: row.is_active,
     averageRating: Number(row.average_rating),
     reviewCount: row.review_count,
+    gstRate: row.gst_rate !== null && row.gst_rate !== undefined ? Number(row.gst_rate) : 5,
+    gst_rate: row.gst_rate !== null && row.gst_rate !== undefined ? Number(row.gst_rate) : 5,
     variants: sortedVariants.map(transformVariant),
     createdAt: row.created_at,
   };
@@ -812,6 +814,7 @@ export async function createProduct(req: Request, res: Response, next: NextFunct
         gender: gender ?? 'Unisex',
         is_featured: Boolean(isFeatured),
         is_active: isActive !== undefined ? Boolean(isActive) : true,
+        gst_rate: (req.body.gst_rate ?? req.body.gstRate) != null ? Number(req.body.gst_rate ?? req.body.gstRate) : 5.00,
       })
       .select()
       .single();
@@ -976,6 +979,10 @@ export async function updateProduct(req: Request, res: Response, next: NextFunct
     if (gender) updates.gender = gender;
     if (isFeatured !== undefined) updates.is_featured = Boolean(isFeatured);
     if (isActive !== undefined) updates.is_active = Boolean(isActive);
+    const gstRateVal = req.body.gst_rate ?? req.body.gstRate;
+    if (gstRateVal !== undefined && gstRateVal !== null && !isNaN(Number(gstRateVal))) {
+      updates.gst_rate = Number(gstRateVal);
+    }
 
     const { data: updated, error } = await supabaseAdmin
       .from('products')

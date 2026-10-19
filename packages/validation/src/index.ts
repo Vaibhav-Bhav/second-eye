@@ -38,6 +38,8 @@ export const productSchema = z.object({
   gender: z.enum(['Men', 'Women', 'Unisex', 'Kids']).optional(),
   isFeatured: z.boolean().optional(),
   isActive: z.boolean().optional(),
+  gstRate: z.number().optional(),
+  gst_rate: z.number().optional(),
 });
 
 export const productVariantSchema = z.object({

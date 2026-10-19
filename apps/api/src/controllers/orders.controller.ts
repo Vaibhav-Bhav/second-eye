@@ -71,10 +71,10 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
         payment_transactions (*),
         users (full_name, email, phone),
         order_items (
-          id, quantity, unit_price, total_price, variant_id, custom_name, prescription, prescription_id, prescription_status, lens_customization,
+          id, quantity, unit_price, total_price, variant_id, custom_name, gst_rate, cgst_amount, sgst_amount, prescription, prescription_id, prescription_status, lens_customization,
           product_variants (
             id, sku, color, selling_price, mrp,
-            products (id, product_name, model_number, brand_id, category_id, categories(category_name)),
+            products (id, product_name, model_number, brand_id, category_id, gst_rate, categories(category_name)),
             product_images (image_url, is_primary)
           ),
           lens_options (id, lens_name),
@@ -116,7 +116,11 @@ export async function getOrderById(req: Request, res: Response, next: NextFuncti
       order.order_items.forEach((it: any) => {
         const itemTot = Number(it.total_price || (Number(it.unit_price || 0) * (it.quantity || 1)));
         const catName = it.product_variants?.products?.categories?.category_name || it.lens_customization?.category || '';
-        const itemRate = (Number(it.lens_customization?.gst_rate) === 18 || catName.toLowerCase() === 'sunglasses') ? 1.18 : 1.05;
+        const rawGst = Number(it.gst_rate ?? it.lens_customization?.gst_rate ?? it.product_variants?.products?.gst_rate);
+        const gstPercent = [2.5, 5, 9, 18].includes(rawGst)
+          ? rawGst
+          : (rawGst <= 1 && rawGst > 0 ? rawGst * 100 : (catName.toLowerCase().includes('sunglass') ? 18 : 5));
+        const itemRate = 1 + gstPercent / 100;
         const lineBase = itemTot / itemRate;
         calculatedSubtotal += lineBase;
         calculatedTax += (itemTot - lineBase);

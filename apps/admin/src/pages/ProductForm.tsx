@@ -135,6 +135,8 @@ export default function ProductForm() {
     register,
     handleSubmit,
     reset,
+    setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<ProductFormData>({
     resolver: zodResolver(productSchema),
@@ -149,6 +151,7 @@ export default function ProductForm() {
       gender: 'Unisex',
       isFeatured: false,
       isActive: true,
+      gstRate: 5,
     },
     values: existingProduct ? {
       categoryId: existingProduct.categoryId,
@@ -161,6 +164,7 @@ export default function ProductForm() {
       gender: existingProduct.gender ?? 'Unisex',
       isFeatured: existingProduct.isFeatured,
       isActive: existingProduct.isActive ?? true,
+      gstRate: existingProduct.gstRate ?? (existingProduct as any).gst_rate ?? 5,
     } : undefined,
   });
 
@@ -221,7 +225,13 @@ export default function ProductForm() {
         return { ...v, display_order: vIdx, images: cleanImages };
       });
 
-      const payload = { ...data, variants: cleanVariants };
+      const selectedRate = Number(data.gstRate ?? (data as any).gst_rate ?? 5);
+      const payload = {
+        ...data,
+        gst_rate: selectedRate,
+        gstRate: selectedRate,
+        variants: cleanVariants
+      };
       let finalData: any = payload;
 
       if (hasFiles) {
@@ -391,10 +401,21 @@ export default function ProductForm() {
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             <div>
               <label className="block text-sm font-medium text-neutral-900 mb-1.5">Category *</label>
-              <select className={`input ${errors.categoryId ? 'border-error' : ''}`} {...register('categoryId')}>
+              <select
+                className={`input ${errors.categoryId ? 'border-error' : ''}`}
+                {...register('categoryId', {
+                  onChange: (e) => {
+                    const selectedCat = categories?.find((c) => c.id === e.target.value);
+                    if (selectedCat) {
+                      const isSunglasses = selectedCat.categoryName.toLowerCase().includes('sunglass');
+                      setValue('gstRate', isSunglasses ? 18 : 5, { shouldDirty: true, shouldValidate: true });
+                    }
+                  },
+                })}
+              >
                 <option value="">Select category</option>
                 {(categories ?? []).map((c) => (
                   <option key={c.id} value={c.id}>{c.categoryName}</option>
@@ -411,6 +432,21 @@ export default function ProductForm() {
                 ))}
               </select>
               {errors.brandId && <p className="mt-1 text-xs text-error">{errors.brandId.message}</p>}
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-neutral-900 mb-1.5">GST Rate (%) *</label>
+              <select
+                className="input font-medium"
+                {...register('gstRate', {
+                  valueAsNumber: true,
+                })}
+              >
+                <option value={2.5}>2.5% (1.25% CGST + 1.25% SGST)</option>
+                <option value={5}>5% (2.5% CGST + 2.5% SGST — Default for Spectacles / Lenses)</option>
+                <option value={9}>9% (4.5% CGST + 4.5% SGST)</option>
+                <option value={18}>18% (9% CGST + 9% SGST — Default for Sunglasses / Accessories)</option>
+              </select>
+              <p className="mt-1 text-xs text-neutral-500">Prices entered on variants will be tax-inclusive with this GST rate.</p>
             </div>
           </div>
 

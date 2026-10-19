@@ -3,7 +3,7 @@ import { useForm, useFieldArray, useWatch } from 'react-hook-form';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../lib/api-client';
 import { useAuth } from '../contexts/AuthContext';
-import { formatCurrencyINR } from '@secondeye/utils';
+import { formatCurrencyINR, getOrderTaxDetails } from '@secondeye/utils';
 
 interface PrescriptionValues {
   odSph?: string;
@@ -23,7 +23,7 @@ interface ItemFormValue {
   name?: string;
   price?: number;
   quantity: number;
-  gstRate?: number; // 5 | 18
+  gstRate?: number; // 2.5 | 5 | 9 | 18
   hasPrescription: boolean;
   prescription: PrescriptionValues;
 }
@@ -50,12 +50,7 @@ interface CompletedSale {
   grandTotal: number;
   totalCgst?: number;
   totalSgst?: number;
-  taxBreakdown?: {
-    has18?: boolean;
-    has5?: boolean;
-    tier5?: { base: number; cgst: number; sgst: number; totalTax: number };
-    tier18?: { base: number; cgst: number; sgst: number; totalTax: number };
-  };
+  taxBreakdown?: any;
 }
 
 interface VariantOption {
@@ -67,6 +62,7 @@ interface VariantOption {
   productName?: string;
   category?: string;
   isSunglasses?: boolean;
+  gstRate?: number;
 }
 
 export default function OfflineBilling() {
@@ -151,20 +147,22 @@ export default function OfflineBilling() {
     return productsData?.products ?? productsData?.data?.products ?? [];
   }, [productsData]);
 
-  // Flatten all variants from the products into a clean dropdown list with category GST detection
+  // Flatten all variants from the products into a clean dropdown list with product configured GST detection
   const variantOptions: VariantOption[] = useMemo(() => {
     return productsList.flatMap((p: any): VariantOption[] => {
       const cat = (p.categoryName || p.category_name || p.categories?.category_name || p.category || '').toLowerCase();
       const isSunglasses = cat.includes('sunglass');
+      const defaultGst = Number(p.gst_rate ?? p.gstRate ?? (isSunglasses ? 18 : 5));
       return (p.product_variants || p.variants || []).map((v: any): VariantOption => ({
         id: v.id,
-        label: `${p.product_name || p.name || p.productName || 'Frame'} (${v.color || 'Standard'}) — ₹${v.selling_price ?? v.sellingPrice ?? 0} [SKU: ${v.sku || 'N/A'}]${isSunglasses ? ' (18% GST - Sunglasses)' : ' (5% GST)'}`,
+        label: `${p.product_name || p.name || p.productName || 'Frame'} (${v.color || 'Standard'}) — ₹${v.selling_price ?? v.sellingPrice ?? 0} [SKU: ${v.sku || 'N/A'}] (${defaultGst}% GST${isSunglasses ? ' - Sunglasses' : ''})`,
         price: Number(v.selling_price ?? v.sellingPrice ?? 0),
         color: v.color,
         sku: v.sku,
         productName: p.product_name || p.name || p.productName,
         category: cat,
         isSunglasses,
+        gstRate: defaultGst,
       }));
     });
   }, [productsList]);
@@ -178,7 +176,7 @@ export default function OfflineBilling() {
     return map;
   }, [variantOptions]);
 
-  // Live order calculations with dynamic per-item GST (18% for sunglasses, 5% for spectacles / lenses)
+  // Live order calculations with dynamic per-item GST (2.5%, 5%, 9%, 18%)
   const { totalPayable, totalQty, gstAmount, totalCgst, totalSgst, subtotalExGst } = useMemo(() => {
     let payable = 0;
     let qty = 0;
@@ -194,11 +192,11 @@ export default function OfflineBilling() {
 
       if (item.isCustom) {
         itemUnitPrice = Number(item.price) || 0;
-        itemGstRate = Number(item.gstRate) === 18 ? 18 : 5;
+        itemGstRate = Number(item.gstRate ?? 5);
       } else if (item.variantId) {
         const found = variantOptions.find((v: VariantOption) => v.id === item.variantId);
         itemUnitPrice = found ? Number(found.price) : 0;
-        itemGstRate = found?.isSunglasses ? 18 : 5;
+        itemGstRate = Number(item.gstRate ?? found?.gstRate ?? (found?.isSunglasses ? 18 : 5));
       }
 
       const rowGross = itemUnitPrice * itemQty;
@@ -309,7 +307,7 @@ export default function OfflineBilling() {
         const qty = Math.max(1, Number(item.quantity || 1));
         const rx = item.hasPrescription ? item.prescription : undefined;
         if (item.isCustom) {
-          const appliedGst = Number(item.gstRate || 5) === 18 ? 18 : 5;
+          const appliedGst = Number(item.gstRate || 5);
           return {
             is_custom: true,
             item_name: item.name?.trim() || 'Custom In-Shop Item',
@@ -322,7 +320,7 @@ export default function OfflineBilling() {
           };
         } else {
           const found = variantOptions.find((v) => v.id === item.variantId);
-          const appliedGst = found?.isSunglasses ? 18 : 5;
+          const appliedGst = Number(item.gstRate ?? found?.gstRate ?? (found?.isSunglasses ? 18 : 5));
           return {
             is_custom: false,
             variant_id: item.variantId,
@@ -591,10 +589,10 @@ export default function OfflineBilling() {
               let rowGstRate = 5;
               if (isCustom) {
                 currentPrice = Number(items[index]?.price || 0);
-                rowGstRate = Number(items[index]?.gstRate) === 18 ? 18 : 5;
+                rowGstRate = Number(items[index]?.gstRate ?? 5);
               } else if (foundVariant) {
                 currentPrice = Number(foundVariant.price);
-                rowGstRate = foundVariant.isSunglasses ? 18 : 5;
+                rowGstRate = Number(items[index]?.gstRate ?? foundVariant.gstRate ?? (foundVariant.isSunglasses ? 18 : 5));
               }
               const currentQty = Math.max(1, Number(items[index]?.quantity || 1));
               const rowTotal = currentPrice * currentQty;
@@ -666,8 +664,8 @@ export default function OfflineBilling() {
                   {/* Item Inputs */}
                   {!isCustom ? (
                     /* Catalog Variant Selection */
-                    <div className="grid gap-3 sm:grid-cols-4 items-end">
-                      <div className="sm:col-span-3">
+                    <div className="grid gap-3 sm:grid-cols-12 items-end">
+                      <div className="sm:col-span-6">
                         <div className="flex items-center justify-between mb-1">
                           <label className="block text-xs font-medium text-neutral-600">
                             Select Product Variant *
@@ -675,12 +673,12 @@ export default function OfflineBilling() {
                           {foundVariant && (
                             <span
                               className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                foundVariant.isSunglasses
+                                rowGstRate === 18
                                   ? 'bg-amber-100 text-amber-800 border border-amber-200'
                                   : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                               }`}
                             >
-                              {foundVariant.isSunglasses ? '🕶️ 18% GST (Sunglasses)' : '👓 5% GST (Spectacles)'}
+                              {rowGstRate}% GST ({foundVariant.isSunglasses ? 'Sunglasses' : 'Catalog'})
                             </span>
                           )}
                         </div>
@@ -688,7 +686,12 @@ export default function OfflineBilling() {
                           className="input text-sm"
                           {...register(`items.${index}.variantId`, {
                             onChange: (e) => {
-                              setValue(`items.${index}.variantId`, e.target.value, { shouldDirty: true, shouldTouch: true, shouldValidate: true });
+                              const selId = e.target.value;
+                              setValue(`items.${index}.variantId`, selId, { shouldDirty: true, shouldTouch: true, shouldValidate: true });
+                              const found = variantOptions.find((v) => v.id === selId);
+                              if (found) {
+                                setValue(`items.${index}.gstRate`, found.gstRate ?? (found.isSunglasses ? 18 : 5), { shouldDirty: true, shouldTouch: true, shouldValidate: true });
+                              }
                             },
                           })}
                           disabled={isLoadingProducts}
@@ -703,7 +706,28 @@ export default function OfflineBilling() {
                           ))}
                         </select>
                       </div>
-                      <div>
+                      <div className="sm:col-span-4">
+                        <label className="block text-xs font-medium text-neutral-600 mb-1">
+                          GST Rate *
+                        </label>
+                        <select
+                          className="input text-sm font-medium"
+                          {...register(`items.${index}.gstRate`, {
+                            valueAsNumber: true,
+                            onChange: (e) => {
+                              const val = Number(e.target.value) || 5;
+                              setValue(`items.${index}.gstRate`, val, { shouldDirty: true, shouldTouch: true, shouldValidate: true });
+                            },
+                          })}
+                          value={items[index]?.gstRate ?? foundVariant?.gstRate ?? 5}
+                        >
+                          <option value={2.5}>2.5% (1.25% CGST + 1.25% SGST)</option>
+                          <option value={5}>5% (2.5% CGST + 2.5% SGST — Spectacles / Lenses)</option>
+                          <option value={9}>9% (4.5% CGST + 4.5% SGST)</option>
+                          <option value={18}>18% (9% CGST + 9% SGST — Sunglasses / Accessories)</option>
+                        </select>
+                      </div>
+                      <div className="sm:col-span-2">
                         <label className="block text-xs font-medium text-neutral-600 mb-1">Qty *</label>
                         <input
                           type="number"
@@ -749,8 +773,10 @@ export default function OfflineBilling() {
                           })}
                           defaultValue={5}
                         >
-                          <option value={5}>5% (Spectacles / Lenses)</option>
-                          <option value={18}>18% (Sunglasses / Accessories)</option>
+                          <option value={2.5}>2.5% (1.25% CGST + 1.25% SGST)</option>
+                          <option value={5}>5% (2.5% CGST + 2.5% SGST — Spectacles / Lenses)</option>
+                          <option value={9}>9% (4.5% CGST + 4.5% SGST)</option>
+                          <option value={18}>18% (9% CGST + 9% SGST — Sunglasses / Accessories)</option>
                         </select>
                       </div>
                       <div className="sm:col-span-2">
@@ -1024,45 +1050,34 @@ export default function OfflineBilling() {
                   <span className="font-semibold text-neutral-800">{formatCurrencyINR(saleResult.subtotal)}</span>
                 </div>
 
-                {/* Tax Breakdown */}
-                {saleResult.taxBreakdown?.has18 && saleResult.taxBreakdown?.has5 ? (
+                {/* Dynamic Tax Breakdown */}
+                {saleResult.taxBreakdown?.tiers && Object.keys(saleResult.taxBreakdown.tiers).length > 1 ? (
                   <>
-                    <div className="flex justify-between text-xs text-neutral-600">
-                      <span>5% GST Tier (2.5% CGST + 2.5% SGST)</span>
-                      <span className="font-semibold text-emerald-800">
-                        {formatCurrencyINR(saleResult.taxBreakdown.tier5?.totalTax ?? 0)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-xs text-neutral-600">
-                      <span>18% GST Tier (9% CGST + 9% SGST)</span>
-                      <span className="font-semibold text-amber-800">
-                        {formatCurrencyINR(saleResult.taxBreakdown.tier18?.totalTax ?? 0)}
-                      </span>
-                    </div>
+                    {Object.entries(saleResult.taxBreakdown.tiers).map(([rateKey, tier]: [string, any]) => {
+                      const rateNum = Number(rateKey);
+                      const halfRate = (rateNum / 2).toFixed(2).replace(/\.00$/, '');
+                      return (
+                        <div key={rateKey} className="flex justify-between text-xs text-neutral-600">
+                          <span>{rateNum}% GST Tier ({halfRate}% CGST + {halfRate}% SGST)</span>
+                          <span className="font-semibold text-neutral-800">
+                            {formatCurrencyINR(tier.totalTax ?? ((tier.cgst ?? 0) + (tier.sgst ?? 0)))}
+                          </span>
+                        </div>
+                      );
+                    })}
                     <div className="flex justify-between text-[11px] text-neutral-500 pl-2">
                       <span>Split</span>
-                      <span>CGST: {formatCurrencyINR(saleResult.totalCgst ?? saleResult.gst / 2)} | SGST: {formatCurrencyINR(saleResult.totalSgst ?? saleResult.gst / 2)}</span>
-                    </div>
-                  </>
-                ) : saleResult.taxBreakdown?.has18 || (saleResult.taxBreakdown?.tier18?.totalTax && saleResult.taxBreakdown.tier18.totalTax > 0) ? (
-                  <>
-                    <div className="flex justify-between text-xs text-neutral-600">
-                      <span>GST (18% - Sunglasses / Accessories)</span>
-                      <span className="font-semibold text-amber-800">{formatCurrencyINR(saleResult.gst)}</span>
-                    </div>
-                    <div className="flex justify-between text-[11px] text-neutral-500 pl-2">
-                      <span>Split (9% CGST + 9% SGST)</span>
                       <span>CGST: {formatCurrencyINR(saleResult.totalCgst ?? saleResult.gst / 2)} | SGST: {formatCurrencyINR(saleResult.totalSgst ?? saleResult.gst / 2)}</span>
                     </div>
                   </>
                 ) : (
                   <>
                     <div className="flex justify-between text-xs text-neutral-600">
-                      <span>GST (5% - Spectacles / Lenses)</span>
-                      <span className="font-semibold text-emerald-800">{formatCurrencyINR(saleResult.gst)}</span>
+                      <span>{getOrderTaxDetails(saleResult).gstLabel}</span>
+                      <span className="font-semibold text-neutral-800">{formatCurrencyINR(saleResult.gst)}</span>
                     </div>
                     <div className="flex justify-between text-[11px] text-neutral-500 pl-2">
-                      <span>Split (2.5% CGST + 2.5% SGST)</span>
+                      <span>Split ({getOrderTaxDetails(saleResult).splitLabel})</span>
                       <span>CGST: {formatCurrencyINR(saleResult.totalCgst ?? saleResult.gst / 2)} | SGST: {formatCurrencyINR(saleResult.totalSgst ?? saleResult.gst / 2)}</span>
                     </div>
                   </>

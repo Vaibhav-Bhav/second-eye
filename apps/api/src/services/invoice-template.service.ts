@@ -14,15 +14,7 @@ export function renderTaxInvoiceHtml(order: any): string {
   let totalSgst = 0;
   let grandTotal = 0;
 
-  let tier5Base = 0;
-  let tier5Cgst = 0;
-  let tier5Sgst = 0;
-  let tier5TotalTax = 0;
-
-  let tier18Base = 0;
-  let tier18Cgst = 0;
-  let tier18Sgst = 0;
-  let tier18TotalTax = 0;
+  const taxTiers = new Map<number, { base: number; cgst: number; sgst: number; totalTax: number }>();
 
   let itemsHtml = '';
   let prescriptionsHtml = '';
@@ -49,24 +41,26 @@ export function renderTaxInvoiceHtml(order: any): string {
 
     let gstPercentage = 5;
     const rawGst = Number(item.gst_rate ?? item.gstRate ?? item.lens_customization?.gst_rate);
-    const rawCustGst = Number(item.lens_customization?.gst_rate);
-    if (
-      rawGst === 18 ||
-      rawGst === 0.18 ||
-      rawCustGst === 18 ||
-      rawCustGst === 0.18 ||
-      itemCategory === 'sunglasses' ||
-      itemCategory === 'sunglass'
-    ) {
+    if ([2.5, 5, 9, 18].includes(rawGst)) {
+      gstPercentage = rawGst;
+    } else if (rawGst === 0.025) {
+      gstPercentage = 2.5;
+    } else if (rawGst === 0.05) {
+      gstPercentage = 5;
+    } else if (rawGst === 0.09) {
+      gstPercentage = 9;
+    } else if (rawGst === 0.18) {
+      gstPercentage = 18;
+    } else if (itemCategory.includes('sunglass')) {
       gstPercentage = 18;
     }
-    const rate = gstPercentage === 18 ? 1.18 : 1.05;
-    const splitPercentage = gstPercentage / 2;
+    const rateMultiplier = 1 + gstPercentage / 100;
+    const splitPercentage = (gstPercentage / 2).toFixed(2).replace(/\.00$/, '');
 
     const totalPrice = Number(item.total_price || Number(item.unit_price || 0) * (item.quantity || 1));
     grandTotal += totalPrice;
 
-    const basePrice = totalPrice / rate;
+    const basePrice = totalPrice / rateMultiplier;
     const totalTaxForLine = totalPrice - basePrice;
     const cgst = totalTaxForLine / 2;
     const sgst = totalTaxForLine / 2;
@@ -74,17 +68,12 @@ export function renderTaxInvoiceHtml(order: any): string {
     totalCgst += cgst;
     totalSgst += sgst;
 
-    if (gstPercentage === 18) {
-      tier18Base += basePrice;
-      tier18Cgst += cgst;
-      tier18Sgst += sgst;
-      tier18TotalTax += totalTaxForLine;
-    } else {
-      tier5Base += basePrice;
-      tier5Cgst += cgst;
-      tier5Sgst += sgst;
-      tier5TotalTax += totalTaxForLine;
-    }
+    const tier = taxTiers.get(gstPercentage) || { base: 0, cgst: 0, sgst: 0, totalTax: 0 };
+    tier.base += basePrice;
+    tier.cgst += cgst;
+    tier.sgst += sgst;
+    tier.totalTax += totalTaxForLine;
+    taxTiers.set(gstPercentage, tier);
 
     const itemName = item.custom_name || item.custom_item_name || item.product_variants?.products?.product_name || 'Custom Store Item';
 
@@ -394,16 +383,19 @@ export function renderTaxInvoiceHtml(order: any): string {
             <td style="padding: 4px 0;">₹${(grandTotal - totalCgst - totalSgst).toFixed(2)}</td>
           </tr>
           ${
-            tier18TotalTax > 0 && tier5TotalTax > 0
+            taxTiers.size > 1
               ? `
+          ${Array.from(taxTiers.entries())
+            .sort(([a], [b]) => a - b)
+            .map(([rate, t]) => {
+              const half = (rate / 2).toFixed(2).replace(/\.00$/, '');
+              return `
           <tr>
-            <td style="padding: 4px 0; color: #555;">GST 5% Tier (Base: ₹${tier5Base.toFixed(2)}):</td>
-            <td style="padding: 4px 0;">₹${tier5TotalTax.toFixed(2)} <small style="color: #666;">(CGST 2.5%: ₹${tier5Cgst.toFixed(2)}, SGST 2.5%: ₹${tier5Sgst.toFixed(2)})</small></td>
+            <td style="padding: 4px 0; color: #555;">GST ${rate}% Tier (Base: ₹${t.base.toFixed(2)}):</td>
+            <td style="padding: 4px 0;">₹${t.totalTax.toFixed(2)} <small style="color: #666;">(CGST ${half}%: ₹${t.cgst.toFixed(2)}, SGST ${half}%: ₹${t.sgst.toFixed(2)})</small></td>
           </tr>
-          <tr>
-            <td style="padding: 4px 0; color: #555;">GST 18% Tier (Base: ₹${tier18Base.toFixed(2)}):</td>
-            <td style="padding: 4px 0;">₹${tier18TotalTax.toFixed(2)} <small style="color: #666;">(CGST 9%: ₹${tier18Cgst.toFixed(2)}, SGST 9%: ₹${tier18Sgst.toFixed(2)})</small></td>
-          </tr>
+              `;
+            }).join('')}
           <tr>
             <td style="padding: 4px 0; font-weight: 600;">Total CGST:</td>
             <td style="padding: 4px 0; font-weight: 600;">₹${totalCgst.toFixed(2)}</td>
@@ -413,35 +405,24 @@ export function renderTaxInvoiceHtml(order: any): string {
             <td style="padding: 4px 0; font-weight: 600;">₹${totalSgst.toFixed(2)}</td>
           </tr>
           `
-              : tier18TotalTax > 0
-              ? `
+              : (() => {
+                  const singleRate = taxTiers.size === 1 ? Array.from(taxTiers.keys())[0] : 5;
+                  const singleHalf = (singleRate / 2).toFixed(2).replace(/\.00$/, '');
+                  return `
           <tr>
-            <td style="padding: 4px 0;">CGST (9%):</td>
+            <td style="padding: 4px 0;">CGST (${singleHalf}%):</td>
             <td style="padding: 4px 0;">₹${totalCgst.toFixed(2)}</td>
           </tr>
           <tr>
-            <td style="padding: 4px 0;">SGST (9%):</td>
+            <td style="padding: 4px 0;">SGST (${singleHalf}%):</td>
             <td style="padding: 4px 0;">₹${totalSgst.toFixed(2)}</td>
           </tr>
           <tr>
-            <td style="padding: 4px 0; color: #555;">Total GST (18%):</td>
+            <td style="padding: 4px 0; color: #555;">Total GST (${singleRate}%):</td>
             <td style="padding: 4px 0; font-weight: 600;">₹${(totalCgst + totalSgst).toFixed(2)}</td>
           </tr>
-          `
-              : `
-          <tr>
-            <td style="padding: 4px 0;">CGST (2.5%):</td>
-            <td style="padding: 4px 0;">₹${totalCgst.toFixed(2)}</td>
-          </tr>
-          <tr>
-            <td style="padding: 4px 0;">SGST (2.5%):</td>
-            <td style="padding: 4px 0;">₹${totalSgst.toFixed(2)}</td>
-          </tr>
-          <tr>
-            <td style="padding: 4px 0; color: #555;">Total GST (5%):</td>
-            <td style="padding: 4px 0; font-weight: 600;">₹${(totalCgst + totalSgst).toFixed(2)}</td>
-          </tr>
-          `
+                  `;
+                })()
           }
           <tr style="border-top: 2px solid #5A0A2B; color: #5A0A2B; font-weight: 800; font-size: 16px;">
             <td style="padding: 8px 0;">Grand Total:</td>

@@ -27,6 +27,12 @@ export function calculateGstSplit(
  * Category 'sunglasses' automatically triggers 18% GST (9% CGST + 9% SGST),
  * otherwise defaults to 5% GST (2.5% CGST + 2.5% SGST).
  */
+/**
+ * Calculates base price and GST split for GST-inclusive line items.
+ * Supports any GST rate (e.g. 2.5%, 5%, 9%, 18%).
+ * Category 'sunglasses' defaults to 18% GST (9% CGST + 9% SGST),
+ * otherwise defaults to 5% GST (2.5% CGST + 2.5% SGST).
+ */
 export function calculateLineGst(
   inclusivePrice: number,
   categoryOrRate?: string | number,
@@ -41,10 +47,21 @@ export function calculateLineGst(
 } {
   let ratePercent = 5;
   if (typeof categoryOrRate === 'number') {
-    ratePercent = (categoryOrRate === 18 || categoryOrRate === 0.18) ? 18 : 5;
+    if (categoryOrRate > 0 && categoryOrRate < 1) {
+      ratePercent = Number((categoryOrRate * 100).toFixed(2));
+    } else if (categoryOrRate > 0) {
+      ratePercent = categoryOrRate;
+    }
   } else if (typeof categoryOrRate === 'string') {
     const cat = categoryOrRate.trim().toLowerCase();
-    ratePercent = (cat === 'sunglasses' || cat === 'sunglass' || cat === '18' || cat === '18%') ? 18 : 5;
+    const parsedNum = parseFloat(cat.replace('%', ''));
+    if (!isNaN(parsedNum) && parsedNum > 0) {
+      ratePercent = parsedNum < 1 ? Number((parsedNum * 100).toFixed(2)) : parsedNum;
+    } else if (cat === 'sunglasses' || cat === 'sunglass') {
+      ratePercent = 18;
+    } else {
+      ratePercent = 5;
+    }
   }
   const rateMultiplier = 1 + ratePercent / 100;
   const basePrice = inclusivePrice / rateMultiplier;
@@ -86,15 +103,19 @@ export function isValidIndianPhone(phone: string): boolean {
 export interface OrderTaxDetails {
   gstLabel: string;
   splitLabel: string;
-  rateType: '18' | 'mixed' | '5';
+  rateType: string;
   effectiveRate?: number;
 }
 
 /**
  * Dynamically determines effective GST rate and formatted labels for an order.
- * - If 18%: "GST (18%)" and "CGST (9%) + SGST (9%)"
- * - If mixed 5% and 18%: "GST (Mixed 5% / 18%)" and "CGST + SGST Split"
- * - Default 5%: "GST (5%)" and "CGST (2.5%) + SGST (2.5%)"
+ * Supports 2.5%, 5%, 9%, 18%, mixed rates, and arbitrary rates.
+ * Examples:
+ * - 2.5%: "GST (2.5%)" and "CGST (1.25%) + SGST (1.25%)"
+ * - 5%: "GST (5%)" and "CGST (2.5%) + SGST (2.5%)"
+ * - 9%: "GST (9%)" and "CGST (4.5%) + SGST (4.5%)"
+ * - 18%: "GST (18%)" and "CGST (9%) + SGST (9%)"
+ * - Mixed: "GST (Mixed)" and "CGST + SGST Split"
  */
 export function getOrderTaxDetails(order: any): OrderTaxDetails {
   if (!order) {
@@ -108,59 +129,108 @@ export function getOrderTaxDetails(order: any): OrderTaxDetails {
 
   // 1. Check explicit breakdown flags if present (e.g. Offline billing response)
   const breakdown = order.taxBreakdown || order.tax_breakdown;
-  if (breakdown?.has18 && breakdown?.has5) {
-    return {
-      gstLabel: 'GST (Mixed 5% / 18%)',
-      splitLabel: 'CGST + SGST Split',
-      rateType: 'mixed',
-    };
+  if (breakdown) {
+    const activeTiers: number[] = [];
+    if (breakdown.has18 || (breakdown.tier18?.totalTax && breakdown.tier18.totalTax > 0)) activeTiers.push(18);
+    if (breakdown.has5 || (breakdown.tier5?.totalTax && breakdown.tier5.totalTax > 0)) activeTiers.push(5);
+    if (breakdown.has9 || (breakdown.tier9?.totalTax && breakdown.tier9.totalTax > 0)) activeTiers.push(9);
+    if (breakdown.has2_5 || (breakdown.tier2_5?.totalTax && breakdown.tier2_5.totalTax > 0)) activeTiers.push(2.5);
+
+    if (activeTiers.length > 1) {
+      return {
+        gstLabel: 'GST (Mixed)',
+        splitLabel: 'CGST + SGST Split',
+        rateType: 'mixed',
+      };
+    } else if (activeTiers.length === 1) {
+      const r = activeTiers[0];
+      const half = Number((r / 2).toFixed(2));
+      return {
+        gstLabel: `GST (${r}%)`,
+        splitLabel: `CGST (${half}%) + SGST (${half}%)`,
+        rateType: String(r),
+        effectiveRate: r,
+      };
+    }
   }
 
-  // 2. Check items if available
+  // 2. Inspect order_items / items if available
   const items: any[] = order.order_items || order.items || [];
-  let itemHas18 = false;
-  let itemHas5 = false;
+  const itemRates = new Set<number>();
 
   for (const item of items) {
     const rawRate = Number(
       item.gst_rate ??
       item.gstRate ??
       item.lens_customization?.gst_rate ??
-      item.lens_customization?.gstRate
+      item.lens_customization?.gstRate ??
+      item.product_variants?.products?.gst_rate
     );
-    const category = (
-      item.category ||
-      item.category_name ||
-      item.categories?.category_name ||
-      item.product_variants?.products?.categories?.category_name ||
-      item.product_variants?.products?.category ||
-      item.lens_customization?.category ||
-      ''
-    ).toString().trim().toLowerCase();
+    if (!isNaN(rawRate) && rawRate > 0) {
+      itemRates.add(rawRate < 1 ? Number((rawRate * 100).toFixed(2)) : rawRate);
+    } else {
+      const category = (
+        item.category ||
+        item.category_name ||
+        item.categories?.category_name ||
+        item.product_variants?.products?.categories?.category_name ||
+        item.product_variants?.products?.category ||
+        item.lens_customization?.category ||
+        ''
+      ).toString().trim().toLowerCase();
 
-    const is18 = rawRate === 18 || rawRate === 0.18 || category === 'sunglasses' || category === 'sunglass';
-    const is5 = rawRate === 5 || rawRate === 0.05 || (category && category !== 'sunglasses' && category !== 'sunglass');
-
-    if (is18) itemHas18 = true;
-    if (is5) itemHas5 = true;
+      if (category.includes('sunglass')) {
+        itemRates.add(18);
+      } else if (category) {
+        itemRates.add(5);
+      }
+    }
   }
 
-  if (itemHas18 && itemHas5) {
+  if (itemRates.size > 1) {
     return {
-      gstLabel: 'GST (Mixed 5% / 18%)',
+      gstLabel: 'GST (Mixed)',
       splitLabel: 'CGST + SGST Split',
       rateType: 'mixed',
     };
   }
 
-  // 3. Derive effective percentage from tax amount and subtotal
+  if (itemRates.size === 1) {
+    const singleRate = Array.from(itemRates)[0];
+    const half = Number((singleRate / 2).toFixed(2));
+    return {
+      gstLabel: `GST (${singleRate}%)`,
+      splitLabel: `CGST (${half}%) + SGST (${half}%)`,
+      rateType: String(singleRate),
+      effectiveRate: singleRate,
+    };
+  }
+
+  // 3. Check explicit order or invoice gst_rate
+  const orderGstRate = Number(
+    order.gst_rate ??
+    order.gstRate ??
+    order.invoice?.gst_rate ??
+    order.invoices?.[0]?.gst_rate
+  );
+
+  if (!isNaN(orderGstRate) && orderGstRate > 0) {
+    const rate = orderGstRate < 1 ? Number((orderGstRate * 100).toFixed(2)) : orderGstRate;
+    const half = Number((rate / 2).toFixed(2));
+    return {
+      gstLabel: `GST (${rate}%)`,
+      splitLabel: `CGST (${half}%) + SGST (${half}%)`,
+      rateType: String(rate),
+      effectiveRate: rate,
+    };
+  }
+
+  // 4. Derive effective percentage from tax amount and subtotal
   const taxAmount = Number(order.gst ?? order.tax_amount ?? order.taxAmount ?? 0);
   const grandTotal = Number(order.grandTotal ?? order.grand_total ?? order.totalAmount ?? order.total_amount ?? 0);
   const delivery = Number(order.deliveryCharge ?? order.delivery_charge ?? 0);
   const discount = Number(order.discount ?? 0);
 
-  // Subtotal (pre-tax base):
-  // Check order.subtotal, or (grandTotal - delivery - taxAmount + discount), or (grandTotal - taxAmount)
   let subtotal = Number(order.subtotal);
   if (!subtotal || subtotal <= 0) {
     if (grandTotal > 0 && taxAmount > 0) {
@@ -172,39 +242,24 @@ export function getOrderTaxDetails(order: any): OrderTaxDetails {
   }
 
   if (subtotal > 0 && taxAmount > 0) {
-    const effectivePercent = Math.round((taxAmount / subtotal) * 100);
-    if (effectivePercent >= 18) {
+    const rawPct = (taxAmount / subtotal) * 100;
+    const knownRates = [2.5, 5, 9, 18];
+    const matched = knownRates.find((r) => Math.abs(rawPct - r) < 0.25);
+    if (matched !== undefined) {
+      const half = Number((matched / 2).toFixed(2));
       return {
-        gstLabel: 'GST (18%)',
-        splitLabel: 'CGST (9%) + SGST (9%)',
-        rateType: '18',
-        effectiveRate: 18,
+        gstLabel: `GST (${matched}%)`,
+        splitLabel: `CGST (${half}%) + SGST (${half}%)`,
+        rateType: String(matched),
+        effectiveRate: matched,
       };
     }
-    if (effectivePercent > 5 && effectivePercent < 18) {
-      return {
-        gstLabel: 'GST (Mixed 5% / 18%)',
-        splitLabel: 'CGST + SGST Split',
-        rateType: 'mixed',
-        effectiveRate: effectivePercent,
-      };
-    }
-  }
-
-  // 4. Check explicit order or invoice gst_rate, or items with only 18%
-  const orderGstRate = Number(
-    order.gst_rate ??
-    order.gstRate ??
-    order.invoice?.gst_rate ??
-    order.invoices?.[0]?.gst_rate
-  );
-
-  if (orderGstRate === 18 || orderGstRate === 0.18 || (itemHas18 && !itemHas5)) {
+    const rounded = Math.round(rawPct * 10) / 10;
     return {
-      gstLabel: 'GST (18%)',
-      splitLabel: 'CGST (9%) + SGST (9%)',
-      rateType: '18',
-      effectiveRate: 18,
+      gstLabel: `GST (Mixed ${rounded}%)`,
+      splitLabel: 'CGST + SGST Split',
+      rateType: 'mixed',
+      effectiveRate: rounded,
     };
   }
 
