@@ -2,11 +2,13 @@ import { Request, Response, NextFunction } from 'express';
 import { supabaseAdmin } from '../config/supabase';
 import { ApiError } from '../middleware/error.middleware';
 import { generateInvoice } from '../services/billing.service';
-import { generateOrderNumber, calculateLineGst } from '@secondeye/utils';
+import { calculateLineGst } from '@secondeye/utils';
 import { GST_DEFAULT_RATE_PERCENT, getGstRatePercentForCategory } from '@secondeye/config';
 import { NotificationService, resend } from '../services/notification.service';
 import { renderTaxInvoiceHtml } from '../services/invoice-template.service';
 import { sendOfflineInvoiceEmail } from '../services/email.service';
+import { getNextOrderNumber } from '../services/order-number.service';
+import { ShiprocketService } from '../services/shiprocket.service';
 
 // ── POST /billing/offline-sale ───────────────────────────────────────
 // Walk-in sale by Branch Manager or Owner.
@@ -19,6 +21,10 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     const customerPhone = req.body.customerPhone || req.body.phone;
     const customerEmail = req.body.customerEmail || req.body.email;
     const { items, branchId } = req.body;
+    const rawDeliveryMethod = req.body.delivery_method || req.body.deliveryMethod || 'STORE_PICKUP';
+    const isHomeDelivery = rawDeliveryMethod === 'HOME_DELIVERY' || rawDeliveryMethod === 'SHIPROCKET';
+    const deliveryMethod = isHomeDelivery ? 'SHIPROCKET' : 'STORE_PICKUP';
+    const rawShippingAddress = req.body.shipping_address || req.body.shippingAddress || null;
     const rawPaymentMethod = req.body.payment_method || req.body.paymentMethod || 'Cash';
     const formattedPaymentMethod =
       rawPaymentMethod.toLowerCase() === 'card'
@@ -139,36 +145,89 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     }
 
     // ── 2. Create Address ────────────────────────────────────────────────────
-    const { data: addr } = await supabaseAdmin
-      .from('addresses')
-      .select('id')
-      .eq('user_id', customerId)
-      .limit(1)
-      .maybeSingle();
-
+    let addressRecord: any = null;
     let addressId: string;
-    if (addr) {
-      addressId = addr.id;
-    } else {
-      const { data: branch } = await supabaseAdmin.from('branches').select('address, city, state, pincode').eq('id', branchId).single();
+
+    if (isHomeDelivery) {
+      const addrLine1 = (rawShippingAddress?.addressLine1 || rawShippingAddress?.address_line1 || '').trim();
+      const addrLine2 = (rawShippingAddress?.addressLine2 || rawShippingAddress?.address_line2 || '').trim();
+      const city = (rawShippingAddress?.city || '').trim();
+      const state = (rawShippingAddress?.state || '').trim();
+      const rawPincode = (rawShippingAddress?.pincode || '').trim();
+      const rawRecPhone = (rawShippingAddress?.phone || customerPhone || '').replace(/\D/g, '').slice(-10);
+      const recipientName = (rawShippingAddress?.fullName || rawShippingAddress?.full_name || customerName).trim();
+
+      if (!addrLine1 || addrLine1.length < 3) {
+        throw new ApiError(400, 'BAD_REQUEST', 'Delivery address line 1 must be at least 3 characters.');
+      }
+      if (!city || city.length < 2) {
+        throw new ApiError(400, 'BAD_REQUEST', 'Delivery city must be at least 2 characters.');
+      }
+      if (!state || state.length < 2) {
+        throw new ApiError(400, 'BAD_REQUEST', 'Delivery state must be at least 2 characters.');
+      }
+      if (!/^[1-9][0-9]{5}$/.test(rawPincode)) {
+        throw new ApiError(400, 'BAD_REQUEST', 'Delivery PIN code must be a valid 6-digit Indian postal code.');
+      }
+      if (rawRecPhone.length !== 10) {
+        throw new ApiError(400, 'BAD_REQUEST', 'Recipient phone number must be a valid 10-digit number.');
+      }
+
       const { data: newAddr, error: addrErr } = await supabaseAdmin
         .from('addresses')
         .insert({
           user_id: customerId,
-          full_name: customerName,
-          phone: customerPhone,
-          address_line1: branch?.address ?? 'Walk-in',
-          city: branch?.city ?? 'Unknown',
-          state: branch?.state ?? 'Unknown',
-          pincode: branch?.pincode ?? '000000',
-          address_type: 'Other',
+          full_name: recipientName,
+          phone: rawRecPhone,
+          address_line1: addrLine1,
+          address_line2: addrLine2 || null,
+          city,
+          state,
+          pincode: rawPincode,
+          address_type: 'Home',
           is_default: true,
         })
-        .select('id')
+        .select('*')
         .single();
-        
-      if (addrErr || !newAddr) throw new ApiError(500, 'INSERT_ERROR', addrErr?.message ?? 'Failed to create address.');
+
+      if (addrErr || !newAddr) {
+        throw new ApiError(500, 'INSERT_ERROR', addrErr?.message ?? 'Failed to create shipping address.');
+      }
       addressId = newAddr.id;
+      addressRecord = newAddr;
+    } else {
+      const { data: addr } = await supabaseAdmin
+        .from('addresses')
+        .select('*')
+        .eq('user_id', customerId)
+        .limit(1)
+        .maybeSingle();
+
+      if (addr) {
+        addressId = addr.id;
+        addressRecord = addr;
+      } else {
+        const { data: branch } = await supabaseAdmin.from('branches').select('address, city, state, pincode').eq('id', branchId).single();
+        const { data: newAddr, error: addrErr } = await supabaseAdmin
+          .from('addresses')
+          .insert({
+            user_id: customerId,
+            full_name: customerName,
+            phone: customerPhone,
+            address_line1: branch?.address ?? 'Walk-in',
+            city: branch?.city ?? 'Unknown',
+            state: branch?.state ?? 'Unknown',
+            pincode: branch?.pincode ?? '000000',
+            address_type: 'Other',
+            is_default: true,
+          })
+          .select('*')
+          .single();
+
+        if (addrErr || !newAddr) throw new ApiError(500, 'INSERT_ERROR', addrErr?.message ?? 'Failed to create address.');
+        addressId = newAddr.id;
+        addressRecord = newAddr;
+      }
     }
 
     // ── 3. Build Order & Items ───────────────────────────────────────────────
@@ -314,7 +373,20 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
       }
     }
 
-    const orderNumber = generateOrderNumber();
+    const orderNumber = await getNextOrderNumber();
+    const orderStatus = isHomeDelivery ? 'Confirmed' : 'Delivered';
+    const structuredShippingAddress = isHomeDelivery && addressRecord
+      ? {
+          full_name: addressRecord.full_name,
+          phone: addressRecord.phone,
+          address_line1: addressRecord.address_line1,
+          address_line2: addressRecord.address_line2 || '',
+          city: addressRecord.city,
+          state: addressRecord.state,
+          pincode: addressRecord.pincode,
+        }
+      : null;
+
     const orderPayload: any = {
       order_number: orderNumber,
       user_id: customerId,
@@ -325,10 +397,12 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
       gst: Math.round(totalExtractedGst * 100) / 100,
       delivery_charge: 0,
       grand_total: totalGross,
-      order_status: 'Delivered',
+      order_status: orderStatus,
       payment_status: 'Success',
       payment_method: formattedPaymentMethod,
       channel: 'OFFLINE',
+      delivery_method: deliveryMethod,
+      shipping_address: structuredShippingAddress,
     };
 
     let { data: order, error: orderErr } = await supabaseAdmin
@@ -336,6 +410,18 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
       .insert(orderPayload)
       .select()
       .single();
+
+    if (orderErr && (orderErr.message?.includes('delivery_method') || orderErr.message?.includes('shipping_address'))) {
+      delete orderPayload.delivery_method;
+      delete orderPayload.shipping_address;
+      const retry = await supabaseAdmin
+        .from('orders')
+        .insert(orderPayload)
+        .select()
+        .single();
+      order = retry.data;
+      orderErr = retry.error;
+    }
 
     if (orderErr && orderErr.message?.includes('payment_method')) {
       delete orderPayload.payment_method;
@@ -488,9 +574,66 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     const tier9 = taxTiers.get(9) || { base: 0, cgst: 0, sgst: 0, totalTax: 0 };
     const tier2_5 = taxTiers.get(2.5) || { base: 0, cgst: 0, sgst: 0, totalTax: 0 };
 
+    // ── 6. Shiprocket Dispatch (if HOME_DELIVERY / SHIPROCKET) ───────────────
+    let courierWarning: string | null = null;
+    let shiprocketData: any = null;
+
+    if (deliveryMethod === 'SHIPROCKET') {
+      try {
+        const orderForShiprocket = {
+          ...order,
+          users: {
+            full_name: customerName,
+            phone: customerPhone,
+            email: realEmail || `customer_${customerPhone}@secondeye.in`,
+          },
+        };
+
+        shiprocketData = await ShiprocketService.createOrder(
+          orderForShiprocket,
+          addressRecord,
+          orderItems
+        );
+
+        if (shiprocketData?.shipment_id) {
+          await supabaseAdmin
+            .from('orders')
+            .update({
+              shipment_id: String(shiprocketData.shipment_id),
+              awb_code: shiprocketData.awb_code || null,
+              courier_status: 'Order Placed on Shiprocket',
+            })
+            .eq('id', order.id);
+        }
+      } catch (shipErr: any) {
+        console.error('[Billing] Shiprocket order creation error:', shipErr?.response?.data || shipErr.message);
+        const resData = shipErr?.response?.data;
+        let errorDetails = resData?.message || resData?.error || shipErr.message || 'Courier service unavailable';
+        if (resData?.errors && typeof resData.errors === 'object') {
+          errorDetails = Object.entries(resData.errors)
+            .map(([field, msgs]: [string, any]) => {
+              const cleanField = field.replace(/^billing_|^shipping_/, '').replace(/_/g, ' ');
+              const msgStr = Array.isArray(msgs) ? msgs.join(', ') : String(msgs);
+              return `${cleanField}: ${msgStr}`;
+            })
+            .join('; ');
+        }
+        courierWarning = `Shiprocket Notice: ${errorDetails}`;
+
+        await supabaseAdmin
+          .from('orders')
+          .update({
+            courier_status: 'Shipment Failed - Needs Review',
+          })
+          .eq('id', order.id);
+      }
+    }
+
     res.status(201).json({
       success: true,
-      message: 'Offline sale completed.',
+      message: courierWarning
+        ? `Offline sale completed. Note: ${courierWarning}`
+        : 'Offline sale completed.',
       data: {
         orderId: order.id,
         invoiceId: invoice.invoiceId,
@@ -500,6 +643,11 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
         grandTotal,
         totalCgst: Math.round(totalExtractedCgst * 100) / 100,
         totalSgst: Math.round(totalExtractedSgst * 100) / 100,
+        deliveryMethod,
+        shippingAddress: structuredShippingAddress,
+        courierStatus: courierWarning ? 'Shipment Failed - Needs Review' : (shiprocketData ? 'Order Placed on Shiprocket' : null),
+        courierWarning,
+        shipmentId: shiprocketData?.shipment_id ? String(shiprocketData.shipment_id) : null,
         taxBreakdown: {
           has18: (taxTiers.get(18)?.totalTax ?? 0) > 0,
           has5: (taxTiers.get(5)?.totalTax ?? 0) > 0,
@@ -557,7 +705,7 @@ export async function getInvoice(req: Request, res: Response, next: NextFunction
     const invoiceSelect = `
       *,
       orders (
-        order_number, subtotal, discount, gst, grand_total, user_id,
+        order_number, subtotal, discount, gst, grand_total, user_id, delivery_method, courier_status, shipping_address,
         users(full_name, email, phone),
         addresses(*),
         order_items(*, prescriptions!order_items_prescription_id_fkey(*), product_variants(*, products(*, categories(category_name))))

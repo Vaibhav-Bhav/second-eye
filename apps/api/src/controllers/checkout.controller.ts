@@ -6,6 +6,7 @@ import { env } from '../config/env';
 import { NotificationService } from '../services/notification.service';
 import { sendOrderConfirmationEmails } from '../services/resend.service';
 import { ApiError } from '../middleware/error.middleware';
+import { getNextOrderNumber } from '../services/order-number.service';
 
 const notifier = new NotificationService();
 
@@ -390,8 +391,8 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
     // GST calculation matching configured product rates
     const gst = Math.round(totalOrderGst * 100) / 100;
 
-    // Generate order number
-    const orderNumber = `SE-${Date.now()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+    // Generate unified sequential order number (SE-0001, etc.)
+    const orderNumber = await getNextOrderNumber();
 
     // 4. Get a default branch (first active branch for online orders)
     const { data: branches } = await supabaseAdmin
@@ -843,7 +844,8 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
 
     const gst = Math.round(totalOrderGst * 100) / 100;
     const deliveryCharge = 0;
-    const orderNumber = `SE-${Date.now()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+    // Generate unified sequential order number (SE-0001, etc.)
+    const orderNumber = await getNextOrderNumber();
 
     // 5. Insert order with resolved branchId (payment_status stays 'Pending' for COD)
     const orderPayload: any = {

@@ -28,12 +28,23 @@ interface ItemFormValue {
   prescription: PrescriptionValues;
 }
 
+interface ShippingAddressFormValues {
+  addressLine1: string;
+  addressLine2?: string;
+  city: string;
+  state: string;
+  pincode: string;
+  phone: string;
+}
+
 interface OfflineBillingFormValues {
   customerName: string;
   customerPhone: string;
   customerEmail: string;
   paymentMethod: 'Cash' | 'UPI' | 'Card';
   branchId: string;
+  deliveryMethod: 'STORE_PICKUP' | 'HOME_DELIVERY';
+  shippingAddress: ShippingAddressFormValues;
   items: ItemFormValue[];
 }
 
@@ -51,6 +62,19 @@ interface CompletedSale {
   totalCgst?: number;
   totalSgst?: number;
   taxBreakdown?: any;
+  deliveryMethod?: 'STORE_PICKUP' | 'HOME_DELIVERY' | 'SHIPROCKET';
+  shippingAddress?: {
+    full_name?: string;
+    phone?: string;
+    address_line1?: string;
+    address_line2?: string;
+    city?: string;
+    state?: string;
+    pincode?: string;
+  };
+  courierStatus?: string | null;
+  courierWarning?: string | null;
+  shipmentId?: string | null;
 }
 
 interface VariantOption {
@@ -92,6 +116,15 @@ export default function OfflineBilling() {
       customerEmail: '',
       paymentMethod: 'Cash',
       branchId: user?.branchId ?? '',
+      deliveryMethod: 'STORE_PICKUP',
+      shippingAddress: {
+        addressLine1: '',
+        addressLine2: '',
+        city: '',
+        state: '',
+        pincode: '',
+        phone: '',
+      },
       items: [
         {
           isCustom: false,
@@ -126,6 +159,8 @@ export default function OfflineBilling() {
   const watchedItems = useWatch({ control, name: 'items' });
   const items = watchedItems || [];
   const watchedBranchId = watch('branchId');
+  const watchedDeliveryMethod = watch('deliveryMethod');
+  const watchedCustomerPhone = watch('customerPhone');
 
   // 1. Fetch branches
   const { data: branches } = useQuery({
@@ -228,20 +263,26 @@ export default function OfflineBilling() {
     mutationFn: (payload: any) => apiClient.post<any>('/billing/offline-sale', payload),
     onSuccess: (res, variables) => {
       setFormError(null);
+      const resData = res?.data || res;
       setSaleResult({
-        orderId: res.orderId,
-        orderNumber: res.orderNumber,
-        invoiceId: res.invoiceId,
-        invoiceNumber: res.invoice?.invoiceNumber,
+        orderId: resData.orderId,
+        orderNumber: resData.orderNumber,
+        invoiceId: resData.invoiceId,
+        invoiceNumber: resData.invoice?.invoiceNumber,
         customerName: variables.customerName,
         customerPhone: variables.customerPhone,
         customerEmail: variables.customerEmail,
-        subtotal: res.subtotal,
-        gst: res.gst,
-        grandTotal: res.grandTotal,
-        totalCgst: res.totalCgst ?? res.invoice?.cgst ?? (res.gst / 2),
-        totalSgst: res.totalSgst ?? res.invoice?.sgst ?? (res.gst / 2),
-        taxBreakdown: res.taxBreakdown,
+        subtotal: resData.subtotal,
+        gst: resData.gst,
+        grandTotal: resData.grandTotal,
+        totalCgst: resData.totalCgst ?? resData.invoice?.cgst ?? (resData.gst / 2),
+        totalSgst: resData.totalSgst ?? resData.invoice?.sgst ?? (resData.gst / 2),
+        taxBreakdown: resData.taxBreakdown,
+        deliveryMethod: resData.deliveryMethod || variables.deliveryMethod,
+        shippingAddress: resData.shippingAddress || variables.shippingAddress,
+        courierStatus: resData.courierStatus,
+        courierWarning: resData.courierWarning,
+        shipmentId: resData.shipmentId,
       });
       setSendingWhatsApp(false);
       setSendingEmail(false);
@@ -296,6 +337,34 @@ export default function OfflineBilling() {
       }
     }
 
+    if (formData.deliveryMethod === 'HOME_DELIVERY') {
+      const addr = formData.shippingAddress;
+      if (!addr?.addressLine1?.trim() || addr.addressLine1.trim().length < 3) {
+        setFormError('Shipping Address Line 1 is required (at least 3 characters).');
+        return;
+      }
+      if (!addr?.city?.trim() || addr.city.trim().length < 2) {
+        setFormError('Shipping City is required.');
+        return;
+      }
+      if (!addr?.state?.trim() || addr.state.trim().length < 2) {
+        setFormError('Shipping State is required.');
+        return;
+      }
+      const pincode = addr?.pincode?.trim() || '';
+      if (!/^[1-9][0-9]{5}$/.test(pincode)) {
+        setFormError('Please enter a valid 6-digit Indian PIN code (cannot start with 0).');
+        return;
+      }
+      const rawRecPhone = (addr?.phone || formData.customerPhone || '').replace(/\D/g, '').slice(-10);
+      if (rawRecPhone.length !== 10) {
+        setFormError('Recipient phone must be a valid 10-digit number for delivery.');
+        return;
+      }
+    }
+
+    const isHomeDelivery = formData.deliveryMethod === 'HOME_DELIVERY';
+
     // Prepare payload
     const payload = {
       customerName: formData.customerName.trim(),
@@ -303,6 +372,30 @@ export default function OfflineBilling() {
       customerEmail: formData.customerEmail?.trim() || undefined,
       paymentMethod: formData.paymentMethod,
       branchId: branch,
+      deliveryMethod: formData.deliveryMethod,
+      delivery_method: formData.deliveryMethod,
+      shippingAddress: isHomeDelivery
+        ? {
+            addressLine1: formData.shippingAddress.addressLine1.trim(),
+            addressLine2: formData.shippingAddress.addressLine2?.trim() || undefined,
+            city: formData.shippingAddress.city.trim(),
+            state: formData.shippingAddress.state.trim(),
+            pincode: formData.shippingAddress.pincode.trim(),
+            phone: (formData.shippingAddress.phone?.trim() || formData.customerPhone.trim()).replace(/\D/g, '').slice(-10),
+            fullName: formData.customerName.trim(),
+          }
+        : undefined,
+      shipping_address: isHomeDelivery
+        ? {
+            address_line1: formData.shippingAddress.addressLine1.trim(),
+            address_line2: formData.shippingAddress.addressLine2?.trim() || undefined,
+            city: formData.shippingAddress.city.trim(),
+            state: formData.shippingAddress.state.trim(),
+            pincode: formData.shippingAddress.pincode.trim(),
+            phone: (formData.shippingAddress.phone?.trim() || formData.customerPhone.trim()).replace(/\D/g, '').slice(-10),
+            full_name: formData.customerName.trim(),
+          }
+        : undefined,
       items: formData.items.map((item) => {
         const qty = Math.max(1, Number(item.quantity || 1));
         const rx = item.hasPrescription ? item.prescription : undefined;
@@ -353,6 +446,15 @@ export default function OfflineBilling() {
       customerEmail: '',
       paymentMethod: 'Cash',
       branchId: user?.branchId ?? '',
+      deliveryMethod: 'STORE_PICKUP',
+      shippingAddress: {
+        addressLine1: '',
+        addressLine2: '',
+        city: '',
+        state: '',
+        pincode: '',
+        phone: '',
+      },
       items: [
         {
           isCustom: false,
@@ -459,11 +561,13 @@ export default function OfflineBilling() {
   const waFallbackUrl = useMemo(() => {
     if (!saleResult) return '';
     const cleanPhone = (saleResult.customerPhone || '').replace(/\D/g, '').slice(-10);
+    const isHomeDelivery = saleResult.deliveryMethod === 'HOME_DELIVERY' || saleResult.deliveryMethod === 'SHIPROCKET';
     const invoiceMessage =
       `Hello ${saleResult.customerName},\nThank you for choosing SecondEye Optical!\n\n` +
       `🧾 Invoice / Order #${saleResult.orderNumber}\n` +
       `💰 Grand Total: ${formatCurrencyINR(saleResult.grandTotal)}\n` +
-      `✅ Status: Paid & Completed in Store\n\n` +
+      `📦 Fulfillment: ${isHomeDelivery ? 'Home Delivery via Shiprocket' : 'In-Store Handover'}\n` +
+      `✅ Status: ${isHomeDelivery ? 'Confirmed & Paid' : 'Paid & Completed in Store'}\n\n` +
       `We appreciate your business! Feel free to contact us for your eyewear aftercare.`;
     return `https://api.whatsapp.com/send?phone=91${cleanPhone}&text=${encodeURIComponent(invoiceMessage)}`;
   }, [saleResult]);
@@ -538,12 +642,176 @@ export default function OfflineBilling() {
           </div>
         </div>
 
+        {/* Section 2: Delivery & Fulfillment Method */}
+        <div className="card p-5 space-y-4">
+          <div className="flex items-center gap-2 border-b border-neutral-100 pb-3">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#3B0B24]/10 text-[#3B0B24] font-bold text-xs">
+              2
+            </span>
+            <div>
+              <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">Delivery & Fulfillment</h3>
+              <p className="text-xs text-neutral-500">Choose between immediate in-store handover or doorstep courier dispatch</p>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label
+              className={`relative flex items-center gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition-all ${
+                watchedDeliveryMethod === 'STORE_PICKUP'
+                  ? 'border-[#3B0B24] bg-[#3B0B24]/5 text-neutral-900 shadow-sm'
+                  : 'border-neutral-200 hover:border-neutral-300 text-neutral-600 bg-white'
+              }`}
+            >
+              <input
+                type="radio"
+                value="STORE_PICKUP"
+                {...register('deliveryMethod')}
+                className="w-4 h-4 text-[#3B0B24] focus:ring-[#3B0B24]"
+              />
+              <div className="text-left">
+                <div className="text-xs font-bold text-neutral-900 flex items-center gap-1.5">
+                  <span>🏬 In-Store Pickup / Walk-in Handover</span>
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-neutral-200 text-neutral-700">Default</span>
+                </div>
+                <div className="text-[11px] text-neutral-500 mt-0.5">Customer receives eyewear directly at store counter</div>
+              </div>
+            </label>
+
+            <label
+              className={`relative flex items-center gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition-all ${
+                watchedDeliveryMethod === 'HOME_DELIVERY'
+                  ? 'border-[#3B0B24] bg-[#3B0B24]/5 text-neutral-900 shadow-sm'
+                  : 'border-neutral-200 hover:border-neutral-300 text-neutral-600 bg-white'
+              }`}
+            >
+              <input
+                type="radio"
+                value="HOME_DELIVERY"
+                {...register('deliveryMethod')}
+                className="w-4 h-4 text-[#3B0B24] focus:ring-[#3B0B24]"
+                onChange={(e) => {
+                  register('deliveryMethod').onChange(e);
+                  const curPhone = watch('customerPhone');
+                  const curRecPhone = watch('shippingAddress.phone');
+                  if (!curRecPhone && curPhone) {
+                    setValue('shippingAddress.phone', curPhone.trim());
+                  }
+                }}
+              />
+              <div className="text-left">
+                <div className="text-xs font-bold text-neutral-900 flex items-center gap-1.5">
+                  <span>📦 Home Delivery (Shiprocket)</span>
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-100 text-purple-700">Courier</span>
+                </div>
+                <div className="text-[11px] text-neutral-500 mt-0.5">Direct doorstep delivery with automated courier tracking</div>
+              </div>
+            </label>
+          </div>
+
+          {/* Expandable Shipping Address Card */}
+          {watchedDeliveryMethod === 'HOME_DELIVERY' && (
+            <div className="mt-4 p-4 rounded-xl bg-purple-50/50 border border-purple-200 space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
+              <div className="flex items-center justify-between pb-2 border-b border-purple-200/60">
+                <div className="flex items-center gap-2">
+                  <span className="text-base">📍</span>
+                  <span className="text-xs font-bold text-neutral-800 uppercase tracking-wider">
+                    Customer Shipping Address (Shiprocket)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const phone = watch('customerPhone');
+                    if (phone) setValue('shippingAddress.phone', phone.trim());
+                  }}
+                  className="text-[11px] text-[#3B0B24] hover:underline font-semibold"
+                >
+                  Prefill Phone from Customer Mobile
+                </button>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                    Shipping Address Line 1 (Street Address) <span className="text-error">*</span>
+                  </label>
+                  <input
+                    className="input bg-white"
+                    placeholder="e.g. Flat 402, Sunshine Heights, MG Road"
+                    {...register('shippingAddress.addressLine1')}
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                    Shipping Address Line 2 <span className="text-neutral-400 font-normal">(Apartment / Suite, Optional)</span>
+                  </label>
+                  <input
+                    className="input bg-white"
+                    placeholder="e.g. Near HDFC Bank, Landmark"
+                    {...register('shippingAddress.addressLine2')}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                    City <span className="text-error">*</span>
+                  </label>
+                  <input
+                    className="input bg-white"
+                    placeholder="e.g. Pune"
+                    {...register('shippingAddress.city')}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                    State <span className="text-error">*</span>
+                  </label>
+                  <input
+                    className="input bg-white"
+                    placeholder="e.g. Maharashtra"
+                    {...register('shippingAddress.state')}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                    PIN Code (6 digits) <span className="text-error">*</span>
+                  </label>
+                  <input
+                    className="input bg-white font-mono"
+                    placeholder="e.g. 411014"
+                    maxLength={6}
+                    {...register('shippingAddress.pincode')}
+                  />
+                  <p className="text-[10px] text-neutral-500 mt-0.5">Strict 6-digit Indian PIN code to prevent courier 422 errors</p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                    Recipient Phone (10 digits) <span className="text-error">*</span>
+                  </label>
+                  <input
+                    className="input bg-white font-mono"
+                    placeholder="10-digit mobile"
+                    maxLength={10}
+                    type="tel"
+                    {...register('shippingAddress.phone')}
+                  />
+                  <p className="text-[10px] text-neutral-500 mt-0.5">Courier dispatch SMS & OTP will be sent here</p>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Order Items Section */}
         <div className="card p-5 space-y-5">
           <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
             <div className="flex items-center gap-2">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#3B0B24]/10 text-[#3B0B24] font-bold text-xs">
-                2
+                3
               </span>
               <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">
                 Order Items ({fields.length})
@@ -930,7 +1198,7 @@ export default function OfflineBilling() {
         <div className="card p-5 space-y-4">
           <div className="flex items-center gap-2 border-b border-neutral-100 pb-3">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#3B0B24]/10 text-[#3B0B24] font-bold text-xs">
-              3
+              4
             </span>
             <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">Payment & Branch</h3>
           </div>
@@ -1042,6 +1310,37 @@ export default function OfflineBilling() {
                 <div className="flex justify-between">
                   <span className="text-neutral-500 text-xs">Invoice Number</span>
                   <span className="font-mono text-neutral-900 text-xs">{saleResult.invoiceNumber}</span>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <span className="text-neutral-500 text-xs">Delivery Mode</span>
+                <span className="font-semibold text-neutral-900 text-xs">
+                  {saleResult.deliveryMethod === 'HOME_DELIVERY' || saleResult.deliveryMethod === 'SHIPROCKET'
+                    ? 'Home Delivery (Shiprocket)'
+                    : 'In-Store Walk-in Handover'}
+                </span>
+              </div>
+              {(saleResult.deliveryMethod === 'HOME_DELIVERY' || saleResult.deliveryMethod === 'SHIPROCKET') && saleResult.shippingAddress && (
+                <div className="flex justify-between">
+                  <span className="text-neutral-500 text-xs">Destination</span>
+                  <span className="font-semibold text-neutral-900 text-xs text-right">
+                    {(saleResult.shippingAddress as any).city || 'Pune'}, {(saleResult.shippingAddress as any).pincode}
+                  </span>
+                </div>
+              )}
+              {saleResult.shipmentId && (
+                <div className="flex justify-between">
+                  <span className="text-neutral-500 text-xs">Shiprocket Shipment ID</span>
+                  <span className="font-mono text-emerald-700 font-semibold text-xs">#{saleResult.shipmentId}</span>
+                </div>
+              )}
+              {saleResult.courierWarning && (
+                <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 text-xs">
+                  <div className="font-semibold flex items-center gap-1 mb-0.5">
+                    <span>⚠️ Shipment Notice</span>
+                  </div>
+                  <p className="text-[11px] leading-tight">{saleResult.courierWarning}</p>
+                  <p className="mt-1 text-[10px] text-amber-700 font-mono">Status: Shipment Failed - Needs Review (Saved in OMS)</p>
                 </div>
               )}
               <div className="border-t border-neutral-200/80 pt-2 space-y-1.5">

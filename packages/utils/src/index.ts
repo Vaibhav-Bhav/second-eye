@@ -73,7 +73,10 @@ export function calculateLineGst(
   return { basePrice, gstRatePercent: ratePercent, totalGst, cgst: 0, sgst: 0, igst: totalGst };
 }
 
-export function generateOrderNumber(): string {
+export function generateOrderNumber(sequenceNum?: number): string {
+  if (sequenceNum != null) {
+    return `SE-${String(sequenceNum).padStart(4, '0')}`;
+  }
   const ts = Date.now().toString(36).toUpperCase();
   const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
   return `SE-${ts}-${rand}`;

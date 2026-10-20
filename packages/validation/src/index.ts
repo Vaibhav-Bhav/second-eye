@@ -158,6 +158,19 @@ export const offlineSaleItemSchema = z.object({
   prescription: z.record(z.any()).optional().nullable(),
 }).passthrough();
 
+export const offlineShippingAddressSchema = z.object({
+  fullName: z.string().trim().optional(),
+  full_name: z.string().trim().optional(),
+  phone: z.string().trim().optional().or(z.literal('')),
+  addressLine1: z.string().trim().optional(),
+  address_line1: z.string().trim().optional(),
+  addressLine2: z.string().trim().optional().nullable(),
+  address_line2: z.string().trim().optional().nullable(),
+  city: z.string().trim().optional(),
+  state: z.string().trim().optional(),
+  pincode: z.string().trim().optional(),
+}).passthrough();
+
 export const offlineSaleSchema = z.object({
   customerName: z.string().min(2),
   customerPhone: z.string().min(10).max(15),
@@ -165,7 +178,11 @@ export const offlineSaleSchema = z.object({
   items: z.array(offlineSaleItemSchema).min(1),
   paymentMethod: z.enum(['Cash', 'UPI', 'Card']),
   branchId: z.string().uuid(),
-});
+  delivery_method: z.enum(['STORE_PICKUP', 'HOME_DELIVERY', 'SHIPROCKET']).optional().default('STORE_PICKUP'),
+  deliveryMethod: z.enum(['STORE_PICKUP', 'HOME_DELIVERY', 'SHIPROCKET']).optional(),
+  shipping_address: offlineShippingAddressSchema.optional().nullable(),
+  shippingAddress: offlineShippingAddressSchema.optional().nullable(),
+}).passthrough();
 
 export const stockReceiveSchema = z.object({
   variantId: z.string().uuid(),

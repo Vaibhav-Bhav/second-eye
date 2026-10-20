@@ -160,6 +160,8 @@ export class ShiprocketService {
       shipping_is_billing: true,
       order_items: (items || []).map((item: any) => {
         const productName =
+          item.custom_name ||
+          item.custom_item_name ||
           item.products?.product_name ||
           item.product_variants?.products?.product_name ||
           item.productName ||
@@ -167,7 +169,7 @@ export class ShiprocketService {
           'Eyewear Frame';
         const color = item.product_variants?.color || item.color;
         const name = color ? `${productName} - ${color}` : productName;
-        const sku = item.product_variants?.sku || item.sku || 'SKU-ITEM';
+        const sku = item.product_variants?.sku || item.sku || 'EYEWEAR-CUSTOM';
         const units = Number(item.quantity || 1);
         const sellingPrice = Number(item.unit_price || item.total_price || 0);
 

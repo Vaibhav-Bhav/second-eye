@@ -9,6 +9,16 @@ export function renderTaxInvoiceHtml(order: any): string {
   const address = Array.isArray(order.addresses) ? order.addresses[0] : order.addresses;
   const customerName = order.users?.full_name || 'Customer';
 
+  const isShiprocket = order.delivery_method === 'SHIPROCKET' || Boolean(order.shipping_address);
+  const shipAddr = order.shipping_address || (order.delivery_method === 'SHIPROCKET' ? address : null);
+  const shipDestName = shipAddr?.full_name || shipAddr?.fullName || customerName;
+  const shipDestPhone = shipAddr?.phone || order.users?.phone || address?.phone || '';
+  const shipDestLine1 = shipAddr?.address_line1 || shipAddr?.addressLine1 || address?.address_line1 || '';
+  const shipDestLine2 = shipAddr?.address_line2 || shipAddr?.addressLine2 || address?.address_line2 || '';
+  const shipDestCity = shipAddr?.city || address?.city || 'Pune';
+  const shipDestState = shipAddr?.state || address?.state || 'Maharashtra';
+  const shipDestPincode = shipAddr?.pincode || address?.pincode || '';
+
   // Invoice Math
   let totalCgst = 0;
   let totalSgst = 0;
@@ -339,12 +349,29 @@ export function renderTaxInvoiceHtml(order: any): string {
         </div>
       </div>
 
+
       <div class="details-section">
         <div class="details-box">
           <p><strong>Billed To:</strong> ${customerName}</p>
-          <p>Mobile: ${order.users?.phone || ''}</p>
+          <p>Mobile: ${order.users?.phone || address?.phone || ''}</p>
           <p>${address?.address_line1 || 'In-Store Walk-in Customer'}, ${address?.city || 'Pune'}</p>
+          <p style="font-size: 10px; color: #5A0A2B; font-weight: bold; margin-top: 4px;">
+            Fulfillment: ${isShiprocket ? 'Home Delivery (Shiprocket)' : 'In-Store Walk-in Handover'}
+          </p>
         </div>
+        ${
+          isShiprocket
+            ? `
+        <div class="details-box" style="text-align: right;">
+          <p><strong>Billed & Shipped To (Delivery Destination):</strong></p>
+          <p>${shipDestName}</p>
+          <p>Mobile: ${shipDestPhone}</p>
+          <p>${shipDestLine1}${shipDestLine2 ? ', ' + shipDestLine2 : ''}</p>
+          <p>${shipDestCity}, ${shipDestState} - ${shipDestPincode}</p>
+        </div>
+            `
+            : ''
+        }
       </div>
       ${
         prescriptionsHtml
