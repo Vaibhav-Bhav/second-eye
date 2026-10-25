@@ -176,7 +176,7 @@ export const offlineSaleSchema = z.object({
   customerPhone: z.string().min(10).max(15),
   customerEmail: z.union([z.string().email(), z.literal('')]).optional(),
   items: z.array(offlineSaleItemSchema).min(1),
-  paymentMethod: z.enum(['Cash', 'UPI', 'Card']),
+  paymentMethod: z.enum(['Cash', 'UPI', 'Card', 'COD']),
   branchId: z.string().uuid(),
   delivery_method: z.enum(['STORE_PICKUP', 'HOME_DELIVERY', 'SHIPROCKET']).optional().default('STORE_PICKUP'),
   deliveryMethod: z.enum(['STORE_PICKUP', 'HOME_DELIVERY', 'SHIPROCKET']).optional(),
