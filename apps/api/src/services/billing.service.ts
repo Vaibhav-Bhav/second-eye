@@ -14,7 +14,8 @@ export async function generateInvoice(
   gstRatePercent: number,
   isIntraState: boolean,
   paymentMethod?: string,
-  taxSplit?: { cgst: number; sgst: number; igst: number; total?: number }
+  taxSplit?: { cgst: number; sgst: number; igst: number; total?: number },
+  paymentDetails?: { amountPaid?: number; balanceDue?: number; paymentStatus?: string }
 ): Promise<{
   invoiceId: string;
   invoiceNumber: string;
@@ -77,12 +78,36 @@ export async function generateInvoice(
   if (paymentMethod) {
     invoicePayload.payment_method = paymentMethod;
   }
+  if (paymentDetails) {
+    if (paymentDetails.amountPaid !== undefined) {
+      invoicePayload.amount_paid = paymentDetails.amountPaid;
+    }
+    if (paymentDetails.balanceDue !== undefined) {
+      invoicePayload.balance_due = paymentDetails.balanceDue;
+    }
+    if (paymentDetails.paymentStatus) {
+      invoicePayload.payment_status = paymentDetails.paymentStatus;
+    }
+  }
 
   let { data: invoice, error } = await supabaseAdmin
     .from('invoices')
     .insert(invoicePayload)
     .select()
     .single();
+
+  if (error && (error.message?.includes('amount_paid') || error.message?.includes('balance_due') || error.message?.includes('payment_status'))) {
+    delete invoicePayload.amount_paid;
+    delete invoicePayload.balance_due;
+    delete invoicePayload.payment_status;
+    const retry = await supabaseAdmin
+      .from('invoices')
+      .insert(invoicePayload)
+      .select()
+      .single();
+    invoice = retry.data;
+    error = retry.error;
+  }
 
   if (error && error.message?.includes('payment_method')) {
     delete invoicePayload.payment_method;

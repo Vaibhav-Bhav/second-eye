@@ -27,6 +27,9 @@ export interface SendOfflineInvoiceEmailParams {
   cgst?: number;
   sgst?: number;
   paymentMethod?: string;
+  paymentStatus?: string;
+  amountPaid?: number;
+  balanceDue?: number;
   downloadUrl?: string;
   items?: InvoiceEmailItem[];
   taxBreakdown?: any;
@@ -163,6 +166,14 @@ export function renderOfflineInvoiceEmailHtml(params: SendOfflineInvoiceEmailPar
     `;
   }
 
+  const isCod =
+    paymentMethod?.toUpperCase().includes('COD') ||
+    params.paymentStatus?.toUpperCase().includes('COD') ||
+    params.paymentStatus?.toUpperCase() === 'PENDING';
+  const displayPaymentMethod = isCod ? 'Cash on Delivery (COD)' : paymentMethod;
+  const amountPaid = params.amountPaid ?? (isCod ? 0 : grandTotal);
+  const amountDue = params.balanceDue ?? (isCod ? grandTotal : 0);
+
   return `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head>
@@ -260,8 +271,13 @@ export function renderOfflineInvoiceEmailHtml(params: SendOfflineInvoiceEmailPar
                 <tr>
                   <td width="45%" valign="top" style="font-size: 12px; color: #6b7280; line-height: 18px;">
                     <strong style="color: #111827;">Payment Method:</strong><br />
-                    ${paymentMethod}<br />
-                    <span style="color: #047857; font-weight: 600;">Status: Paid in Full</span>
+                    ${displayPaymentMethod}<br />
+                    <div style="margin-top: 6px;">
+                      ${isCod
+                        ? `<span style="display: inline-block; background-color: #fef3c7; color: #b45309; border: 1px solid #fde68a; padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 11px;">COD - DUE ON DELIVERY</span>`
+                        : `<span style="display: inline-block; background-color: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 11px;">PAID IN FULL</span>`
+                      }
+                    </div>
                   </td>
                   <td width="55%" valign="top">
                     <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size: 13px;">
@@ -277,6 +293,16 @@ export function renderOfflineInvoiceEmailHtml(params: SendOfflineInvoiceEmailPar
                       <tr style="border-top: 2px solid #3B0B24;">
                         <td style="padding: 8px 0; font-size: 14px; font-weight: bold; color: #3B0B24;">Grand Total:</td>
                         <td align="right" style="padding: 8px 0; font-size: 16px; font-weight: bold; color: #3B0B24;">₹${grandTotal.toFixed(2)}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 4px 0; font-size: 12px; color: #4b5563;">Amount Paid:</td>
+                        <td align="right" style="padding: 4px 0; font-size: 12px; color: #111827; font-weight: 600;">₹${amountPaid.toFixed(2)}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 4px 0; font-size: 12px; color: #4b5563;">Balance Due on Delivery:</td>
+                        <td align="right" style="padding: 4px 0; font-size: 12px; color: ${isCod ? '#b45309' : '#111827'}; font-weight: ${isCod ? 'bold' : '600'};">
+                          ${isCod ? `<span style="background-color: #fef3c7; color: #b45309; padding: 2px 6px; border-radius: 4px; border: 1px solid #fde68a; font-weight: bold;">₹${amountDue.toFixed(2)}</span>` : `₹${amountDue.toFixed(2)}`}
+                        </td>
                       </tr>
                     </table>
                   </td>

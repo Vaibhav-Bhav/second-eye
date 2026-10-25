@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useForm, useFieldArray, useWatch } from 'react-hook-form';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../lib/api-client';
@@ -41,7 +41,7 @@ interface OfflineBillingFormValues {
   customerName: string;
   customerPhone: string;
   customerEmail: string;
-  paymentMethod: 'Cash' | 'UPI' | 'Card';
+  paymentMethod: 'Cash' | 'UPI' | 'Card' | 'COD';
   branchId: string;
   deliveryMethod: 'STORE_PICKUP' | 'HOME_DELIVERY';
   shippingAddress: ShippingAddressFormValues;
@@ -75,6 +75,10 @@ interface CompletedSale {
   courierStatus?: string | null;
   courierWarning?: string | null;
   shipmentId?: string | null;
+  paymentMethod?: string;
+  paymentStatus?: string;
+  amountPaid?: number;
+  balanceDue?: number;
 }
 
 interface VariantOption {
@@ -161,6 +165,14 @@ export default function OfflineBilling() {
   const watchedBranchId = watch('branchId');
   const watchedDeliveryMethod = watch('deliveryMethod');
   const watchedCustomerPhone = watch('customerPhone');
+  const watchedPaymentMethod = watch('paymentMethod');
+
+  // Automatically reset COD to Cash when switching to In-Store Pickup
+  useEffect(() => {
+    if (watchedDeliveryMethod !== 'HOME_DELIVERY' && watchedPaymentMethod === 'COD') {
+      setValue('paymentMethod', 'Cash', { shouldDirty: true, shouldValidate: true });
+    }
+  }, [watchedDeliveryMethod, watchedPaymentMethod, setValue]);
 
   // 1. Fetch branches
   const { data: branches } = useQuery({
@@ -283,6 +295,10 @@ export default function OfflineBilling() {
         courierStatus: resData.courierStatus,
         courierWarning: resData.courierWarning,
         shipmentId: resData.shipmentId,
+        paymentMethod: resData.paymentMethod || variables.paymentMethod,
+        paymentStatus: resData.paymentStatus,
+        amountPaid: resData.amountPaid,
+        balanceDue: resData.balanceDue,
       });
       setSendingWhatsApp(false);
       setSendingEmail(false);
@@ -562,12 +578,13 @@ export default function OfflineBilling() {
     if (!saleResult) return '';
     const cleanPhone = (saleResult.customerPhone || '').replace(/\D/g, '').slice(-10);
     const isHomeDelivery = saleResult.deliveryMethod === 'HOME_DELIVERY' || saleResult.deliveryMethod === 'SHIPROCKET';
+    const isCod = saleResult.paymentMethod === 'COD';
     const invoiceMessage =
       `Hello ${saleResult.customerName},\nThank you for choosing SecondEye Optical!\n\n` +
       `🧾 Invoice / Order #${saleResult.orderNumber}\n` +
-      `💰 Grand Total: ${formatCurrencyINR(saleResult.grandTotal)}\n` +
+      `💰 Grand Total: ${formatCurrencyINR(saleResult.grandTotal)}${isCod ? ' (COD - Due on Delivery)' : ''}\n` +
       `📦 Fulfillment: ${isHomeDelivery ? 'Home Delivery via Shiprocket' : 'In-Store Handover'}\n` +
-      `✅ Status: ${isHomeDelivery ? 'Confirmed & Paid' : 'Paid & Completed in Store'}\n\n` +
+      `💳 Status: ${isCod ? 'Pending (COD - Collect ₹' + saleResult.grandTotal + ')' : (isHomeDelivery ? 'Confirmed & Paid' : 'Paid & Completed in Store')}\n\n` +
       `We appreciate your business! Feel free to contact us for your eyewear aftercare.`;
     return `https://api.whatsapp.com/send?phone=91${cleanPhone}&text=${encodeURIComponent(invoiceMessage)}`;
   }, [saleResult]);
@@ -667,6 +684,12 @@ export default function OfflineBilling() {
                 value="STORE_PICKUP"
                 {...register('deliveryMethod')}
                 className="w-4 h-4 text-[#3B0B24] focus:ring-[#3B0B24]"
+                onChange={(e) => {
+                  register('deliveryMethod').onChange(e);
+                  if (watch('paymentMethod') === 'COD') {
+                    setValue('paymentMethod', 'Cash', { shouldDirty: true, shouldValidate: true });
+                  }
+                }}
               />
               <div className="text-left">
                 <div className="text-xs font-bold text-neutral-900 flex items-center gap-1.5">
@@ -711,6 +734,48 @@ export default function OfflineBilling() {
           {/* Expandable Shipping Address Card */}
           {watchedDeliveryMethod === 'HOME_DELIVERY' && (
             <div className="mt-4 p-4 rounded-xl bg-purple-50/50 border border-purple-200 space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
+              {/* Shiprocket Delivery Mode & Payment Dispatch Toggle */}
+              <div className="p-3 bg-white rounded-lg border border-purple-200 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <span className="text-xl leading-none mt-0.5">{watchedPaymentMethod === 'COD' ? '💵' : '💳'}</span>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-bold text-neutral-800">Shiprocket Dispatch Mode:</span>
+                      {watchedPaymentMethod === 'COD' ? (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300 inline-flex items-center gap-1.5">
+                          <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse"></span>
+                          COD — Courier Collects {formatCurrencyINR(totalPayable)} at Doorstep
+                        </span>
+                      ) : (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-300 inline-flex items-center gap-1.5">
+                          <span className="h-2 w-2 rounded-full bg-emerald-500"></span>
+                          Prepaid (Paid in Store — Courier will NOT collect money)
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-neutral-500 mt-1">
+                      {watchedPaymentMethod === 'COD'
+                        ? 'Courier instructions will be set to COD. Delivery partner must collect full order total before handing over eyewear.'
+                        : 'Order marked Prepaid in Shiprocket. Courier will deliver eyewear without asking customer for payment.'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextMethod = watchedPaymentMethod === 'COD' ? 'Cash' : 'COD';
+                    setValue('paymentMethod', nextMethod, { shouldDirty: true, shouldValidate: true });
+                  }}
+                  className={`text-xs px-3 py-1.5 rounded-lg font-semibold border transition-all self-start sm:self-center shrink-0 cursor-pointer ${
+                    watchedPaymentMethod === 'COD'
+                      ? 'bg-amber-600 hover:bg-amber-700 text-white border-amber-700 shadow-xs'
+                      : 'bg-purple-100 hover:bg-purple-200 text-purple-900 border-purple-300'
+                  }`}
+                >
+                  {watchedPaymentMethod === 'COD' ? 'Switch to Prepaid (Store)' : 'Switch to COD (Doorstep)'}
+                </button>
+              </div>
+
               <div className="flex items-center justify-between pb-2 border-b border-purple-200/60">
                 <div className="flex items-center gap-2">
                   <span className="text-base">📍</span>
@@ -1205,12 +1270,27 @@ export default function OfflineBilling() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Payment Method *</label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-neutral-700">Payment Method *</label>
+                {watchedDeliveryMethod === 'HOME_DELIVERY' && watchedPaymentMethod === 'COD' && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                    COD Active
+                  </span>
+                )}
+              </div>
               <select className="input" {...register('paymentMethod')}>
-                <option value="Cash">Cash</option>
+                <option value="Cash">Cash (Paid in Store)</option>
                 <option value="UPI">UPI</option>
                 <option value="Card">Debit / Credit Card</option>
+                {watchedDeliveryMethod === 'HOME_DELIVERY' && (
+                  <option value="COD">COD (Cash on Delivery)</option>
+                )}
               </select>
+              {watchedPaymentMethod === 'COD' && watchedDeliveryMethod === 'HOME_DELIVERY' && (
+                <p className="text-[11px] text-amber-700 mt-1.5 font-medium flex items-center gap-1">
+                  <span>ℹ️</span> Cash will be collected by Shiprocket delivery courier upon doorstep delivery.
+                </p>
+              )}
             </div>
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1.5">Fulfilling Store Branch *</label>
@@ -1250,8 +1330,19 @@ export default function OfflineBilling() {
               <span>CGST: {formatCurrencyINR(totalCgst)} | SGST: {formatCurrencyINR(totalSgst)}</span>
             </div>
             <div className="border-t border-neutral-300/60 pt-2 flex justify-between items-center">
-              <span className="text-base font-bold text-neutral-900">Total Payable (GST-inclusive):</span>
-              <span className="text-2xl font-black text-primary font-display">
+              <div>
+                <span className="text-base font-bold text-neutral-900 block">
+                  {watchedPaymentMethod === 'COD'
+                    ? 'Grand Total (COD - Due on Delivery):'
+                    : 'Total Payable (GST-inclusive):'}
+                </span>
+                {watchedPaymentMethod === 'COD' && (
+                  <span className="inline-block mt-0.5 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                    COD / Pending Collection
+                  </span>
+                )}
+              </div>
+              <span className={`text-2xl font-black font-display ${watchedPaymentMethod === 'COD' ? 'text-amber-700' : 'text-primary'}`}>
                 {formatCurrencyINR(totalPayable)}
               </span>
             </div>
@@ -1261,10 +1352,16 @@ export default function OfflineBilling() {
             <button
               type="submit"
               disabled={isSubmitting || mutation.isPending || totalPayable <= 0}
-              className="btn-primary !bg-[#3B0B24] hover:!bg-[#2A081A] px-8 py-3 text-sm font-bold shadow-md transition-all disabled:opacity-50"
+              className={`btn-primary px-8 py-3 text-sm font-bold shadow-md transition-all disabled:opacity-50 ${
+                watchedPaymentMethod === 'COD'
+                  ? '!bg-amber-700 hover:!bg-amber-800 text-white'
+                  : '!bg-[#3B0B24] hover:!bg-[#2A081A]'
+              }`}
             >
               {isSubmitting || mutation.isPending
                 ? 'Processing Sale & Invoice...'
+                : watchedPaymentMethod === 'COD'
+                ? `Complete Sale & Dispatch COD (${formatCurrencyINR(totalPayable)} Due)`
                 : `Complete Sale & Print (${formatCurrencyINR(totalPayable)})`}
             </button>
           </div>
@@ -1319,6 +1416,24 @@ export default function OfflineBilling() {
                     ? 'Home Delivery (Shiprocket)'
                     : 'In-Store Walk-in Handover'}
                 </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-neutral-500 text-xs">Payment Method</span>
+                <span className="font-semibold text-neutral-900 text-xs">
+                  {saleResult.paymentMethod === 'COD' ? 'Cash on Delivery (COD)' : saleResult.paymentMethod || 'Cash'}
+                </span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-neutral-500 text-xs">Payment Status</span>
+                {saleResult.paymentMethod === 'COD' ? (
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                    Pending (COD)
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                    Paid in Full
+                  </span>
+                )}
               </div>
               {(saleResult.deliveryMethod === 'HOME_DELIVERY' || saleResult.deliveryMethod === 'SHIPROCKET') && saleResult.shippingAddress && (
                 <div className="flex justify-between">
@@ -1382,10 +1497,33 @@ export default function OfflineBilling() {
                   </>
                 )}
               </div>
-              <div className="border-t border-neutral-200 pt-2 flex justify-between items-center">
-                <span className="font-bold text-neutral-900 text-sm">Grand Total (Paid)</span>
-                <span className="font-bold text-primary text-base">{formatCurrencyINR(saleResult.grandTotal)}</span>
-              </div>
+
+              {saleResult.paymentMethod === 'COD' ? (
+                <>
+                  <div className="flex justify-between text-xs text-neutral-600">
+                    <span>Amount Paid</span>
+                    <span className="font-semibold text-neutral-800">₹0.00</span>
+                  </div>
+                  <div className="flex justify-between text-xs font-bold text-amber-900 bg-amber-50 p-2 rounded-lg border border-amber-200">
+                    <span>Balance Due on Delivery</span>
+                    <span>{formatCurrencyINR(saleResult.grandTotal)}</span>
+                  </div>
+                  <div className="border-t border-neutral-200 pt-2 flex justify-between items-center">
+                    <div>
+                      <span className="font-bold text-neutral-900 text-sm block">Grand Total (COD - Due on Delivery)</span>
+                      <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 mt-0.5">
+                        COD / Pending Collection
+                      </span>
+                    </div>
+                    <span className="font-bold text-amber-800 text-base">{formatCurrencyINR(saleResult.grandTotal)}</span>
+                  </div>
+                </>
+              ) : (
+                <div className="border-t border-neutral-200 pt-2 flex justify-between items-center">
+                  <span className="font-bold text-neutral-900 text-sm">Grand Total (Paid)</span>
+                  <span className="font-bold text-primary text-base">{formatCurrencyINR(saleResult.grandTotal)}</span>
+                </div>
+              )}
             </div>
 
             {/* Action Buttons */}

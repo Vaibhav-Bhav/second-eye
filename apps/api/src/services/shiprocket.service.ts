@@ -143,6 +143,9 @@ export class ShiprocketService {
     const firstName = nameParts[0] || 'Customer';
     const lastName = nameParts.slice(1).join(' ') || '';
 
+    const shiprocketPaymentMethod =
+      orderRecord.payment_method?.toUpperCase() === 'COD' ? 'COD' : 'Prepaid';
+
     const payload = {
       order_id: orderRecord.order_number || orderRecord.id,
       order_date: new Date(orderRecord.created_at || Date.now()).toISOString().split('T')[0],
@@ -180,7 +183,7 @@ export class ShiprocketService {
           selling_price: sellingPrice,
         };
       }),
-      payment_method: orderRecord.payment_status === 'Success' ? 'Prepaid' : 'COD',
+      payment_method: shiprocketPaymentMethod,
       sub_total: Number(orderRecord.grand_total ?? orderRecord.subtotal ?? 0),
       length: 18,
       breadth: 10,

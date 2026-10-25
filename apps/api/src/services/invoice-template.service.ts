@@ -233,22 +233,23 @@ export function renderTaxInvoiceHtml(order: any): string {
   const headerLogoBase64 = getLogoBase64('logo2.jpg', 'image/jpeg');
   const watermarkLogoBase64 = getLogoBase64('logo.png', 'image/png');
 
-  // Resolve dynamic payment method
-  let displayPaymentMethod = 'Cash on Delivery';
-
   // Check if order was COD
   const isCod =
-    (order.payment_status === 'Pending' ||
-      order.payment_transactions?.some((t: any) => t.payment_method === 'COD')) &&
-    order.order_status !== 'Delivered' &&
-    order.payment_status !== 'Success';
+    order.payment_method?.toUpperCase() === 'COD' ||
+    order.invoices?.payment_method?.toUpperCase() === 'COD' ||
+    order.invoices?.payment_status === 'COD (DUE ON DELIVERY)' ||
+    order.payment_transactions?.some((t: any) => t.payment_method?.toUpperCase() === 'COD') ||
+    ((order.payment_status === 'Pending' || order.payment_status === 'pending') &&
+      order.order_status !== 'Delivered' &&
+      order.payment_status !== 'Success' &&
+      order.payment_status !== 'success');
 
-  if (isCod) {
-    displayPaymentMethod = 'Cash on Delivery (COD)';
-  } else {
+  // Resolve dynamic payment method
+  let displayPaymentMethod = isCod ? 'Cash on Delivery (COD)' : 'Cash';
+  if (!isCod) {
     // Check payment_transactions or order.payment_method
     const primaryTx = Array.isArray(order.payment_transactions)
-      ? (order.payment_transactions.find((t: any) => t.payment_status === 'Success' && !t.payment_method?.toLowerCase().includes('refund')) || order.payment_transactions[0])
+      ? (order.payment_transactions.find((t: any) => (t.payment_status === 'Success' || t.payment_status === 'success') && !t.payment_method?.toLowerCase().includes('refund')) || order.payment_transactions[0])
       : order.payment_transactions;
     const rawMethod = primaryTx?.payment_method || order.payment_method || (order.razorpay_payment_id ? 'Online' : 'Cash');
 
@@ -258,7 +259,7 @@ export function renderTaxInvoiceHtml(order: any): string {
       netbanking: 'Netbanking',
       wallet: 'Wallet',
       cash: 'Cash',
-      cod: 'Cash on Delivery',
+      cod: 'Cash on Delivery (COD)',
       'debit / credit card': 'Debit / Credit Card',
       'debit card': 'Debit / Credit Card',
       'credit card': 'Debit / Credit Card',
@@ -269,14 +270,14 @@ export function renderTaxInvoiceHtml(order: any): string {
   }
 
   const primaryTx = Array.isArray(order.payment_transactions)
-    ? (order.payment_transactions.find((t: any) => t.payment_status === 'Success' && !t.payment_method?.toLowerCase().includes('refund')) || order.payment_transactions[0])
+    ? (order.payment_transactions.find((t: any) => (t.payment_status === 'Success' || t.payment_status === 'success') && !t.payment_method?.toLowerCase().includes('refund')) || order.payment_transactions[0])
     : order.payment_transactions;
   const refId =
     order.razorpay_payment_id ||
     (primaryTx?.transaction_id && primaryTx.transaction_id !== 'offline' ? primaryTx.transaction_id : null);
 
-  const amountPaid = isCod ? 0 : Number(order.grand_total || grandTotal);
-  const amountDue = isCod ? Number(order.grand_total || grandTotal) : 0;
+  const amountPaid = isCod ? 0 : Number(order.invoices?.amount_paid ?? (order.grand_total || grandTotal));
+  const amountDue = isCod ? Number(order.invoices?.balance_due ?? (order.grand_total || grandTotal)) : 0;
   const invoiceNumber =
     order.invoices?.[0]?.invoice_number ||
     order.invoices?.invoice_number ||
@@ -461,12 +462,17 @@ export function renderTaxInvoiceHtml(order: any): string {
           </tr>
           <tr>
             <td style="padding: 4px 0; color: #666;">Balance Due on Delivery:</td>
-            <td style="padding: 4px 0; color: ${amountDue > 0 ? '#b91c1c' : '#666'}; font-weight: ${amountDue > 0 ? 'bold' : 'normal'};">₹${amountDue.toFixed(2)}</td>
+            <td style="padding: 4px 0; color: ${isCod ? '#b45309' : '#666'}; font-weight: ${isCod ? 'bold' : 'normal'};">
+              ${isCod ? `<span style="background-color: #fef3c7; color: #b45309; padding: 2px 6px; border-radius: 4px; border: 1px solid #fde68a; font-weight: bold;">₹${amountDue.toFixed(2)}</span>` : `₹${amountDue.toFixed(2)}`}
+            </td>
           </tr>
           <tr>
             <td style="padding: 6px 12px; color: #555; font-size: 13px;">Payment Status:</td>
-            <td style="padding: 6px 12px; text-align: right; font-weight: bold; font-size: 13px; color: ${isCod ? '#c026d3' : '#15803d'};">
-              ${isCod ? 'PENDING (CASH ON DELIVERY)' : 'PAID IN FULL'}
+            <td style="padding: 6px 12px; text-align: right; font-weight: bold; font-size: 13px;">
+              ${isCod
+                ? `<span style="display: inline-block; background-color: #fef3c7; color: #b45309; border: 1px solid #fde68a; padding: 3px 8px; border-radius: 4px; font-weight: 700; font-size: 11px; letter-spacing: 0.5px;">COD - DUE ON DELIVERY</span>`
+                : `<span style="display: inline-block; background-color: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; padding: 3px 8px; border-radius: 4px; font-weight: 700; font-size: 11px; letter-spacing: 0.5px;">PAID IN FULL</span>`
+              }
             </td>
           </tr>
           <tr>

@@ -26,10 +26,14 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     const deliveryMethod = isHomeDelivery ? 'SHIPROCKET' : 'STORE_PICKUP';
     const rawShippingAddress = req.body.shipping_address || req.body.shippingAddress || null;
     const rawPaymentMethod = req.body.payment_method || req.body.paymentMethod || 'Cash';
+    const isCod = rawPaymentMethod.trim().toUpperCase() === 'COD';
     const formattedPaymentMethod =
-      rawPaymentMethod.toLowerCase() === 'card'
+      isCod
+        ? 'COD'
+        : rawPaymentMethod.toLowerCase() === 'card'
         ? 'Debit / Credit Card'
         : rawPaymentMethod;
+    const initialPaymentStatus = isCod ? 'Pending' : 'Success';
 
     if (!customerName || !customerPhone) {
       throw new ApiError(400, 'BAD_REQUEST', 'Customer name and phone are required.');
@@ -398,7 +402,7 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
       delivery_charge: 0,
       grand_total: totalGross,
       order_status: orderStatus,
-      payment_status: 'Success',
+      payment_status: initialPaymentStatus,
       payment_method: formattedPaymentMethod,
       channel: 'OFFLINE',
       delivery_method: deliveryMethod,
@@ -505,6 +509,10 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
       }
     }
 
+    const invoiceAmountPaid = isCod ? 0 : grandTotal;
+    const invoiceBalanceDue = isCod ? grandTotal : 0;
+    const invoicePaymentStatus = isCod ? 'COD (DUE ON DELIVERY)' : 'PAID IN FULL';
+
     const invoice = await generateInvoice(
       order.id,
       baseSubtotal,
@@ -516,10 +524,21 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
         sgst: totalExtractedSgst,
         igst: 0,
         total: extractedGst,
+      },
+      {
+        amountPaid: invoiceAmountPaid,
+        balanceDue: invoiceBalanceDue,
+        paymentStatus: invoicePaymentStatus,
       }
     );
 
-    const orderUpdate: any = { grand_total: grandTotal, subtotal: baseSubtotal, gst: extractedGst, payment_method: formattedPaymentMethod };
+    const orderUpdate: any = {
+      grand_total: grandTotal,
+      subtotal: baseSubtotal,
+      gst: extractedGst,
+      payment_method: formattedPaymentMethod,
+      payment_status: initialPaymentStatus,
+    };
     const { error: ordUpdateErr } = await supabaseAdmin
       .from('orders')
       .update(orderUpdate)
@@ -528,7 +547,7 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     if (ordUpdateErr && ordUpdateErr.message?.includes('payment_method')) {
       await supabaseAdmin
         .from('orders')
-        .update({ grand_total: grandTotal, subtotal: baseSubtotal, gst: extractedGst })
+        .update({ grand_total: grandTotal, subtotal: baseSubtotal, gst: extractedGst, payment_status: initialPaymentStatus })
         .eq('id', order.id);
     }
 
@@ -536,8 +555,8 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
       order_id: order.id,
       payment_method: formattedPaymentMethod,
       amount: grandTotal,
-      payment_status: 'Success',
-      paid_at: new Date().toISOString(),
+      payment_status: initialPaymentStatus,
+      paid_at: isCod ? null : new Date().toISOString(),
     });
 
     if (invoice?.invoiceId) {
@@ -546,6 +565,9 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
           .from('invoices')
           .update({
             payment_method: formattedPaymentMethod,
+            amount_paid: invoiceAmountPaid,
+            balance_due: invoiceBalanceDue,
+            payment_status: invoicePaymentStatus,
             cgst_amount: Math.round(totalExtractedCgst * 100) / 100,
             sgst_amount: Math.round(totalExtractedSgst * 100) / 100,
             gst_rate: predominantRate,
@@ -582,6 +604,9 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
       try {
         const orderForShiprocket = {
           ...order,
+          payment_method: formattedPaymentMethod,
+          payment_status: initialPaymentStatus,
+          grand_total: grandTotal,
           users: {
             full_name: customerName,
             phone: customerPhone,
@@ -648,6 +673,10 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
         courierStatus: courierWarning ? 'Shipment Failed - Needs Review' : (shiprocketData ? 'Order Placed on Shiprocket' : null),
         courierWarning,
         shipmentId: shiprocketData?.shipment_id ? String(shiprocketData.shipment_id) : null,
+        paymentMethod: formattedPaymentMethod,
+        paymentStatus: initialPaymentStatus,
+        amountPaid: invoiceAmountPaid,
+        balanceDue: invoiceBalanceDue,
         taxBreakdown: {
           has18: (taxTiers.get(18)?.totalTax ?? 0) > 0,
           has5: (taxTiers.get(5)?.totalTax ?? 0) > 0,
@@ -685,6 +714,10 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
           cgst: invoice.cgst,
           sgst: invoice.sgst,
           igst: invoice.igst,
+          amountPaid: invoiceAmountPaid,
+          balanceDue: invoiceBalanceDue,
+          paymentStatus: invoicePaymentStatus,
+          paymentMethod: formattedPaymentMethod,
           cgst_amount: Math.round(totalExtractedCgst * 100) / 100,
           sgst_amount: Math.round(totalExtractedSgst * 100) / 100,
           gst_rate: predominantRate,
@@ -855,7 +888,15 @@ export async function shareInvoice(req: Request, res: Response, next: NextFuncti
       .join('\n');
 
     const cleanPhone = customerPhone.replace(/\D/g, '').slice(-10);
-    const invoiceMessage = `👓 *SECONDEYE OPTICAL - TAX INVOICE* 👓\n*Order #:* ${order.order_number}\n*Customer:* ${customerName}\n*Total Amount:* ₹${order.grand_total}\n*Payment:* Paid (In Store)\n\n*Items:*\n${itemsList}\n\nThank you for your visit! Your warranty & aftercare are now active.`;
+    const isCod =
+      order.payment_method?.toUpperCase() === 'COD' ||
+      order.invoices?.payment_method?.toUpperCase() === 'COD' ||
+      order.invoices?.payment_status === 'COD (DUE ON DELIVERY)' ||
+      order.payment_transactions?.some((t: any) => t.payment_method?.toUpperCase() === 'COD');
+    const paymentLabel = isCod
+      ? `COD (Due on Delivery: ₹${order.grand_total})`
+      : 'Paid (In Store)';
+    const invoiceMessage = `👓 *SECONDEYE OPTICAL - TAX INVOICE* 👓\n*Order #:* ${order.order_number}\n*Customer:* ${customerName}\n*Total Amount:* ₹${order.grand_total}\n*Payment:* ${paymentLabel}\n\n*Items:*\n${itemsList}\n\nThank you for your visit! Your warranty & aftercare are now active.`;
     const whatsappUrl = `https://api.whatsapp.com/send?phone=91${cleanPhone}&text=${encodeURIComponent(invoiceMessage)}`;
     const invoiceUrl = `/orders/${order.id}/invoice`;
 
@@ -908,7 +949,8 @@ export async function shareInvoice(req: Request, res: Response, next: NextFuncti
         sgst: Number(invRecord?.sgst ?? order.gst / 2),
         downloadUrl: `https://api.secondeye.in/api/v1/invoices/${order.id}/download`,
         items: emailItems,
-        paymentMethod: order.payment_method || 'Cash',
+        paymentMethod: isCod ? 'COD' : (order.payment_method || 'Cash'),
+        paymentStatus: isCod ? 'COD (DUE ON DELIVERY)' : 'PAID IN FULL',
       });
 
       console.log('[Email] Offline invoice email sent to', customerEmail);
