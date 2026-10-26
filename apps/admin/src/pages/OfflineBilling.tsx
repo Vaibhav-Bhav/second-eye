@@ -15,6 +15,7 @@ interface PrescriptionValues {
   osAxis?: string;
   osAdd?: string;
   pd?: string;
+  lensPackageId?: string;
 }
 
 interface ItemFormValue {
@@ -47,6 +48,17 @@ interface OfflineBillingFormValues {
   shippingAddress: ShippingAddressFormValues;
   items: ItemFormValue[];
 }
+
+const LENS_PACKAGE_PRICES: Record<string, number> = {
+  '8a000001-0000-0000-0000-000000000001': 999,
+  '8a000001-0000-0000-0000-000000000002': 1499,
+  '8a000001-0000-0000-0000-000000000003': 2000,
+  '8a000001-0000-0000-0000-000000000004': 2499,
+  '8a000002-0000-0000-0000-000000000001': 1499,
+  '8a000002-0000-0000-0000-000000000002': 2000,
+  '8a000002-0000-0000-0000-000000000003': 2499,
+  '8a000002-0000-0000-0000-000000000004': 2999,
+};
 
 interface CompletedSale {
   orderId: string;
@@ -246,6 +258,10 @@ export default function OfflineBilling() {
         itemGstRate = Number(item.gstRate ?? found?.gstRate ?? (found?.isSunglasses ? 18 : 5));
       }
 
+      if (item.hasPrescription && item.prescription?.lensPackageId && LENS_PACKAGE_PRICES[item.prescription.lensPackageId]) {
+        itemUnitPrice += LENS_PACKAGE_PRICES[item.prescription.lensPackageId];
+      }
+
       const rowGross = itemUnitPrice * itemQty;
       const rateMultiplier = 1 + itemGstRate / 100;
       const rowBase = rowGross / rateMultiplier;
@@ -415,6 +431,7 @@ export default function OfflineBilling() {
       items: formData.items.map((item) => {
         const qty = Math.max(1, Number(item.quantity || 1));
         const rx = item.hasPrescription ? item.prescription : undefined;
+        const lensPackageId = rx?.lensPackageId || undefined;
         if (item.isCustom) {
           const appliedGst = Number(item.gstRate || 5);
           return {
@@ -426,6 +443,8 @@ export default function OfflineBilling() {
             gst_rate: appliedGst,
             gstRate: appliedGst,
             prescription: rx,
+            lens_package_id: lensPackageId,
+            lensPackageId,
           };
         } else {
           const found = variantOptions.find((v) => v.id === item.variantId);
@@ -436,11 +455,13 @@ export default function OfflineBilling() {
             item_name: found?.label || 'Catalog Eyewear',
             name: found?.label || 'Catalog Eyewear',
             quantity: qty,
-            price: found ? Number(found.price) : 0,
+            price: (found ? Number(found.price) : 0) + (lensPackageId && LENS_PACKAGE_PRICES[lensPackageId] ? LENS_PACKAGE_PRICES[lensPackageId] : 0),
             gst_rate: appliedGst,
             gstRate: appliedGst,
             category: found?.isSunglasses ? 'sunglasses' : 'eyeglasses',
             prescription: rx,
+            lens_package_id: lensPackageId,
+            lensPackageId,
           };
         }
       }),
@@ -1249,6 +1270,29 @@ export default function OfflineBilling() {
                             placeholder="e.g. 64 mm"
                             {...register(`items.${index}.prescription.pd`)}
                           />
+                        </div>
+
+                        {/* Lens Package Upgrade Dropdown */}
+                        <div className="pt-2 border-t border-neutral-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <label className="text-xs font-semibold text-neutral-700">Lens Package Upgrade:</label>
+                          <select
+                            className="input !py-1 !px-2 text-xs font-medium max-w-sm bg-white"
+                            {...register(`items.${index}.prescription.lensPackageId`)}
+                          >
+                            <option value="">-- No Lens Package (Frame Only) --</option>
+                            <optgroup label="Single Vision, Zero Power, Reading">
+                              <option value="8a000001-0000-0000-0000-000000000001">Standard Blue Protection — ₹999</option>
+                              <option value="8a000001-0000-0000-0000-000000000002">Premium Low Reflection Blue — ₹1,499</option>
+                              <option value="8a000001-0000-0000-0000-000000000003">Driving Lenses — ₹2,000</option>
+                              <option value="8a000001-0000-0000-0000-000000000004">High Index — ₹2,499</option>
+                            </optgroup>
+                            <optgroup label="Progressive, Bifocal">
+                              <option value="8a000002-0000-0000-0000-000000000001">Wider Blue Protection — ₹1,499</option>
+                              <option value="8a000002-0000-0000-0000-000000000002">Premium Low Reflection — ₹2,000</option>
+                              <option value="8a000002-0000-0000-0000-000000000003">Night Driving — ₹2,499</option>
+                              <option value="8a000002-0000-0000-0000-000000000004">High Index — ₹2,999</option>
+                            </optgroup>
+                          </select>
                         </div>
                       </div>
                     )}

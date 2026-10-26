@@ -89,12 +89,12 @@ export interface LensPackage {
 }
 
 export const FALLBACK_PACKAGES: LensPackage[] = [
-  // Single Vision Group
+  // Single Vision Group (Single Vision, Zero Power, Reading)
   {
     id: '8a000001-0000-0000-0000-000000000001',
     name: 'Standard BLUE Protection',
     description: 'Standard everyday blue light blocking protection',
-    price: 600,
+    price: 999,
     features: ['Blue Light Block', 'UV400 Shield', 'Scratch Resistant'],
     category: 'single_vision_group',
     display_order: 1,
@@ -103,7 +103,7 @@ export const FALLBACK_PACKAGES: LensPackage[] = [
     id: '8a000001-0000-0000-0000-000000000002',
     name: 'Premium Low Reflection BLUE Protection',
     description: 'Crystal clear low reflection coating with smudge shield',
-    price: 999,
+    price: 1499,
     features: ['Easy to Clean', 'Anti-Glare', 'Blue Light Block'],
     category: 'single_vision_group',
     display_order: 2,
@@ -112,7 +112,7 @@ export const FALLBACK_PACKAGES: LensPackage[] = [
     id: '8a000001-0000-0000-0000-000000000003',
     name: 'Driving Lenses',
     description: 'Specialized contrast-enhancing anti-glare for night and day driving',
-    price: 1499,
+    price: 2000,
     features: ['Drive Coat', 'Blue Light Block', 'Low Reflection'],
     category: 'single_vision_group',
     display_order: 3,
@@ -121,17 +121,17 @@ export const FALLBACK_PACKAGES: LensPackage[] = [
     id: '8a000001-0000-0000-0000-000000000004',
     name: 'High Index Lenses',
     description: 'Ultra-thin lightweight high index lenses for higher powers',
-    price: 1999,
+    price: 2499,
     features: ['Thinnest Lens', 'Blue Light Block', 'Low Reflection', 'Smudge Resistance'],
     category: 'single_vision_group',
     display_order: 4,
   },
-  // Progressive Group
+  // Progressive Group (Progressive, Bifocal)
   {
     id: '8a000002-0000-0000-0000-000000000001',
-    name: 'Standard BLUE Protection',
+    name: 'Wider BLUE Protection',
     description: 'Multifocal corridor with everyday digital blue protection',
-    price: 999,
+    price: 1499,
     features: ['Standard Corridor', 'Blue Light Block', 'Anti-Glare'],
     category: 'progressive_group',
     display_order: 1,
@@ -140,16 +140,16 @@ export const FALLBACK_PACKAGES: LensPackage[] = [
     id: '8a000002-0000-0000-0000-000000000002',
     name: 'Wider Low Reflection BLUE Protection',
     description: 'Expanded viewing zones with minimal side distortion',
-    price: 1499,
+    price: 2000,
     features: ['Wider Corridor', 'Blue Light Block', 'Easy to Clean'],
     category: 'progressive_group',
     display_order: 2,
   },
   {
     id: '8a000002-0000-0000-0000-000000000003',
-    name: 'Driving Lenses',
+    name: 'Night Driving Lenses',
     description: 'Optimized multi-distance corridor with anti-headlight drivecoat',
-    price: 1999,
+    price: 2499,
     features: ['Drivecoat', 'Blue Light Block', 'Anti-Glare'],
     category: 'progressive_group',
     display_order: 3,
@@ -158,7 +158,7 @@ export const FALLBACK_PACKAGES: LensPackage[] = [
     id: '8a000002-0000-0000-0000-000000000004',
     name: 'High Index Lenses',
     description: 'Ultra-light thin progressive lenses with high aesthetic appeal',
-    price: 2499,
+    price: 2999,
     features: ['Thinnest Lenses', 'Blue Light Block', 'Drive Coat', 'Smudge Resistance'],
     category: 'progressive_group',
     display_order: 4,

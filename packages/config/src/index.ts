@@ -52,3 +52,4 @@ export const EXCHANGE_WARRANTY_MONTHS = 6;
 export const MAX_COMPARISON_PRODUCTS = 4;
 export const EYE_TEST_RATE_LIMIT_PER_PHONE_PER_HOUR = 1;
 
+export * from './lens.constants';

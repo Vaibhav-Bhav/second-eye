@@ -117,6 +117,8 @@ export interface Prescription {
   leftAxis: string;
   patientName: string;
   patientPhone: string;
+  pd?: string;
+  lensPackageId?: string;
 }
 
 export interface CartRow {

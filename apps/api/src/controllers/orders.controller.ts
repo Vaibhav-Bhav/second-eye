@@ -28,7 +28,7 @@ export async function listOrders(req: Request, res: Response, next: NextFunction
 
     let query = supabaseAdmin
       .from('orders')
-      .select('*, addresses(*), users(full_name, email, phone), order_items(*, product_variants(*, products(*, categories(category_name))), lens_packages(name), lens_options(lens_name), prescriptions!order_items_prescription_id_fkey(*))', { count: 'exact' });
+      .select('*, addresses(*), users(full_name, email, phone), order_items(*, product_variants(*, products(*, categories(category_name))), lens_packages(name, price), lens_options(lens_name), prescriptions!order_items_prescription_id_fkey(*))', { count: 'exact' });
 
     if (user.role === 'Customer') {
       query = query.eq('user_id', user.id);
@@ -213,7 +213,7 @@ export async function downloadInvoice(req: Request, res: Response, next: NextFun
     // 2. Fetch the target order using the appropriate column to prevent Postgres 22P02 syntax errors
     let orderQuery = supabaseAdmin
       .from('orders')
-      .select('*, addresses(*), users(*), payment_transactions(*), order_items(*, product_variants(*, products(*, categories(category_name))), lens_packages(name), lens_options(lens_name), prescriptions!order_items_prescription_id_fkey(*))');
+      .select('*, addresses(*), users(*), payment_transactions(*), order_items(*, product_variants(*, products(*, categories(category_name))), lens_packages(name, price), lens_options(lens_name), prescriptions!order_items_prescription_id_fkey(*))');
 
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resolvedOrderId)) {
       orderQuery = orderQuery.or(`id.eq.${resolvedOrderId},razorpay_order_id.eq.${rawId}`);

@@ -271,6 +271,11 @@ export default function Prescriptions() {
                         <div className="text-[11px] text-neutral-500 mt-0.5 flex items-center gap-1.5">
                           <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#3B0B24]" />
                           {lensPackage}
+                          {(firstItem.lens_packages?.price || firstItem.lens_customization?.package_price) && (
+                            <span className="font-semibold text-neutral-700">
+                              (₹{Number(firstItem.lens_packages?.price || firstItem.lens_customization?.package_price).toLocaleString('en-IN')})
+                            </span>
+                          )}
                           {items.length > 1 && <span className="text-[10px] text-neutral-400">(+{items.length - 1} more)</span>}
                         </div>
                       </td>
@@ -481,6 +486,11 @@ function ReviewModal({
                     </div>
                     <p className="text-xs text-neutral-600 mt-1">
                       Lens Package: <span className="font-semibold text-neutral-900">{lensPackage}</span>
+                      {(item.lens_packages?.price || item.lens_customization?.package_price) && (
+                        <span className="ml-1 text-neutral-700 font-semibold">
+                          (₹{Number(item.lens_packages?.price || item.lens_customization?.package_price).toLocaleString('en-IN')})
+                        </span>
+                      )}
                       {item.prescription_status && (
                         <span className="ml-2 font-mono text-[10px] text-neutral-500">
                           (Status: {item.prescription_status})

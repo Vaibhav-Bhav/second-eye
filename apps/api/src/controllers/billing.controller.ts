@@ -284,8 +284,24 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
         tier.totalTax += lineTax.totalGst;
         taxTiers.set(appliedGstRate, tier);
 
+        const customPkgId = item.lens_package_id ?? item.lensPackageId ?? item.prescription?.lensPackageId ?? null;
+        let customPkgName = '';
+        let customPkgPrice = 0;
+        if (customPkgId) {
+          const { data: pkgData } = await supabaseAdmin
+            .from('lens_packages')
+            .select('id, name, price')
+            .eq('id', customPkgId)
+            .maybeSingle();
+          if (pkgData) {
+            customPkgPrice = Number(pkgData.price || 0);
+            customPkgName = pkgData.name;
+          }
+        }
+
         orderItems.push({
           variant_id: null,
+          lens_package_id: customPkgId,
           custom_item_name: itemName,
           custom_name: itemName,
           quantity,
@@ -298,6 +314,9 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
           prescription_status: item.prescription ? 'Attached' : 'Not Applicable',
           lens_customization: {
             gst_rate: appliedGstRate,
+            package_id: customPkgId,
+            package_name: customPkgName || undefined,
+            package_price: customPkgPrice || undefined,
             cgst: lineTax.cgst,
             sgst: lineTax.sgst,
             base_price: lineTax.basePrice,
@@ -317,7 +336,23 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
 
         if (!variant) throw new ApiError(404, 'NOT_FOUND', `Variant ${variantId} not found.`);
 
-        unitPrice = Number(variant.selling_price);
+        const pkgId = item.lens_package_id ?? item.lensPackageId ?? item.prescription?.lensPackageId ?? null;
+        let lensPkgPrice = 0;
+        let lensPkgName = '';
+        if (pkgId) {
+          const { data: pkgData } = await supabaseAdmin
+            .from('lens_packages')
+            .select('id, name, price')
+            .eq('id', pkgId)
+            .maybeSingle();
+          if (pkgData) {
+            lensPkgPrice = Number(pkgData.price || 0);
+            lensPkgName = pkgData.name;
+          }
+        }
+
+        const baseVariantPrice = Number(variant.selling_price || 0);
+        unitPrice = Number(item.price != null && Number(item.price) > 0 ? item.price : (baseVariantPrice + lensPkgPrice));
         const totalPrice = unitPrice * quantity;
         totalGross += totalPrice;
 
@@ -358,6 +393,7 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
         orderItems.push({
           variant_id: variantId,
           lens_type_id: item.lens_type_id ?? item.lensTypeId ?? null,
+          lens_package_id: pkgId,
           quantity,
           unit_price: unitPrice,
           total_price: totalPrice,
@@ -369,6 +405,9 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
           lens_customization: {
             gst_rate: appliedGstRate,
             category: categoryName,
+            package_id: pkgId,
+            package_name: lensPkgName || undefined,
+            package_price: lensPkgPrice || undefined,
             cgst: lineTax.cgst,
             sgst: lineTax.sgst,
             base_price: lineTax.basePrice,

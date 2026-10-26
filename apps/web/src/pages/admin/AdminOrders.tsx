@@ -26,7 +26,7 @@ export default function AdminOrders() {
             *,
             product_variants(products(product_name), color),
             lens_options(lens_name),
-            lens_packages(name),
+            lens_packages(name, price),
             prescriptions(*)
           )
         `)
@@ -164,7 +164,9 @@ export default function AdminOrders() {
                                     {lensOption && (
                                       <div className="mt-3 p-3 bg-blue-50 rounded-lg border border-blue-100">
                                         <p className="text-xs font-bold text-blue-900 uppercase tracking-wider mb-1">Lenses Added</p>
-                                        <p className="text-sm text-blue-800">{lensOption.lens_name} {lensPackage ? `+ ${lensPackage.name}` : ''}</p>
+                                        <p className="text-sm text-blue-800">
+                                          {lensOption.lens_name} {lensPackage ? `+ ${lensPackage.name}${lensPackage.price ? ` (₹${Number(lensPackage.price).toLocaleString('en-IN')})` : ''}` : ''}
+                                        </p>
                                       </div>
                                     )}
                                   </div>

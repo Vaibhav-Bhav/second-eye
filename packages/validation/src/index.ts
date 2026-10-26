@@ -58,6 +58,9 @@ export const productVariantSchema = z.object({
 export const cartItemSchema = z.object({
   variantId: z.string().uuid(),
   lensTypeId: z.string().uuid().optional(),
+  lens_type_id: z.string().uuid().optional(),
+  lensPackageId: z.string().uuid().optional(),
+  lens_package_id: z.string().uuid().optional(),
   quantity: z.number().int().positive(),
 });
 
@@ -145,6 +148,8 @@ export const offlineSaleItemSchema = z.object({
   variant_id: z.string().optional().nullable(),
   lensTypeId: z.string().optional().nullable(),
   lens_type_id: z.string().optional().nullable(),
+  lensPackageId: z.string().optional().nullable(),
+  lens_package_id: z.string().optional().nullable(),
   quantity: z.number().int().positive().default(1),
   is_custom: z.boolean().optional(),
   isCustom: z.boolean().optional(),

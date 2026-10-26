@@ -1526,3 +1526,38 @@ begin
 end;
 $$;
 
+-- ============================================================================
+-- Migration: 0018_revised_lens_package_pricing.sql
+-- ============================================================================
+UPDATE lens_packages
+SET price = 999.00, updated_at = now()
+WHERE id = '8a000001-0000-0000-0000-000000000001';
+
+UPDATE lens_packages
+SET price = 1499.00, updated_at = now()
+WHERE id = '8a000001-0000-0000-0000-000000000002';
+
+UPDATE lens_packages
+SET price = 2000.00, updated_at = now()
+WHERE id = '8a000001-0000-0000-0000-000000000003';
+
+UPDATE lens_packages
+SET price = 2499.00, updated_at = now()
+WHERE id = '8a000001-0000-0000-0000-000000000004';
+
+UPDATE lens_packages
+SET price = 1499.00, name = 'Wider BLUE Protection', updated_at = now()
+WHERE id = '8a000002-0000-0000-0000-000000000001';
+
+UPDATE lens_packages
+SET price = 2000.00, name = 'Wider Low Reflection BLUE Protection', updated_at = now()
+WHERE id = '8a000002-0000-0000-0000-000000000002';
+
+UPDATE lens_packages
+SET price = 2499.00, name = 'Night Driving Lenses', updated_at = now()
+WHERE id = '8a000002-0000-0000-0000-000000000003';
+
+UPDATE lens_packages
+SET price = 2999.00, name = 'High Index Lenses', updated_at = now()
+WHERE id = '8a000002-0000-0000-0000-000000000004';
+

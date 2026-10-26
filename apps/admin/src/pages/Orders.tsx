@@ -299,6 +299,43 @@ function OrderDetailModal({ order, onClose }: { order: any; onClose: () => void 
             </div>
           ) : null}
 
+          {/* Item Summary Breakdown */}
+          {Array.isArray(order.order_items || order.items) && (order.order_items || order.items).length > 0 && (
+            <div className="border-t border-neutral-300/40 pt-3 space-y-2">
+              <span className="text-xs font-bold text-neutral-800 uppercase tracking-wider block">
+                Item Breakdown ({(order.order_items || order.items).length})
+              </span>
+              <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
+                {(order.order_items || order.items).map((item: any, i: number) => {
+                  const pName = item.product_variants?.products?.product_name || item.product_variants?.products?.name || item.custom_name || item.custom_item_name || 'Eyewear Frame';
+                  const pkgName = item.lens_packages?.name || item.lens_customization?.package_name;
+                  const pkgPrice = item.lens_packages?.price ?? item.lens_customization?.package_price;
+                  return (
+                    <div key={item.id || i} className="bg-neutral-50 rounded-lg p-2.5 border border-neutral-200/70 text-xs flex justify-between items-start gap-2">
+                      <div className="space-y-0.5">
+                        <span className="font-semibold text-neutral-900 block">{pName}</span>
+                        {pkgName && (
+                          <div className="text-[11px] text-neutral-600 flex items-center gap-1">
+                            <span className="text-[#3B0B24] font-medium">Lens: {pkgName}</span>
+                            {pkgPrice !== undefined && (
+                              <span className="font-semibold text-neutral-700">
+                                (₹{Number(pkgPrice).toLocaleString('en-IN')})
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        <span className="text-[10px] text-neutral-400">Qty: {item.quantity || 1}</span>
+                      </div>
+                      <span className="font-mono font-bold text-neutral-900">
+                        {formatCurrencyINR(Number(item.total_price || item.unit_price || 0))}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="border-t border-neutral-300/40 pt-3 space-y-1.5">
             <div className="flex justify-between">
               <span className="text-neutral-600">Subtotal (pre-tax)</span>

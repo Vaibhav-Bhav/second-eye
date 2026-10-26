@@ -11,9 +11,20 @@ const POWER_TYPE_SLUG_MAP: Record<string, string> = {
   bifocal: 'e1d20be5-98cf-4715-8e11-dade64008958',
 };
 
+const LENS_PACKAGE_SLUG_MAP: Record<string, string> = {
+  standard_blue: '8a000001-0000-0000-0000-000000000001',
+  premium_low_reflection_blue: '8a000001-0000-0000-0000-000000000002',
+  driving: '8a000001-0000-0000-0000-000000000003',
+  high_index: '8a000001-0000-0000-0000-000000000004',
+  wider_blue: '8a000002-0000-0000-0000-000000000001',
+  wider_low_reflection: '8a000002-0000-0000-0000-000000000002',
+  night_driving: '8a000002-0000-0000-0000-000000000003',
+  progressive_high_index: '8a000002-0000-0000-0000-000000000004',
+};
+
 /**
  * Helper to sanitize optional UUID strings:
- * Validates standard UUID regex or resolves known power type slug to UUID.
+ * Validates standard UUID regex or resolves known power type slug / package slug to UUID.
  */
 function cleanUuid(val: unknown): string | null {
   if (typeof val === 'string') {
@@ -21,6 +32,7 @@ function cleanUuid(val: unknown): string | null {
     if (!trimmed) return null;
     if (UUID_REGEX.test(trimmed)) return trimmed;
     if (POWER_TYPE_SLUG_MAP[trimmed]) return POWER_TYPE_SLUG_MAP[trimmed];
+    if (LENS_PACKAGE_SLUG_MAP[trimmed]) return LENS_PACKAGE_SLUG_MAP[trimmed];
   }
   return null;
 }
