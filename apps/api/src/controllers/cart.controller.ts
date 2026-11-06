@@ -17,8 +17,10 @@ const LENS_PACKAGE_SLUG_MAP: Record<string, string> = {
   driving: '8a000001-0000-0000-0000-000000000003',
   high_index: '8a000001-0000-0000-0000-000000000004',
   wider_blue: '8a000002-0000-0000-0000-000000000001',
+  progressive_standard_blue: '8a000002-0000-0000-0000-000000000001',
   wider_low_reflection: '8a000002-0000-0000-0000-000000000002',
   night_driving: '8a000002-0000-0000-0000-000000000003',
+  progressive_driving: '8a000002-0000-0000-0000-000000000003',
   progressive_high_index: '8a000002-0000-0000-0000-000000000004',
 };
 

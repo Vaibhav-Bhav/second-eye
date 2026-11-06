@@ -50,14 +50,14 @@ interface OfflineBillingFormValues {
 }
 
 const LENS_PACKAGE_PRICES: Record<string, number> = {
-  '8a000001-0000-0000-0000-000000000001': 999,
-  '8a000001-0000-0000-0000-000000000002': 1499,
-  '8a000001-0000-0000-0000-000000000003': 2000,
-  '8a000001-0000-0000-0000-000000000004': 2499,
-  '8a000002-0000-0000-0000-000000000001': 1499,
-  '8a000002-0000-0000-0000-000000000002': 2000,
-  '8a000002-0000-0000-0000-000000000003': 2499,
-  '8a000002-0000-0000-0000-000000000004': 2999,
+  '8a000001-0000-0000-0000-000000000001': 750,
+  '8a000001-0000-0000-0000-000000000002': 999,
+  '8a000001-0000-0000-0000-000000000003': 1499,
+  '8a000001-0000-0000-0000-000000000004': 1999,
+  '8a000002-0000-0000-0000-000000000001': 999,
+  '8a000002-0000-0000-0000-000000000002': 1499,
+  '8a000002-0000-0000-0000-000000000003': 1999,
+  '8a000002-0000-0000-0000-000000000004': 2499,
 };
 
 interface CompletedSale {
@@ -1281,16 +1281,16 @@ export default function OfflineBilling() {
                           >
                             <option value="">-- No Lens Package (Frame Only) --</option>
                             <optgroup label="Single Vision, Zero Power, Reading">
-                              <option value="8a000001-0000-0000-0000-000000000001">Standard Blue Protection — ₹999</option>
-                              <option value="8a000001-0000-0000-0000-000000000002">Premium Low Reflection Blue — ₹1,499</option>
-                              <option value="8a000001-0000-0000-0000-000000000003">Driving Lenses — ₹2,000</option>
-                              <option value="8a000001-0000-0000-0000-000000000004">High Index — ₹2,499</option>
+                              <option value="8a000001-0000-0000-0000-000000000001">Standard BLUE Protection — ₹750</option>
+                              <option value="8a000001-0000-0000-0000-000000000002">Premium Low Reflection BLUE Protection — ₹999</option>
+                              <option value="8a000001-0000-0000-0000-000000000003">Driving Lenses — ₹1,499</option>
+                              <option value="8a000001-0000-0000-0000-000000000004">High Index Lenses — ₹1,999</option>
                             </optgroup>
                             <optgroup label="Progressive, Bifocal">
-                              <option value="8a000002-0000-0000-0000-000000000001">Wider Blue Protection — ₹1,499</option>
-                              <option value="8a000002-0000-0000-0000-000000000002">Premium Low Reflection — ₹2,000</option>
-                              <option value="8a000002-0000-0000-0000-000000000003">Night Driving — ₹2,499</option>
-                              <option value="8a000002-0000-0000-0000-000000000004">High Index — ₹2,999</option>
+                              <option value="8a000002-0000-0000-0000-000000000001">Standard BLUE Protection — ₹999</option>
+                              <option value="8a000002-0000-0000-0000-000000000002">Wider Low Reflection BLUE Protection — ₹1,499</option>
+                              <option value="8a000002-0000-0000-0000-000000000003">Driving Lenses — ₹1,999</option>
+                              <option value="8a000002-0000-0000-0000-000000000004">High Index Lenses — ₹2,499</option>
                             </optgroup>
                           </select>
                         </div>

@@ -94,7 +94,7 @@ export const FALLBACK_PACKAGES: LensPackage[] = [
     id: '8a000001-0000-0000-0000-000000000001',
     name: 'Standard BLUE Protection',
     description: 'Standard everyday blue light blocking protection',
-    price: 999,
+    price: 750,
     features: ['Blue Light Block', 'UV400 Shield', 'Scratch Resistant'],
     category: 'single_vision_group',
     display_order: 1,
@@ -102,9 +102,9 @@ export const FALLBACK_PACKAGES: LensPackage[] = [
   {
     id: '8a000001-0000-0000-0000-000000000002',
     name: 'Premium Low Reflection BLUE Protection',
-    description: 'Crystal clear low reflection coating with smudge shield',
-    price: 1499,
-    features: ['Easy to Clean', 'Anti-Glare', 'Blue Light Block'],
+    description: 'Easy to clean, anti-glare & blue light block',
+    price: 999,
+    features: ['Easy to clean • Anti-glare • Blue light block'],
     category: 'single_vision_group',
     display_order: 2,
   },
@@ -112,7 +112,7 @@ export const FALLBACK_PACKAGES: LensPackage[] = [
     id: '8a000001-0000-0000-0000-000000000003',
     name: 'Driving Lenses',
     description: 'Specialized contrast-enhancing anti-glare for night and day driving',
-    price: 2000,
+    price: 1499,
     features: ['Drive Coat', 'Blue Light Block', 'Low Reflection'],
     category: 'single_vision_group',
     display_order: 3,
@@ -121,7 +121,7 @@ export const FALLBACK_PACKAGES: LensPackage[] = [
     id: '8a000001-0000-0000-0000-000000000004',
     name: 'High Index Lenses',
     description: 'Ultra-thin lightweight high index lenses for higher powers',
-    price: 2499,
+    price: 1999,
     features: ['Thinnest Lens', 'Blue Light Block', 'Low Reflection', 'Smudge Resistance'],
     category: 'single_vision_group',
     display_order: 4,
@@ -129,9 +129,9 @@ export const FALLBACK_PACKAGES: LensPackage[] = [
   // Progressive Group (Progressive, Bifocal)
   {
     id: '8a000002-0000-0000-0000-000000000001',
-    name: 'Wider BLUE Protection',
+    name: 'Standard BLUE Protection',
     description: 'Multifocal corridor with everyday digital blue protection',
-    price: 1499,
+    price: 999,
     features: ['Standard Corridor', 'Blue Light Block', 'Anti-Glare'],
     category: 'progressive_group',
     display_order: 1,
@@ -140,16 +140,16 @@ export const FALLBACK_PACKAGES: LensPackage[] = [
     id: '8a000002-0000-0000-0000-000000000002',
     name: 'Wider Low Reflection BLUE Protection',
     description: 'Expanded viewing zones with minimal side distortion',
-    price: 2000,
+    price: 1499,
     features: ['Wider Corridor', 'Blue Light Block', 'Easy to Clean'],
     category: 'progressive_group',
     display_order: 2,
   },
   {
     id: '8a000002-0000-0000-0000-000000000003',
-    name: 'Night Driving Lenses',
+    name: 'Driving Lenses',
     description: 'Optimized multi-distance corridor with anti-headlight drivecoat',
-    price: 2499,
+    price: 1999,
     features: ['Drivecoat', 'Blue Light Block', 'Anti-Glare'],
     category: 'progressive_group',
     display_order: 3,
@@ -158,7 +158,7 @@ export const FALLBACK_PACKAGES: LensPackage[] = [
     id: '8a000002-0000-0000-0000-000000000004',
     name: 'High Index Lenses',
     description: 'Ultra-light thin progressive lenses with high aesthetic appeal',
-    price: 2999,
+    price: 2499,
     features: ['Thinnest Lenses', 'Blue Light Block', 'Drive Coat', 'Smudge Resistance'],
     category: 'progressive_group',
     display_order: 4,
@@ -749,14 +749,22 @@ export default function LensConfigurator({
                           )}
 
                           <div className="flex flex-wrap gap-1.5 mt-2.5 pl-6">
-                            {pkg.features?.map((feat: string, i: number) => (
+                            {(pkg.id === '8a000001-0000-0000-0000-000000000002' || pkg.name.toLowerCase().includes('premium low reflection')) ? (
                               <span
-                                key={i}
                                 className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-neutral-100 text-neutral-700 border border-neutral-200"
                               >
-                                ✓ {feat}
+                                ✓ Easy to clean • Anti-glare • Blue light block
                               </span>
-                            ))}
+                            ) : (
+                              pkg.features?.map((feat: string, i: number) => (
+                                <span
+                                  key={i}
+                                  className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-neutral-100 text-neutral-700 border border-neutral-200"
+                                >
+                                  ✓ {feat}
+                                </span>
+                              ))
+                            )}
                           </div>
                         </div>
 
