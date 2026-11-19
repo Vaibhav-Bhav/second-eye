@@ -21,6 +21,11 @@ function transformImage(row: any) {
   };
 }
 
+const UUID_REGEX = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+function isUuid(val: unknown): boolean {
+  return typeof val === 'string' && UUID_REGEX.test(val.trim());
+}
+
 function transformVariant(row: any) {
   const invList = Array.isArray(row.branch_inventory) ? row.branch_inventory : [];
   const totalStock = invList.reduce((acc: number, curr: any) => acc + (Number(curr.available_quantity) || 0), 0);
@@ -721,8 +726,6 @@ export async function createProduct(req: Request, res: Response, next: NextFunct
       throw new ApiError(400, 'INVALID_BRAND', 'Brand is required.');
     }
 
-    const isUuid = (val: string) => /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(String(val).trim());
-
     // Resolve Category by UUID or exact name
     let resolvedCategoryId = String(rawCategory).trim();
     if (!isUuid(resolvedCategoryId)) {
@@ -789,6 +792,7 @@ export async function createProduct(req: Request, res: Response, next: NextFunct
           }
 
           v.processedImages.push({
+             id: (img.id && isUuid(img.id)) ? img.id : randomUUID(),
              variant_id: v.id,
              image_url: finalUrl,
              display_order: idx,
@@ -1050,34 +1054,56 @@ export async function updateProduct(req: Request, res: Response, next: NextFunct
           }
 
           if (v.images.length > 0) {
-            const imageRows: any[] = [];
+            const existingRows: any[] = [];
+            const newRows: any[] = [];
+
             for (let idx = 0; idx < v.images.length; idx++) {
               const img = v.images[idx];
               const finalUrl = img.imageUrl; // already updated in phase 1
               let existingId: string | null = null;
 
               const extImg = (existingImages || []).find((e: any) => e.image_url === finalUrl);
-              if (extImg) existingId = extImg.id;
+              if (extImg) {
+                existingId = extImg.id;
+              } else if (img.id && isUuid(img.id) && (existingImages || []).some((e: any) => e.id === img.id)) {
+                existingId = img.id;
+              }
 
-              const row: any = {
+              const baseRow = {
                 variant_id: v.id,
                 image_url: finalUrl,
                 display_order: idx,
                 is_primary: idx === 0,
-                alt_text: `${productName || updated.product_name} ${v.color} - Image ${idx + 1}`.trim()
+                alt_text: `${productName || updated.product_name} ${v.color} - Image ${idx + 1}`.trim(),
               };
 
               if (existingId) {
-                row.id = existingId;
+                existingRows.push({
+                  ...baseRow,
+                  id: existingId,
+                });
+              } else {
+                newRows.push({
+                  ...baseRow,
+                  id: (img.id && isUuid(img.id)) ? img.id : randomUUID(),
+                });
               }
-
-              imageRows.push(row);
             }
 
-            const { error: imgErr } = await supabaseAdmin.from('product_images').upsert(imageRows);
-            if (imgErr) {
-              console.error('Image update error:', imgErr);
-              return res.status(400).json({ success: false, message: 'DB Update Failed (Images)', details: imgErr.message });
+            if (existingRows.length > 0) {
+              const { error: upsertErr } = await supabaseAdmin.from('product_images').upsert(existingRows);
+              if (upsertErr) {
+                console.error('Image update error (existing images):', upsertErr);
+                return res.status(400).json({ success: false, message: 'DB Update Failed (Existing Images)', details: upsertErr.message });
+              }
+            }
+
+            if (newRows.length > 0) {
+              const { error: insertErr } = await supabaseAdmin.from('product_images').insert(newRows);
+              if (insertErr) {
+                console.error('Image insert error (new images):', insertErr);
+                return res.status(400).json({ success: false, message: 'DB Insert Failed (New Images)', details: insertErr.message });
+              }
             }
           }
         }

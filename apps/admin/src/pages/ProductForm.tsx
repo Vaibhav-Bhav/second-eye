@@ -27,6 +27,11 @@ import { CSS } from '@dnd-kit/utilities';
 
 type ProductFormData = z.infer<typeof productSchema>;
 
+const UUID_REGEX = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+function isUuid(val?: unknown): boolean {
+  return typeof val === 'string' && UUID_REGEX.test(val.trim());
+}
+
 interface ImageItem {
   id: string; // stable identity used by dnd-kit (unique per-image, based on URL + index)
   imageUrl: string;
@@ -191,7 +196,7 @@ export default function ProductForm() {
           barcode: v.barcode ?? '',
           display_order: (v as any).display_order ?? (v as any).displayOrder ?? 0,
           images: v.images?.map((img: any, i: number) => ({
-            id: `existing-${img.imageUrl}-${i}`,
+            id: (img.id && isUuid(img.id)) ? img.id : crypto.randomUUID(),
             imageUrl: img.imageUrl,
             displayOrder: img.displayOrder
           })) || [],
@@ -216,11 +221,20 @@ export default function ProductForm() {
       let hasFiles = false;
       const cleanVariants = variants.map((v, vIdx) => {
         const cleanImages = v.images?.map((img, iIdx) => {
+          const imageId = (img.id && isUuid(img.id)) ? img.id : crypto.randomUUID();
           if (img.file) {
             hasFiles = true;
-            return { imageUrl: `variant_${vIdx}_image_${iIdx}_${img.file.name}`, displayOrder: img.displayOrder ?? (iIdx + 1) };
+            return {
+              id: imageId,
+              imageUrl: `variant_${vIdx}_image_${iIdx}_${img.file.name}`,
+              displayOrder: img.displayOrder ?? (iIdx + 1)
+            };
           }
-          return { imageUrl: img.imageUrl, displayOrder: img.displayOrder ?? (iIdx + 1) };
+          return {
+            id: imageId,
+            imageUrl: img.imageUrl,
+            displayOrder: img.displayOrder ?? (iIdx + 1)
+          };
         });
         return { ...v, display_order: vIdx, images: cleanImages };
       });
@@ -312,7 +326,7 @@ export default function ProductForm() {
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         const previewUrl = URL.createObjectURL(file);
-        newImages.push({ id: `new-${Date.now()}-${i}-${file.name}`, imageUrl: previewUrl, file });
+        newImages.push({ id: crypto.randomUUID(), imageUrl: previewUrl, file });
       }
 
       setVariants((prev) =>
