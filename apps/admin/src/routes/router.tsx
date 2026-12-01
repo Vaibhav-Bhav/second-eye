@@ -9,6 +9,7 @@ import ForgotPassword from '../pages/ForgotPassword';
 // Login stays eager (it's the entry point users see first).
 const Dashboard = lazy(() => import('../pages/Dashboard'));
 const Products = lazy(() => import('../pages/Products'));
+const Models3D = lazy(() => import('../pages/Models3D'));
 const ArchivedProducts = lazy(() => import('../pages/ArchivedProducts'));
 const ProductForm = lazy(() => import('../pages/ProductForm'));
 const Inventory = lazy(() => import('../pages/Inventory'));
@@ -39,6 +40,7 @@ export const router = createBrowserRouter([
           // Accessible to both Owner and Branch Manager
           { path: '/', element: <Dashboard /> },
           { path: '/products', element: <Products /> },
+          { path: '/models-3d', element: <Models3D /> },
           { path: '/products/archived', element: <ArchivedProducts /> },
           { path: '/products/new', element: <ProductForm /> },
           { path: '/products/:id/edit', element: <ProductForm /> },

@@ -220,40 +220,25 @@ export default function SiteLayout() {
 
           {/* Desktop nav */}
           <nav className="hidden lg:flex items-center gap-6 xl:gap-8 ml-4 shrink-0">
-            {navItems.map((item) =>
-              item.label === 'VIRTUAL TRY-ON' ? (
-                <div
-                  key={item.label}
-                  className="flex flex-col items-center justify-center -space-y-0.5 cursor-default select-none opacity-80"
-                  title="Virtual Try-On is coming soon"
-                >
-                  <span className="text-xs font-semibold tracking-wider text-neutral-600">
-                    VIRTUAL TRY-ON
+            {navItems.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={({ isActive }) =>
+                  `inline-flex items-center gap-2 text-sm font-bold tracking-wide transition-colors duration-150 ${isActive
+                    ? 'text-[#3D0324]'
+                    : 'text-gray-800 hover:text-[#3D0324]'
+                  }`
+                }
+              >
+                <span>{item.label}</span>
+                {item.badge && (
+                  <span className="rounded-full bg-gradient-to-r from-amber-500/15 to-[#3D0324]/15 border border-[#3D0324]/20 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#3D0324] whitespace-nowrap shadow-2xs">
+                    {item.badge}
                   </span>
-                  <span className="text-[8px] font-extrabold uppercase tracking-widest text-[#800020] bg-[#800020]/10 border border-[#800020]/20 px-1.5 py-0.2 rounded-full">
-                    COMING SOON
-                  </span>
-                </div>
-              ) : (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  className={({ isActive }) =>
-                    `inline-flex items-center gap-2 text-sm font-bold tracking-wide transition-colors duration-150 ${isActive
-                      ? 'text-[#3D0324]'
-                      : 'text-gray-800 hover:text-[#3D0324]'
-                    }`
-                  }
-                >
-                  <span>{item.label}</span>
-                  {item.badge && (
-                    <span className="rounded-full bg-gradient-to-r from-amber-500/15 to-[#3D0324]/15 border border-[#3D0324]/20 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#3D0324] whitespace-nowrap shadow-2xs">
-                      {item.badge}
-                    </span>
-                  )}
-                </NavLink>
-              )
-            )}
+                )}
+              </NavLink>
+            ))}
           </nav>
 
           {/* Search bar (desktop) - Takes up remaining space */}
@@ -426,38 +411,21 @@ export default function SiteLayout() {
           <div className="my-2.5 border-b border-neutral-100" />
 
           {/* AI Tools & Stores: FACE SHAPE AI, VIRTUAL TRY-ON */}
-          {navItems.slice(3, 5).map((item) =>
-            item.label === 'VIRTUAL TRY-ON' ? (
-              <div
-                key={item.label}
-                className="flex items-center justify-between border-l-4 border-transparent py-2.5 pl-4 pr-4 text-sm font-medium cursor-default select-none opacity-80"
-                title="Virtual Try-On is coming soon"
-              >
-                <div className="flex flex-col items-start justify-center -space-y-0.5">
-                  <span className="text-sm font-semibold tracking-wider text-neutral-600">
-                    VIRTUAL TRY-ON
-                  </span>
-                  <span className="text-[8px] font-extrabold uppercase tracking-widest text-[#800020] bg-[#800020]/10 border border-[#800020]/20 px-1.5 py-0.2 rounded-full mt-0.5">
-                    COMING SOON
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                onClick={() => setMobileOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center justify-between border-l-4 py-2.5 pl-4 pr-4 text-sm font-medium transition-colors ${isActive
-                    ? 'border-[#3D0324] bg-gray-50 text-[#3D0324]'
-                    : 'border-transparent text-gray-800 hover:bg-gray-50 hover:text-[#3D0324]'
-                  }`
-                }
-              >
-                <span>{item.label}</span>
-              </NavLink>
-            )
-          )}
+          {navItems.slice(3, 5).map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              onClick={() => setMobileOpen(false)}
+              className={({ isActive }) =>
+                `flex items-center justify-between border-l-4 py-2.5 pl-4 pr-4 text-sm font-medium transition-colors ${isActive
+                  ? 'border-[#3D0324] bg-gray-50 text-[#3D0324]'
+                  : 'border-transparent text-gray-800 hover:bg-gray-50 hover:text-[#3D0324]'
+                }`
+              }
+            >
+              <span>{item.label}</span>
+            </NavLink>
+          ))}
 
           <div className="my-2.5 border-b border-neutral-100" />
 

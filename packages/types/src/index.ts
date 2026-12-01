@@ -80,6 +80,8 @@ export interface ProductVariant {
   display_order?: number;
   averageRating: number;
   reviewCount: number;
+  model3dUrl?: string | null;
+  model_3d_url?: string | null;
   images?: ProductImage[];
 }
 

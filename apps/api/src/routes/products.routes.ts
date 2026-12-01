@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { requireAuth, requireRole } from '../middleware/auth.middleware';
+import { ApiError } from '../middleware/error.middleware';
 import { validateBody } from '../middleware/validate.middleware';
 import { productSchema } from '@secondeye/validation';
 import { z } from 'zod';
@@ -9,6 +10,7 @@ import {
   listProducts,
   getProductById,
   getProductVariants,
+  getVariantById,
   getRelatedProducts,
   createProduct,
   updateProduct,
@@ -19,6 +21,10 @@ import {
   getFaceShapeRecommendations,
   getProductReviews,
   createProductReview,
+  listPublicModels3D,
+  listAdminModels3D,
+  uploadVariantModel3D,
+  deleteVariantModel3D,
 } from '../controllers/products.controller';
 import {
   importProducts,
@@ -91,11 +97,42 @@ const reviewUpload = multer({
   },
 });
 
+// Dedicated multer for 3D .glb uploads (20MB limit)
+const glbUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 20 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ext = file.originalname.toLowerCase().match(/\.[^/.]+$/)?.[0] || '';
+    if (ext === '.glb') {
+      return cb(null, true);
+    }
+    cb(new ApiError(400, 'INVALID_FILE_TYPE', `Only .glb 3D model files are allowed: ${file.originalname}`) as any);
+  },
+});
+
+const handleGlbUpload = (req: Request, res: Response, next: NextFunction) => {
+  glbUpload.single('file')(req, res, (err: any) => {
+    if (!err) return next();
+    if (err instanceof ApiError) return next(err);
+    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+      return next(new ApiError(400, 'FILE_TOO_LARGE', '3D model file must be 20 MB or smaller.'));
+    }
+    return next(new ApiError(400, 'UPLOAD_ERROR', err?.message || 'Invalid 3D model upload.'));
+  });
+};
+
+// Admin 3D Models Management (placed before /:id to avoid route collisions)
+router.get('/models-3d', listPublicModels3D);
+router.get('/admin/models-3d', requireAuth, requireRole('Owner', 'Branch Manager'), listAdminModels3D);
+router.post('/variants/:variantId/model-3d', requireAuth, requireRole('Owner'), handleGlbUpload, uploadVariantModel3D);
+router.delete('/variants/:variantId/model-3d', requireAuth, requireRole('Owner'), deleteVariantModel3D);
+
 // Public browsing — Module 2
 router.get('/', searchLimiter, listProducts);          // 4.1 Get Products
 router.get('/search', searchLimiter, listProducts);    // 4.5 Search Products — same handler, ?q=
 router.get('/recommendations', getFaceShapeRecommendations); // Face Shape AI recommendations
 router.get('/compare', notImplemented);                // 4.6 Product Comparison (frontend-only per PRD Module 15; this just proxies bulk fetch)
+router.get('/variants/:variantId', getVariantById);     // Fetch single variant (e.g. VTO 3D model URL)
 router.get('/:id', getProductById);                     // 4.2 Get Product Details
 router.get('/:id/variants', getProductVariants);        // 4.3 Get Product Variants
 router.get('/:id/related', getRelatedProducts);         // 4.4 Get Related Products

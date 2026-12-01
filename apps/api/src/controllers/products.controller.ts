@@ -4,6 +4,7 @@ import { supabaseAdmin } from '../config/supabase';
 import { ApiError } from '../middleware/error.middleware';
 import { calculateFitSize } from '../utils/fitSize.util';
 import { StorageService } from '../services/storage.service';
+import { optimizeGlbBuffer } from '../services/glbOptimizer.service';
 
 /* ------------------------------------------------------------------ */
 /* Row → API shape transforms (snake_case DB → camelCase per            */
@@ -49,6 +50,8 @@ function transformVariant(row: any) {
     stockQuantity: totalStock,
     stock_quantity: totalStock,
     total_inventory: totalStock,
+    model3dUrl: row.model_3d_url ?? null,
+    model_3d_url: row.model_3d_url ?? null,
     images: (row.product_images ?? []).map(transformImage),
   };
 }
@@ -95,14 +98,145 @@ const PRODUCT_SELECT = '*, categories(category_name), brand:brands(id, brand_nam
 // happens on the *product* row — Postgrest can't do that as a single
 // query. Fine at ~200 products (BRD constraint); revisit with a proper
 // SQL view/RPC if the catalog grows an order of magnitude.
+const normalizeStr = (s: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+const COLOR_TYPO_MAP: Array<[RegExp, string]> = [
+  [/transperant/gi, 'transparent'],
+  [/transparant/gi, 'transparent'],
+  [/gray/gi, 'grey'],
+];
+
+function normalizeColorText(raw?: string | null): string {
+  let val = (raw || '').toLowerCase().trim();
+  for (const [pattern, replacement] of COLOR_TYPO_MAP) {
+    val = val.replace(pattern, replacement);
+  }
+  return val;
+}
+
+function extractColorTokens(raw?: string | null): string[] {
+  const normalized = normalizeColorText(raw);
+  if (!normalized) return [];
+  const parts = normalized
+    .split(/[+/,&]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const tokens = new Set<string>();
+  const knownColors = [
+    'black',
+    'blue',
+    'brown',
+    'green',
+    'grey',
+    'purple',
+    'red',
+    'pink',
+    'gold',
+    'transparent',
+    'peach',
+    'white',
+    'orange',
+  ];
+
+  for (const part of parts) {
+    // Handle space-separated tokens like "transparent blue" or "dark blue"
+    const words = part.split(/\s+/).filter(Boolean);
+    let matchedKnown = false;
+    for (const kc of knownColors) {
+      if (words.includes(kc)) {
+        tokens.add(kc);
+        matchedKnown = true;
+      }
+    }
+    if (!matchedKnown) {
+      tokens.add(part);
+    }
+  }
+
+  return Array.from(tokens);
+}
+
+function titleCaseWord(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+}
+
+function canonicalShapeLabel(raw?: string | null): string {
+  const norm = normalizeStr(raw || '');
+  if (!norm) return '';
+  if (norm === 'cateye') return 'Cat Eye';
+  if (norm === 'softsquare') return 'Soft-Square';
+  if (norm === 'boldwayfarer') return 'Bold Wayfarer';
+  if (norm === 'boldrectangular') return 'Bold Rectangular';
+  if (norm === 'rectangle') return 'Rectangle';
+  if (norm === 'square') return 'Square';
+  if (norm === 'round') return 'Round';
+  if (norm === 'wayfarer') return 'Wayfarer';
+  if (norm === 'navigator') return 'Navigator';
+  return (raw || '').trim();
+}
+
+function canonicalMaterialLabel(raw?: string | null): string {
+  const norm = normalizeStr(raw || '');
+  if (!norm) return '';
+  if (norm === 'tr90') return 'TR90';
+  if (norm === 'acetate') return 'Acetate';
+  return (raw || '').trim();
+}
+
+function canonicalGenderLabel(raw?: string | null): string {
+  const norm = normalizeStr(raw || '');
+  if (norm === 'men') return 'Men';
+  if (norm === 'women') return 'Women';
+  if (norm === 'unisex') return 'Unisex';
+  if (norm === 'kids') return 'Kids';
+  return raw ? titleCaseWord(raw.trim()) : '';
+}
+
+function canonicalSizeLabel(raw?: string | null): string {
+  const norm = normalizeStr(raw || '');
+  if (norm === 's' || norm === 'small') return 'Small';
+  if (norm === 'm' || norm === 'medium') return 'Medium';
+  if (norm === 'l' || norm === 'large') return 'Large';
+  return raw ? titleCaseWord(raw.trim()) : '';
+}
+
+function getEffectiveTierPrice(v: any): number {
+  const mrp = Number(v.mrp) || 0;
+  const selling = Number(v.sellingPrice) || 0;
+  return mrp > 0 ? mrp : selling;
+}
+
+function parsePriceRangeTerm(raw: string): { min: number; max: number } | null {
+  const trimmed = raw.trim();
+  const norm = normalizeStr(trimmed);
+  if (trimmed === 'Under ₹1000' || norm === 'under1000' || norm === '01000') {
+    return { min: 0, max: 999.99 };
+  }
+  if (trimmed === '₹1000 - ₹1999' || norm === '10001999') {
+    return { min: 1000, max: 1999.99 };
+  }
+  if (trimmed === '₹2000 - ₹2999' || norm === '20002999') {
+    return { min: 2000, max: 2999.99 };
+  }
+  if (trimmed === '₹3000 & Above' || norm === '3000above' || norm === '3000') {
+    return { min: 3000, max: Infinity };
+  }
+
+  const [minStr, maxStr] = trimmed.split('-');
+  const min = minStr && minStr !== 'null' && !isNaN(Number(minStr)) ? Number(minStr) : 0;
+  const max = maxStr && maxStr !== 'null' && !isNaN(Number(maxStr)) ? Number(maxStr) : Infinity;
+  return { min, max };
+}
+
 export async function listProducts(req: Request, res: Response, next: NextFunction) {
   try {
     const rawShape = (req.query.shape || req.query.frameShape) as string | undefined;
+    const rawSize = (req.query.size || req.query.frameSize || req.query.fitSize) as string | undefined;
     const rawColor = (req.query.color || req.query.frameColor) as string | undefined;
     const rawMaterial = (req.query.material || req.query.frameMaterial) as string | undefined;
-    const rawSearch = (req.query.search || req.query.q) as string | undefined;
-    const rawBrand = req.query.brand as string | undefined;
-    const rawCategory = req.query.category as string | undefined;
+    const rawBrand = (req.query.brand || req.query.brandId) as string | undefined;
+    const rawCategory = (req.query.category || req.query.categoryId) as string | undefined;
     const rawGender = req.query.gender as string | undefined;
     const rawPrice = (req.query.price || req.query.priceRange) as string | undefined;
 
@@ -112,39 +246,45 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
       limit = '100',
       sort = 'newest',
       status,
+      isActive,
     } = req.query as Record<string, string>;
 
-    const normalizeStr = (s: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-
     // Resolve category filtering
-    let categoryIdsToFilter: string[] = [];
-    if (rawCategory) {
-      const rawCatTerms = rawCategory.split(',').map((s) => s.trim()).filter(Boolean);
-      const uuidTerms = rawCatTerms.filter((id) => /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id));
-      const nonUuidTerms = rawCatTerms.filter((id) => !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id));
+    const rawCatTerms = rawCategory
+      ? rawCategory.split(',').map((s) => s.trim()).filter(Boolean)
+      : [];
+    const hasCategoryFilter = rawCatTerms.length > 0;
+    const categoryIdsToFilter: string[] = [];
+    let categoryKidsFallback = false;
+
+    const { data: allCategories } = await supabaseAdmin
+      .from('categories')
+      .select('id, category_name, is_active')
+      .is('deleted_at', null);
+
+    if (hasCategoryFilter) {
+      const uuidTerms = rawCatTerms.filter((id) => isUuid(id));
+      const nonUuidTerms = rawCatTerms.filter((id) => !isUuid(id));
 
       categoryIdsToFilter.push(...uuidTerms);
 
       if (nonUuidTerms.length > 0) {
-        const { data: catData } = await supabaseAdmin
-          .from('categories')
-          .select('id, category_name');
-
-        if (catData && catData.length > 0) {
-          for (const term of nonUuidTerms) {
-            const termNorm = normalizeStr(term);
-            const matched = catData.find((c) => {
-              const cNorm = normalizeStr(c.category_name);
-              if (cNorm === termNorm || cNorm.includes(termNorm) || termNorm.includes(cNorm)) return true;
-              // Aliases
-              if (termNorm.includes('computer') && cNorm.includes('computer')) return true;
-              if (termNorm.includes('clip') && cNorm.includes('clip')) return true;
-              if (termNorm.includes('reading') && cNorm.includes('reading')) return true;
-              return false;
-            });
-            if (matched && !categoryIdsToFilter.includes(matched.id)) {
-              categoryIdsToFilter.push(matched.id);
-            }
+        const catData = allCategories ?? [];
+        for (const term of nonUuidTerms) {
+          const termNorm = normalizeStr(term);
+          if (termNorm === 'kids' || termNorm === 'kid') {
+            categoryKidsFallback = true;
+          }
+          const matched = catData.find((c: any) => {
+            const cNorm = normalizeStr(c.category_name);
+            if (cNorm === termNorm || cNorm.includes(termNorm) || termNorm.includes(cNorm)) return true;
+            if (termNorm.includes('computer') && cNorm.includes('computer')) return true;
+            if (termNorm.includes('clip') && cNorm.includes('clip')) return true;
+            if (termNorm.includes('reading') && cNorm.includes('reading')) return true;
+            return false;
+          });
+          if (matched && !categoryIdsToFilter.includes(matched.id)) {
+            categoryIdsToFilter.push(matched.id);
           }
         }
       }
@@ -192,9 +332,9 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
       baseQuery = baseQuery.not('deleted_at', 'is', null);
     } else {
       baseQuery = baseQuery.is('deleted_at', null);
-      if (status === 'inactive') {
+      if (status === 'inactive' || isActive === 'false') {
         baseQuery = baseQuery.eq('is_active', false);
-      } else if (status === 'active') {
+      } else if (status === 'active' || isActive === 'true') {
         baseQuery = baseQuery.eq('is_active', true);
       }
     }
@@ -229,72 +369,115 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
     const { data, error } = await baseQuery;
     if (error) throw new ApiError(500, 'QUERY_ERROR', error.message);
 
-    let baseProducts = (data ?? []).map(transformProduct);
+    const baseProducts = (data ?? []).map(transformProduct);
 
     const brandTerms = rawBrand ? rawBrand.split(',').map((s) => s.trim()).filter(Boolean) : [];
     const shapeTerms = rawShape ? rawShape.split(',').map((s) => s.trim()).filter(Boolean) : [];
-    const colorTerms = rawColor ? rawColor.split(',').map((s) => s.trim()).filter(Boolean) : [];
+    const sizeTerms = rawSize ? rawSize.split(',').map((s) => canonicalSizeLabel(s)).filter(Boolean) : [];
+    const colorTerms = rawColor ? rawColor.split(',').map((s) => normalizeColorText(s)).filter(Boolean) : [];
     const materialTerms = rawMaterial ? rawMaterial.split(',').map((s) => s.trim()).filter(Boolean) : [];
     const genderTerms = rawGender ? rawGender.split(',').map((s) => s.trim()).filter(Boolean) : [];
+    const priceRanges = rawPrice
+      ? rawPrice
+          .split(',')
+          .map((s) => parsePriceRangeTerm(s))
+          .filter((r): r is { min: number; max: number } => r !== null)
+      : [];
 
     const parsedFilters = {
+      hasCategoryFilter,
       categoryIds: categoryIdsToFilter,
+      categoryKidsFallback,
       brandTerms,
       genders: genderTerms,
       shapes: shapeTerms,
+      sizes: sizeTerms,
       colors: colorTerms,
       materials: materialTerms,
-      search: search,
-      priceRanges: rawPrice ? rawPrice.split(',').map((s) => s.trim()).filter(Boolean).map((r) => {
-         if (r === 'Under ₹1000') return { min: 0, max: 999 };
-         if (r === '₹1000 - ₹1999') return { min: 1000, max: 1999 };
-         if (r === '₹2000 - ₹2999') return { min: 2000, max: 2999 };
-         if (r === '₹3000 & Above') return { min: 3000, max: Infinity };
-         
-         const [minStr, maxStr] = r.split('-');
-         const min = minStr && minStr !== 'null' && !isNaN(Number(minStr)) ? Number(minStr) : 0;
-         const max = maxStr && maxStr !== 'null' && !isNaN(Number(maxStr)) ? Number(maxStr) : Infinity;
-         return { min, max };
-      }) : []
+      search,
+      priceRanges,
+    };
+
+    const variantMatchesFilters = (v: any, filters: typeof parsedFilters): boolean => {
+      if (v.isActive === false) return false;
+
+      if (filters.sizes.length > 0) {
+        const vFit = canonicalSizeLabel(v.fitSize || calculateFitSize(v.frameSize));
+        if (!vFit || !filters.sizes.some((sz) => sz.toLowerCase() === vFit.toLowerCase())) {
+          return false;
+        }
+      }
+
+      if (filters.colors.length > 0) {
+        const vColorNorm = normalizeColorText(v.color);
+        const vTokens = extractColorTokens(v.color);
+        const matchesColor = filters.colors.some((c) => {
+          const cNorm = normalizeColorText(c);
+          return vTokens.includes(cNorm) || vColorNorm.includes(cNorm);
+        });
+        if (!matchesColor) return false;
+      }
+
+      if (filters.priceRanges.length > 0) {
+        const tierPrice = getEffectiveTierPrice(v);
+        const matchesPrice = filters.priceRanges.some(
+          (r) => tierPrice >= r.min && tierPrice <= r.max
+        );
+        if (!matchesPrice) return false;
+      }
+
+      return true;
     };
 
     const productMatchesFilters = (p: any, filters: typeof parsedFilters) => {
-      if (filters.categoryIds && filters.categoryIds.length > 0 && !filters.categoryIds.includes(p.categoryId)) {
-        return false;
+      if (filters.hasCategoryFilter) {
+        const matchesCatId = filters.categoryIds.includes(p.categoryId);
+        const matchesKidsFallback =
+          filters.categoryKidsFallback && normalizeStr(p.gender) === 'kids';
+        if (!matchesCatId && !matchesKidsFallback) return false;
       }
-      
-      if (filters.brandTerms && filters.brandTerms.length > 0) {
+
+      if (filters.brandTerms.length > 0) {
         const matchesBrand = filters.brandTerms.some((term: string) => {
           const termNorm = normalizeStr(term);
           if (p.brandId && p.brandId.toLowerCase() === term.toLowerCase()) return true;
           if (p.brandName) {
             const bNameNorm = normalizeStr(p.brandName);
-            if (bNameNorm === termNorm || bNameNorm.includes(termNorm) || termNorm.includes(bNameNorm)) return true;
+            if (bNameNorm === termNorm || bNameNorm.includes(termNorm) || termNorm.includes(bNameNorm)) {
+              return true;
+            }
           }
           return false;
         });
         if (!matchesBrand) return false;
       }
 
-      if (filters.genders && filters.genders.length > 0) {
+      if (filters.genders.length > 0) {
+        const pNorm = normalizeStr(p.gender || '');
         const matchesGender = filters.genders.some((g: string) => {
-          const gNorm = g.toLowerCase();
-          const pNorm = (p.gender || '').toLowerCase();
-          return pNorm === gNorm || pNorm === 'unisex';
+          const gNorm = normalizeStr(g);
+          if (gNorm === 'men' || gNorm === 'women') {
+            return pNorm === gNorm || pNorm === 'unisex';
+          }
+          return pNorm === gNorm;
         });
         if (!matchesGender) return false;
       }
 
-      if (filters.shapes && filters.shapes.length > 0) {
+      if (filters.shapes.length > 0) {
         const pShapeNorm = normalizeStr(p.frameShape || '');
         const matchesShape = filters.shapes.some((s: string) => {
           const sNorm = normalizeStr(s);
-          return pShapeNorm === sNorm || pShapeNorm.includes(sNorm) || sNorm.includes(pShapeNorm);
+          if (pShapeNorm === sNorm || pShapeNorm.includes(sNorm) || sNorm.includes(pShapeNorm)) {
+            return true;
+          }
+          if (sNorm === 'rectangle' && pShapeNorm.includes('rectangular')) return true;
+          return false;
         });
         if (!matchesShape) return false;
       }
 
-      if (filters.materials && filters.materials.length > 0) {
+      if (filters.materials.length > 0) {
         const pMatNorm = normalizeStr(p.frameMaterial || '');
         const matchesMaterial = filters.materials.some((m: string) => {
           const mNorm = normalizeStr(m);
@@ -302,32 +485,23 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
         });
         if (!matchesMaterial) return false;
       }
-      
-      const activeVariants = p.variants.filter((v: any) => v.isActive);
 
-      if (filters.colors && filters.colors.length > 0) {
+      const activeVariants = (p.variants || []).filter((v: any) => v.isActive !== false);
+      const hasVariantLevelFilters =
+        filters.sizes.length > 0 ||
+        filters.colors.length > 0 ||
+        filters.priceRanges.length > 0;
+
+      if (hasVariantLevelFilters) {
         if (activeVariants.length === 0) return false;
-        const matchesColor = activeVariants.some((v: any) => {
-          const vColorNorm = normalizeStr(v.color || '');
-          return filters.colors.some((c: string) => {
-            const cNorm = normalizeStr(c);
-            return vColorNorm === cNorm || vColorNorm.includes(cNorm) || cNorm.includes(vColorNorm);
-          });
-        });
-        if (!matchesColor) return false;
-      }
-
-      if (filters.priceRanges && filters.priceRanges.length > 0) {
-         if (activeVariants.length === 0) return false;
-         const prices = activeVariants.map((v: any) => v.sellingPrice);
-         if (!prices.length) return false;
-         const lowest = Math.min(...prices);
-         const matchesPrice = filters.priceRanges.some((r: any) => lowest >= r.min && lowest <= r.max);
-         if (!matchesPrice) return false;
+        if (!activeVariants.some((v: any) => variantMatchesFilters(v, filters))) {
+          return false;
+        }
       }
 
       if (filters.search) {
         const qNorm = filters.search.toLowerCase();
+        const qColorNorm = normalizeColorText(filters.search);
         const pName = (p.productName || '').toLowerCase();
         const pModel = (p.modelNumber || '').toLowerCase();
         const bName = (p.brandName || '').toLowerCase();
@@ -336,9 +510,10 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
         const pShape = (p.frameShape || '').toLowerCase();
         const pMat = (p.frameMaterial || '').toLowerCase();
         const pGender = (p.gender || '').toLowerCase();
-        const hasVariantMatch = activeVariants.some((v: any) =>
-          (v.sku && v.sku.toLowerCase().includes(qNorm)) ||
-          (v.color && v.color.toLowerCase().includes(qNorm))
+        const hasVariantMatch = activeVariants.some(
+          (v: any) =>
+            (v.sku && v.sku.toLowerCase().includes(qNorm)) ||
+            (v.color && normalizeColorText(v.color).includes(qColorNorm))
         );
         const matchesSearch =
           pName.includes(qNorm) ||
@@ -359,62 +534,112 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
     const facets = {
       categories: {} as Record<string, number>,
       brands: {} as Record<string, number>,
-      genders: { 'Men': 0, 'Women': 0, 'Unisex': 0, 'Kids': 0 } as Record<string, number>,
-      frameShapes: { 'Square': 0, 'Rectangle': 0, 'Cat Eye': 0, 'Round': 0, 'Wayfarer': 0 } as Record<string, number>,
-      materials: { 'Acetate': 0, 'TR90': 0 } as Record<string, number>,
+      genders: {} as Record<string, number>,
+      frameShapes: {} as Record<string, number>,
+      sizes: {} as Record<string, number>,
+      materials: {} as Record<string, number>,
       colors: {} as Record<string, number>,
       priceRanges: {
         'Under ₹1000': 0,
         '₹1000 - ₹1999': 0,
         '₹2000 - ₹2999': 0,
-        '₹3000 & Above': 0
-      }
+        '₹3000 & Above': 0,
+      } as Record<string, number>,
     };
 
-    for (const p of baseProducts) {
-       if (productMatchesFilters(p, { ...parsedFilters, categoryIds: [] })) {
-          if (p.categoryName) facets.categories[p.categoryName] = (facets.categories[p.categoryName] || 0) + 1;
-       }
-       if (productMatchesFilters(p, { ...parsedFilters, brandTerms: [] })) {
-          if (p.brandName) facets.brands[p.brandName] = (facets.brands[p.brandName] || 0) + 1;
-       }
-       if (productMatchesFilters(p, { ...parsedFilters, genders: [] })) {
-          if (p.gender) facets.genders[p.gender] = (facets.genders[p.gender] || 0) + 1;
-       }
-       if (productMatchesFilters(p, { ...parsedFilters, shapes: [] })) {
-          if (p.frameShape) facets.frameShapes[p.frameShape] = (facets.frameShapes[p.frameShape] || 0) + 1;
-       }
-       if (productMatchesFilters(p, { ...parsedFilters, materials: [] })) {
-          if (p.frameMaterial) facets.materials[p.frameMaterial] = (facets.materials[p.frameMaterial] || 0) + 1;
-       }
-       if (productMatchesFilters(p, { ...parsedFilters, colors: [] })) {
-          const activeVariants = p.variants.filter((v: any) => v.isActive);
-          const colors = new Set<string>();
-          for (const v of activeVariants) if (v.color) colors.add(v.color.toLowerCase());
-          for (const c of colors) {
-             const titleColor = c.charAt(0).toUpperCase() + c.slice(1);
-             facets.colors[titleColor] = (facets.colors[titleColor] || 0) + 1;
-          }
-       }
-       if (productMatchesFilters(p, { ...parsedFilters, priceRanges: [] })) {
-          const activeVariants = p.variants.filter((v: any) => v.isActive);
-          if (activeVariants.length > 0) {
-             let minPriceForProduct = Infinity;
-             for (const v of activeVariants) if (v.sellingPrice < minPriceForProduct) minPriceForProduct = v.sellingPrice;
-             if (minPriceForProduct < 1000) facets.priceRanges['Under ₹1000']++;
-             else if (minPriceForProduct <= 1999) facets.priceRanges['₹1000 - ₹1999']++;
-             else if (minPriceForProduct <= 2999) facets.priceRanges['₹2000 - ₹2999']++;
-             else if (minPriceForProduct !== Infinity) facets.priceRanges['₹3000 & Above']++;
-          }
-       }
+    // Seed active categories & brands from catalog so options reflect live DB rows
+    for (const c of allCategories ?? []) {
+      if (c.is_active && c.category_name) {
+        facets.categories[c.category_name] = 0;
+      }
     }
 
-    let products = baseProducts.filter(p => productMatchesFilters(p, parsedFilters));
+    for (const p of baseProducts) {
+      const activeVariants = (p.variants || []).filter((v: any) => v.isActive !== false);
+
+      if (
+        productMatchesFilters(p, {
+          ...parsedFilters,
+          hasCategoryFilter: false,
+          categoryIds: [],
+          categoryKidsFallback: false,
+        })
+      ) {
+        if (p.categoryName) {
+          facets.categories[p.categoryName] = (facets.categories[p.categoryName] || 0) + 1;
+        }
+      }
+      if (productMatchesFilters(p, { ...parsedFilters, brandTerms: [] })) {
+        if (p.brandName) {
+          facets.brands[p.brandName] = (facets.brands[p.brandName] || 0) + 1;
+        }
+      }
+      if (productMatchesFilters(p, { ...parsedFilters, genders: [] })) {
+        const gLabel = canonicalGenderLabel(p.gender);
+        if (gLabel) {
+          facets.genders[gLabel] = (facets.genders[gLabel] || 0) + 1;
+        }
+      }
+      if (productMatchesFilters(p, { ...parsedFilters, shapes: [] })) {
+        const sLabel = canonicalShapeLabel(p.frameShape);
+        if (sLabel) {
+          facets.frameShapes[sLabel] = (facets.frameShapes[sLabel] || 0) + 1;
+        }
+      }
+      if (productMatchesFilters(p, { ...parsedFilters, materials: [] })) {
+        const mLabel = canonicalMaterialLabel(p.frameMaterial);
+        if (mLabel) {
+          facets.materials[mLabel] = (facets.materials[mLabel] || 0) + 1;
+        }
+      }
+      if (productMatchesFilters(p, { ...parsedFilters, sizes: [] })) {
+        const sizeSet = new Set<string>();
+        const sizeFilterBase = { ...parsedFilters, sizes: [] };
+        for (const v of activeVariants) {
+          if (!variantMatchesFilters(v, sizeFilterBase)) continue;
+          const sz = canonicalSizeLabel(v.fitSize || calculateFitSize(v.frameSize));
+          if (sz) sizeSet.add(sz);
+        }
+        for (const sz of sizeSet) {
+          facets.sizes[sz] = (facets.sizes[sz] || 0) + 1;
+        }
+      }
+      if (productMatchesFilters(p, { ...parsedFilters, colors: [] })) {
+        const colorSet = new Set<string>();
+        const colorFilterBase = { ...parsedFilters, colors: [] };
+        for (const v of activeVariants) {
+          if (!variantMatchesFilters(v, colorFilterBase)) continue;
+          for (const tok of extractColorTokens(v.color)) {
+            colorSet.add(titleCaseWord(tok));
+          }
+        }
+        for (const c of colorSet) {
+          facets.colors[c] = (facets.colors[c] || 0) + 1;
+        }
+      }
+      if (productMatchesFilters(p, { ...parsedFilters, priceRanges: [] })) {
+        const priceFilterBase = { ...parsedFilters, priceRanges: [] };
+        const matchedBuckets = new Set<string>();
+        for (const v of activeVariants) {
+          if (!variantMatchesFilters(v, priceFilterBase)) continue;
+          const tierPrice = getEffectiveTierPrice(v);
+          if (tierPrice < 1000) matchedBuckets.add('Under ₹1000');
+          else if (tierPrice < 2000) matchedBuckets.add('₹1000 - ₹1999');
+          else if (tierPrice < 3000) matchedBuckets.add('₹2000 - ₹2999');
+          else matchedBuckets.add('₹3000 & Above');
+        }
+        for (const b of matchedBuckets) {
+          facets.priceRanges[b] = (facets.priceRanges[b] || 0) + 1;
+        }
+      }
+    }
+
+    const products = baseProducts.filter((p) => productMatchesFilters(p, parsedFilters));
 
     if (sort === 'price_asc' || sort === 'price_desc') {
       products.sort((a, b) => {
-        const aMin = Math.min(...a.variants.map((v: any) => v.sellingPrice), Infinity);
-        const bMin = Math.min(...b.variants.map((v: any) => v.sellingPrice), Infinity);
+        const aMin = Math.min(...a.variants.map((v: any) => getEffectiveTierPrice(v)), Infinity);
+        const bMin = Math.min(...b.variants.map((v: any) => getEffectiveTierPrice(v)), Infinity);
         return sort === 'price_asc' ? aMin - bMin : bMin - aMin;
       });
     } else if (sort === 'rating') {
@@ -433,16 +658,16 @@ export async function listProducts(req: Request, res: Response, next: NextFuncti
     res.json({
       success: true,
       message: 'Products retrieved.',
-      data: { 
-        products: paged, 
+      data: {
+        products: paged,
         facets,
-        pagination: { 
-          page: pageNum, 
-          limit: limitNum, 
-          total, 
+        pagination: {
+          page: pageNum,
+          limit: limitNum,
+          total,
           totalPages: Math.ceil(total / limitNum),
-          hasMore
-        } 
+          hasMore,
+        },
       },
     });
   } catch (err) {
@@ -492,6 +717,312 @@ export async function getProductVariants(req: Request, res: Response, next: Next
 
     const sorted = (data ?? []).sort((a: any, b: any) => (a.display_order ?? 0) - (b.display_order ?? 0));
     res.json({ success: true, message: 'Variants retrieved.', data: sorted.map(transformVariant) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* GET /products/variants/:variantId                                    */
+/* Fetch a single variant (e.g. for /virtual-try-on?variantId=...)      */
+/* ------------------------------------------------------------------ */
+export async function getVariantById(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { variantId } = req.params;
+    const { data, error } = await supabaseAdmin
+      .from('product_variants')
+      .select('*, product_images(*), branch_inventory(available_quantity), products(id, product_name, model_number, category_id, brand_id, frame_shape, frame_material, gender)')
+      .eq('id', variantId)
+      .maybeSingle();
+
+    if (error) throw new ApiError(500, 'QUERY_ERROR', error.message);
+    if (!data) throw new ApiError(404, 'NOT_FOUND', 'Product variant not found.');
+
+    const transformed = transformVariant(data);
+    const sortedImages = [...(transformed.images || [])].sort((a: any, b: any) => {
+      if (Boolean(b.isPrimary) !== Boolean(a.isPrimary)) return b.isPrimary ? 1 : -1;
+      return (a.displayOrder ?? 0) - (b.displayOrder ?? 0);
+    });
+    const prod = (data as any).products;
+
+    res.json({
+      success: true,
+      message: 'Variant retrieved.',
+      data: {
+        ...transformed,
+        imageUrl: sortedImages[0]?.imageUrl ?? null,
+        productName: prod?.product_name ?? '',
+        modelNumber: prod?.model_number ?? '',
+        categoryId: prod?.category_id ?? null,
+        brandId: prod?.brand_id ?? null,
+        frameShape: prod?.frame_shape ?? null,
+        frameMaterial: prod?.frame_material ?? null,
+        gender: prod?.gender ?? null,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Admin 3D Model Management                                            */
+/* ------------------------------------------------------------------ */
+
+function stripQueryString(url: string): string {
+  return url.split('?')[0];
+}
+
+async function resolveTargetVariants(
+  baseVariant: { id: string; product_id: string; color: string; model_3d_url: string | null },
+  includeAllSizes: boolean
+): Promise<Array<{ id: string; model_3d_url: string | null }>> {
+  if (!includeAllSizes) return [baseVariant];
+
+  const { data: siblings, error } = await supabaseAdmin
+    .from('product_variants')
+    .select('id, color, model_3d_url')
+    .eq('product_id', baseVariant.product_id);
+
+  if (error) throw new ApiError(500, 'QUERY_ERROR', error.message);
+
+  const targetColor = (baseVariant.color || '').trim().toLowerCase();
+  const matched = (siblings ?? []).filter(
+    (s: any) => (s.color || '').trim().toLowerCase() === targetColor
+  );
+  return matched.length > 0 ? matched : [baseVariant];
+}
+
+async function deleteR2ModelIfUnreferenced(baseUrls: Set<string>, excludeBaseUrl?: string) {
+  for (const baseUrl of baseUrls) {
+    if (!baseUrl || baseUrl === excludeBaseUrl) continue;
+    const { data: refs } = await supabaseAdmin
+      .from('product_variants')
+      .select('id')
+      .like('model_3d_url', `${baseUrl}%`)
+      .limit(1);
+
+    if (!refs || refs.length === 0) {
+      await StorageService.deleteVariantModel3D(baseUrl).catch((err) =>
+        console.warn('[deleteR2ModelIfUnreferenced] Failed to delete R2 3D model:', err)
+      );
+    }
+  }
+}
+
+/* GET /products/models-3d (Public — active variants with live 3D models) */
+export async function listPublicModels3D(_req: Request, res: Response, next: NextFunction) {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('product_variants')
+      .select(
+        'id, product_id, sku, color, frame_size, mrp, selling_price, display_order, model_3d_url, product_images(image_url, is_primary, display_order), products!inner(id, product_name, model_number, category_id, brand_id, frame_shape, frame_material, gender, is_active, deleted_at)'
+      )
+      .not('model_3d_url', 'is', null)
+      .eq('is_active', true)
+      .is('products.deleted_at', null)
+      .eq('products.is_active', true);
+
+    if (error) throw new ApiError(500, 'QUERY_ERROR', error.message);
+
+    const variants = (data ?? [])
+      .map((row: any) => {
+        const imgs = Array.isArray(row.product_images) ? [...row.product_images] : [];
+        imgs.sort((a: any, b: any) => {
+          if (Boolean(b.is_primary) !== Boolean(a.is_primary)) return b.is_primary ? 1 : -1;
+          return (a.display_order ?? 0) - (b.display_order ?? 0);
+        });
+        const prod = row.products;
+
+        return {
+          id: row.id,
+          productId: row.product_id,
+          productName: prod?.product_name || '',
+          modelNumber: prod?.model_number || '',
+          sku: row.sku,
+          color: row.color,
+          frameSize: row.frame_size ?? null,
+          model3dUrl: row.model_3d_url,
+          imageUrl: imgs[0]?.image_url ?? null,
+          mrp: Number(row.mrp) || 0,
+          sellingPrice: Number(row.selling_price) || 0,
+          displayOrder: row.display_order ?? 0,
+          categoryId: prod?.category_id ?? null,
+          brandId: prod?.brand_id ?? null,
+          frameShape: prod?.frame_shape ?? null,
+          frameMaterial: prod?.frame_material ?? null,
+          gender: prod?.gender ?? null,
+        };
+      })
+      .sort((a, b) => {
+        const nameCmp = a.productName.localeCompare(b.productName);
+        if (nameCmp !== 0) return nameCmp;
+        if ((a.displayOrder ?? 0) !== (b.displayOrder ?? 0)) {
+          return (a.displayOrder ?? 0) - (b.displayOrder ?? 0);
+        }
+        return a.sku.localeCompare(b.sku);
+      });
+
+    res.json({
+      success: true,
+      message: 'Live 3D models retrieved.',
+      data: { variants },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/* GET /products/admin/models-3d (Owner / Branch Manager) */
+export async function listAdminModels3D(_req: Request, res: Response, next: NextFunction) {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('product_variants')
+      .select('id, product_id, sku, color, frame_size, model_3d_url, updated_at, products!inner(id, product_name, model_number, deleted_at)')
+      .is('products.deleted_at', null);
+
+    if (error) throw new ApiError(500, 'QUERY_ERROR', error.message);
+
+    const variants = (data ?? [])
+      .map((row: any) => ({
+        id: row.id,
+        productId: row.product_id,
+        productName: row.products?.product_name || '',
+        modelNumber: row.products?.model_number || '',
+        sku: row.sku,
+        color: row.color,
+        frameSize: row.frame_size ?? null,
+        model3dUrl: row.model_3d_url ?? null,
+        updatedAt: row.updated_at ?? null,
+      }))
+      .sort((a, b) => {
+        const modelCmp = a.modelNumber.localeCompare(b.modelNumber);
+        if (modelCmp !== 0) return modelCmp;
+        return a.sku.localeCompare(b.sku);
+      });
+
+    const total = variants.length;
+    const withModel = variants.filter((v) => Boolean(v.model3dUrl)).length;
+    const missingModel = total - withModel;
+
+    res.json({
+      success: true,
+      message: '3D model catalog retrieved.',
+      data: {
+        variants,
+        summary: {
+          total,
+          withModel,
+          missingModel,
+        },
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/* POST /products/variants/:variantId/model-3d (Owner) */
+export async function uploadVariantModel3D(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { variantId } = req.params;
+    const file = req.file;
+    if (!file || !file.buffer) {
+      throw new ApiError(400, 'MISSING_FILE', 'Please attach a .glb file in the "file" field.');
+    }
+
+    const { data: variant, error: varErr } = await supabaseAdmin
+      .from('product_variants')
+      .select('id, product_id, sku, color, model_3d_url')
+      .eq('id', variantId)
+      .maybeSingle();
+
+    if (varErr) throw new ApiError(500, 'QUERY_ERROR', varErr.message);
+    if (!variant) throw new ApiError(404, 'NOT_FOUND', 'Product variant not found.');
+
+    const optimized = await optimizeGlbBuffer(file.buffer);
+    const applyToAllSizes =
+      req.body?.applyToAllSizes === 'true' || req.body?.applyToAllSizes === true;
+
+    const targetVariants = await resolveTargetVariants(variant, applyToAllSizes);
+
+    const previousBaseUrls = new Set<string>(
+      targetVariants
+        .map((v) => v.model_3d_url)
+        .filter((u): u is string => Boolean(u))
+        .map(stripQueryString)
+    );
+
+    const model3dUrl = await StorageService.uploadVariantModel3D(optimized.buffer, variant.sku);
+    const updatedVariantIds = targetVariants.map((v) => v.id);
+
+    const { error: updateErr } = await supabaseAdmin
+      .from('product_variants')
+      .update({ model_3d_url: model3dUrl })
+      .in('id', updatedVariantIds);
+
+    if (updateErr) throw new ApiError(500, 'UPDATE_ERROR', updateErr.message);
+
+    // Clean up any old R2 object that is no longer referenced by any variant
+    await deleteR2ModelIfUnreferenced(previousBaseUrls, stripQueryString(model3dUrl));
+
+    res.json({
+      success: true,
+      message: '3D model uploaded and linked successfully.',
+      data: {
+        model3dUrl,
+        updatedVariantIds,
+        originalBytes: optimized.originalBytes,
+        optimizedBytes: optimized.optimizedBytes,
+        compressed: optimized.compressed,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/* DELETE /products/variants/:variantId/model-3d (Owner) */
+export async function deleteVariantModel3D(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { variantId } = req.params;
+    const allSizes = req.query.allSizes === 'true';
+
+    const { data: variant, error: varErr } = await supabaseAdmin
+      .from('product_variants')
+      .select('id, product_id, color, model_3d_url')
+      .eq('id', variantId)
+      .maybeSingle();
+
+    if (varErr) throw new ApiError(500, 'QUERY_ERROR', varErr.message);
+    if (!variant) throw new ApiError(404, 'NOT_FOUND', 'Product variant not found.');
+
+    const targetVariants = await resolveTargetVariants(variant, allSizes);
+
+    const clearedVariantIds = targetVariants.map((v) => v.id);
+    const oldBaseUrls = new Set<string>(
+      targetVariants
+        .map((v) => v.model_3d_url)
+        .filter((u): u is string => Boolean(u))
+        .map(stripQueryString)
+    );
+
+    const { error: clearErr } = await supabaseAdmin
+      .from('product_variants')
+      .update({ model_3d_url: null })
+      .in('id', clearedVariantIds);
+
+    if (clearErr) throw new ApiError(500, 'UPDATE_ERROR', clearErr.message);
+
+    await deleteR2ModelIfUnreferenced(oldBaseUrls);
+
+    res.json({
+      success: true,
+      message: '3D model removed.',
+      data: {
+        clearedVariantIds,
+      },
+    });
   } catch (err) {
     next(err);
   }
@@ -859,6 +1390,7 @@ export async function createProduct(req: Request, res: Response, next: NextFunct
           mrp,
           weight: v.weight != null ? Number(v.weight) : null,
           barcode: v.barcode || null,
+          model_3d_url: (v.model3dUrl ?? v.model_3d_url) ? String(v.model3dUrl ?? v.model_3d_url).trim() : null,
           display_order: Number(v.display_order ?? v.displayOrder ?? idx) || 0,
         };
       });
@@ -1001,7 +1533,8 @@ export async function updateProduct(req: Request, res: Response, next: NextFunct
     if (Array.isArray(variants)) {
       for (let vIdx = 0; vIdx < variants.length; vIdx++) {
         const v = variants[vIdx];
-        const payload = {
+        const rawModel3dUrl = v.model3dUrl !== undefined ? v.model3dUrl : v.model_3d_url;
+        const payload: Record<string, unknown> = {
           id: v.id, // we ensure v.id exists from phase 1
           product_id: id,
           color: v.color,
@@ -1014,6 +1547,9 @@ export async function updateProduct(req: Request, res: Response, next: NextFunct
           barcode: v.barcode || null,
           display_order: Number(v.display_order ?? v.displayOrder ?? vIdx) || 0,
         };
+        if (rawModel3dUrl !== undefined) {
+          payload.model_3d_url = rawModel3dUrl ? String(rawModel3dUrl).trim() : null;
+        }
 
         // Upsert variant
         const { error: upsertErr } = await supabaseAdmin.from('product_variants').upsert(payload);

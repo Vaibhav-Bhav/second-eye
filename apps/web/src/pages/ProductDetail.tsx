@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
-import { useParams, Link, useNavigate, useSearchParams } from 'react-router';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import { useParams, Link, useNavigate, useSearchParams, useLocation } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../lib/api-client';
 import { useAuth } from '../contexts/AuthContext';
@@ -10,6 +10,7 @@ import type { UIProduct } from '../types/ui-product';
 import { formatCurrencyINR } from '@secondeye/utils';
 import LensConfigurator from '../components/product/LensConfigurator';
 import ProductCard, { BASE_COLORS, getSwatchStyle } from '../components/product/ProductCard';
+import { ModelErrorBoundary } from '../components/vto/ModelErrorBoundary';
 import { useWishlistIds } from '../hooks/useWishlistIds';
 import { useCart } from '../contexts/CartContext';
 import {
@@ -17,6 +18,8 @@ import {
   Star, Navigation, Maximize, Eye, Plus, Minus,
   ChevronDown, ChevronUp, RotateCcw, Sparkles, Glasses
 } from 'lucide-react';
+
+const Product3DViewer = lazy(() => import('../components/product/Product3DViewer'));
 
 const getBrandBadge = (brandName?: string) => {
   const normalized = (brandName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -29,6 +32,7 @@ const getBrandBadge = (brandName?: string) => {
 export default function ProductDetail() {
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -36,6 +40,7 @@ export default function ProductDetail() {
   const { wishlistIds } = useWishlistIds();
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
   const [showConfigurator, setShowConfigurator] = useState(false);
+  const hasAutoOpenedLensRef = useRef(false);
   const [openAccordion, setOpenAccordion] = useState<string | null>('details');
   const [pincode, setPincode] = useState('');
   const [pincodeStatus, setPincodeStatus] = useState<{
@@ -48,6 +53,7 @@ export default function ProductDetail() {
   const [isCheckingPincode, setIsCheckingPincode] = useState(false);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [imageError, setImageError] = useState(false);
+  const [show3DView, setShow3DView] = useState(false);
   const carouselRef = useRef<HTMLDivElement>(null);
 
   const handleCarouselScroll = () => {
@@ -83,6 +89,27 @@ export default function ProductDetail() {
     queryKey: ['product', id],
     queryFn: () => apiClient.get<Product>(`/products/${id}`),
     enabled: !!id,
+  });
+
+  // Fallback read of variant model_3d_url directly from Supabase so 360° View
+  // and Virtual Try-On work immediately even if the API hasn't redeployed yet.
+  const { data: variantModelsMap } = useQuery({
+    queryKey: ['productVariantModels', id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('product_variants')
+        .select('id, model_3d_url')
+        .eq('product_id', id!)
+        .not('model_3d_url', 'is', null);
+      if (error || !data) return {} as Record<string, string>;
+      return Object.fromEntries(
+        data
+          .filter((row: any) => Boolean(row.model_3d_url))
+          .map((row: any) => [row.id as string, row.model_3d_url as string])
+      );
+    },
+    enabled: !!id,
+    staleTime: 60_000,
   });
 
   const { data: reviewsData, isLoading: isLoadingReviews } = useQuery({
@@ -203,7 +230,44 @@ export default function ProductDetail() {
     product?.variants?.[0];
 
   const selectedVariant = currentVariant;
+  const activeModelUrl: string | null =
+    (selectedVariant as any)?.model3dUrl ||
+    (selectedVariant as any)?.model_3d_url ||
+    (selectedVariant?.id ? variantModelsMap?.[selectedVariant.id] : null) ||
+    null;
   const isCurrentVariantOutOfStock = ((selectedVariant as any)?.inventory_count ?? (selectedVariant as any)?.stock_quantity ?? (selectedVariant as any)?.stockQuantity ?? (selectedVariant as any)?.total_inventory ?? 1) <= 0;
+
+  useEffect(() => {
+    if (!activeModelUrl) {
+      setShow3DView(false);
+    }
+  }, [activeModelUrl]);
+
+  // Automatically open lens configurator when arriving from VTO "Buy Now"
+  useEffect(() => {
+    if (isLoading || !currentVariant || hasAutoOpenedLensRef.current) return;
+    const wantsLensSelector =
+      searchParams.get('openLensSelector') === 'true' ||
+      Boolean((location.state as { openLensSelector?: boolean } | null)?.openLensSelector);
+
+    if (!wantsLensSelector) return;
+
+    hasAutoOpenedLensRef.current = true;
+    if (!isCurrentVariantOutOfStock) {
+      setShowConfigurator(true);
+    }
+
+    if (searchParams.has('openLensSelector')) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete('openLensSelector');
+          return next;
+        },
+        { replace: true }
+      );
+    }
+  }, [isLoading, currentVariant, isCurrentVariantOutOfStock, searchParams, location.state, setSearchParams]);
 
   const primaryImage =
     currentVariant?.images?.find((img: any) => img.isPrimary)?.imageUrl ||
@@ -271,7 +335,7 @@ export default function ProductDetail() {
     try {
       if (isWishlisted) {
         const existing = wishlistIds.find((item: any) => item.variant_id === currentVariant.id);
-        
+
         if (existing) {
           const { error } = await supabase
             .from('wishlists')
@@ -280,10 +344,10 @@ export default function ProductDetail() {
           if (error) throw error;
         }
 
-        queryClient.setQueryData(['wishlistIds', user.id], (old: any) => 
+        queryClient.setQueryData(['wishlistIds', user.id], (old: any) =>
           old ? old.filter((item: any) => item.variant_id !== currentVariant.id) : []
         );
-        
+
         queryClient.invalidateQueries({ queryKey: ['wishlistIds'] });
         queryClient.invalidateQueries({ queryKey: ['wishlist'] });
         toast.success('Removed from wishlist', {
@@ -300,11 +364,11 @@ export default function ProductDetail() {
           user_id: user.id,
           variant_id: currentVariant.id,
         });
-        
+
         if (error && error.code !== '23505') {
           throw error;
         }
-        
+
         if (!error || error.code === '23505') {
           queryClient.setQueryData(['wishlistIds', user.id], (old: any) => {
             if (!old) return [{ id: 'temp', variant_id: currentVariant.id }];
@@ -314,7 +378,7 @@ export default function ProductDetail() {
             return old;
           });
         }
-        
+
         queryClient.invalidateQueries({ queryKey: ['wishlistIds'] });
         queryClient.invalidateQueries({ queryKey: ['wishlist'] });
 
@@ -524,11 +588,10 @@ export default function ProductDetail() {
             </button>
             <button
               onClick={handleWishlistToggle}
-              className={`w-9 h-9 flex items-center justify-center rounded-full border transition-all active:scale-95 ${
-                isWishlisted
+              className={`w-9 h-9 flex items-center justify-center rounded-full border transition-all active:scale-95 ${isWishlisted
                   ? 'border-[#3B0B24] bg-[#3B0B24] text-white shadow-sm'
                   : 'border-neutral-200 bg-white text-neutral-600'
-              }`}
+                }`}
               aria-label="Wishlist"
             >
               <Heart className={`w-4 h-4 ${isWishlisted ? 'fill-white' : ''}`} />
@@ -545,51 +608,81 @@ export default function ProductDetail() {
 
         {/* Left Side: Image Gallery & Mobile Configuration (7 Columns) */}
         <div className="lg:col-span-7">
-          {/* MOBILE CAROUSEL: Hidden on Desktop (lg:hidden) */}
+          {/* MOBILE CAROUSEL / 3D VIEW: Hidden on Desktop (lg:hidden) */}
           <div className="block lg:hidden px-4">
-            <div
-              ref={carouselRef}
-              onScroll={handleCarouselScroll}
-              className="flex w-full overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar rounded-2xl bg-white border border-neutral-100 shadow-sm aspect-[4/3] max-h-[300px]"
-            >
-              {images.length > 0 ? (
-                images.map((imgUrl: string, idx: number) => (
-                  <div
-                    key={idx}
-                    className="min-w-full h-full flex-shrink-0 snap-center flex items-center justify-center p-3"
+            {show3DView && activeModelUrl ? (
+              <div className="relative w-full rounded-2xl bg-[#f8f9fa] border border-neutral-100 shadow-sm aspect-[4/3] max-h-[300px] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShow3DView(false)}
+                  className="absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1.5 text-xs font-semibold text-[#3B0B24] shadow-sm border border-neutral-200 backdrop-blur-sm hover:bg-white transition-colors"
+                >
+                  <span>&larr; Back to Photos</span>
+                </button>
+                <Suspense
+                  fallback={
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-neutral-500">
+                      <div className="w-7 h-7 border-2 border-[#3B0B24]/20 border-t-[#3B0B24] rounded-full animate-spin" />
+                      <span className="text-xs font-medium">Loading 3D model...</span>
+                    </div>
+                  }
+                >
+                  <ModelErrorBoundary
+                    key={activeModelUrl}
+                    modelUrl={activeModelUrl}
+                    onBack={() => setShow3DView(false)}
+                    backLabel="Back to Photos"
                   >
-                    <img
-                      src={imgUrl}
-                      alt={`${(product as any).product_name || product.productName} view ${idx + 1}`}
-                      className="max-w-full max-h-full w-auto h-auto object-contain pointer-events-none select-none"
-                      loading="eager"
-                    />
-                  </div>
-                ))
-              ) : (
-                <div className="min-w-full h-full flex-shrink-0 snap-center flex items-center justify-center p-3">
-                  <div className="w-full h-full flex flex-col items-center justify-center bg-neutral-50 text-neutral-400 p-4 border border-dashed border-neutral-200 rounded-xl">
-                    <Glasses className="w-10 h-10 stroke-1 mb-1 text-neutral-300" />
-                    <span className="text-xs font-medium text-neutral-500 text-center">{product.productName || 'Spectacle Frame'}</span>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Dots Indicator */}
-            {images.length > 1 && (
-              <div className="flex items-center justify-center gap-1.5 mt-3">
-                {images.map((_: any, idx: number) => (
-                  <span
-                    key={idx}
-                    className={`transition-all duration-300 rounded-full h-1.5 ${
-                      activeImageIndex === idx
-                        ? 'w-5 bg-[#3B0B24]'
-                        : 'w-1.5 bg-neutral-300'
-                    }`}
-                  />
-                ))}
+                    <Product3DViewer modelUrl={activeModelUrl} />
+                  </ModelErrorBoundary>
+                </Suspense>
               </div>
+            ) : (
+              <>
+                <div
+                  ref={carouselRef}
+                  onScroll={handleCarouselScroll}
+                  className="flex w-full overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar rounded-2xl bg-white border border-neutral-100 shadow-sm aspect-[4/3] max-h-[300px]"
+                >
+                  {images.length > 0 ? (
+                    images.map((imgUrl: string, idx: number) => (
+                      <div
+                        key={idx}
+                        className="min-w-full h-full flex-shrink-0 snap-center flex items-center justify-center p-3"
+                      >
+                        <img
+                          src={imgUrl}
+                          alt={`${(product as any).product_name || product.productName} view ${idx + 1}`}
+                          className="max-w-full max-h-full w-auto h-auto object-contain pointer-events-none select-none"
+                          loading="eager"
+                        />
+                      </div>
+                    ))
+                  ) : (
+                    <div className="min-w-full h-full flex-shrink-0 snap-center flex items-center justify-center p-3">
+                      <div className="w-full h-full flex flex-col items-center justify-center bg-neutral-50 text-neutral-400 p-4 border border-dashed border-neutral-200 rounded-xl">
+                        <Glasses className="w-10 h-10 stroke-1 mb-1 text-neutral-300" />
+                        <span className="text-xs font-medium text-neutral-500 text-center">{product.productName || 'Spectacle Frame'}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Dots Indicator */}
+                {images.length > 1 && (
+                  <div className="flex items-center justify-center gap-1.5 mt-3">
+                    {images.map((_: any, idx: number) => (
+                      <span
+                        key={idx}
+                        className={`transition-all duration-300 rounded-full h-1.5 ${activeImageIndex === idx
+                            ? 'w-5 bg-[#3B0B24]'
+                            : 'w-1.5 bg-neutral-300'
+                          }`}
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </div>
 
@@ -606,18 +699,49 @@ export default function ProductDetail() {
               </button>
 
               {/* 360 View */}
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-neutral-100 bg-neutral-50/80 text-[11px] font-medium text-neutral-500 whitespace-nowrap">
-                <RotateCcw className="w-3.5 h-3.5 text-neutral-400" />
-                <span>360° View</span>
-                <span className="text-[9px] bg-neutral-200/80 text-neutral-600 px-1.5 py-0.2 rounded-full font-bold">SOON</span>
-              </div>
+              {activeModelUrl ? (
+                <button
+                  type="button"
+                  onClick={() => setShow3DView((prev) => !prev)}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-medium whitespace-nowrap transition-colors ${show3DView
+                      ? 'border-[#3B0B24] bg-[#3B0B24] text-white'
+                      : 'border-neutral-200 bg-white text-[#3D0324] active:bg-neutral-50'
+                    }`}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{show3DView ? 'Back to Photos' : '360° View'}</span>
+                </button>
+              ) : (
+                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-neutral-100 bg-neutral-50/80 text-[11px] font-medium text-neutral-500 whitespace-nowrap">
+                  <RotateCcw className="w-3.5 h-3.5 text-neutral-400" />
+                  <span>360° View</span>
+                  <span className="text-[9px] bg-neutral-200/80 text-neutral-600 px-1.5 py-0.2 rounded-full font-bold">SOON</span>
+                </div>
+              )}
 
               {/* Virtual Try-On */}
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-neutral-100 bg-neutral-50/80 text-[11px] font-medium text-neutral-500 whitespace-nowrap">
-                <Eye className="w-3.5 h-3.5 text-neutral-400" />
-                <span>Virtual Try-On</span>
-                <span className="text-[9px] bg-neutral-200/80 text-neutral-600 px-1.5 py-0.2 rounded-full font-bold">SOON</span>
-              </div>
+              {activeModelUrl ? (
+                <Link
+                  to={selectedVariant?.id ? `/virtual-try-on?variantId=${selectedVariant.id}` : '/virtual-try-on'}
+                  state={{
+                    modelUrl: activeModelUrl,
+                    productId: product.id,
+                    productName: product.productName,
+                    colorName: selectedVariant?.color,
+                    variantColor: selectedVariant?.color,
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-neutral-200 bg-white text-[11px] font-medium text-[#3D0324] whitespace-nowrap active:bg-neutral-50"
+                >
+                  <Eye className="w-3.5 h-3.5 text-[#5A0A2B]" />
+                  <span>Virtual Try-On</span>
+                </Link>
+              ) : (
+                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-neutral-100 bg-neutral-50/80 text-[11px] font-medium text-neutral-500 whitespace-nowrap">
+                  <Eye className="w-3.5 h-3.5 text-neutral-400" />
+                  <span>Virtual Try-On</span>
+                  <span className="text-[9px] bg-neutral-200/80 text-neutral-600 px-1.5 py-0.2 rounded-full font-bold">SOON</span>
+                </div>
+              )}
 
               {/* Nearby Stores */}
               <Link
@@ -668,9 +792,8 @@ export default function ProductDetail() {
                       key={v.id}
                       type="button"
                       onClick={() => handleSelectVariant(v)}
-                      className={`w-7 h-7 rounded-full relative flex items-center justify-center transition-all ${
-                        isSelected ? 'ring-2 ring-offset-2 ring-[#3B0B24] scale-105' : 'hover:scale-105'
-                      }`}
+                      className={`w-7 h-7 rounded-full relative flex items-center justify-center transition-all ${isSelected ? 'ring-2 ring-offset-2 ring-[#3B0B24] scale-105' : 'hover:scale-105'
+                        }`}
                     >
                       <span
                         className="w-full h-full rounded-full border border-black/15 shadow-inner"
@@ -694,8 +817,8 @@ export default function ProductDetail() {
               </div>
               <div className="flex items-center gap-2">
                 {['S', 'M', 'L'].map((sz) => {
-                  const matchingVariant = product.variants?.find((v: any) => 
-                    (v.frame_size_category || '').toUpperCase() === sz || 
+                  const matchingVariant = product.variants?.find((v: any) =>
+                    (v.frame_size_category || '').toUpperCase() === sz ||
                     (v.frame_size || '').toUpperCase().includes(sz) ||
                     (v.frameSize || '').toUpperCase().includes(sz)
                   );
@@ -711,13 +834,12 @@ export default function ProductDetail() {
                       type="button"
                       onClick={() => matchingVariant && handleSelectVariant(matchingVariant)}
                       disabled={!matchingVariant}
-                      className={`w-10 h-10 rounded-xl text-xs font-bold transition-all flex items-center justify-center ${
-                        isSelected
+                      className={`w-10 h-10 rounded-xl text-xs font-bold transition-all flex items-center justify-center ${isSelected
                           ? 'bg-[#3B0B24] text-white shadow-sm ring-2 ring-[#3B0B24]/20'
                           : matchingVariant
-                          ? 'bg-neutral-100 text-neutral-800 hover:bg-neutral-200 border border-neutral-200'
-                          : 'bg-neutral-50 text-neutral-300 border border-neutral-100 cursor-not-allowed line-through'
-                      }`}
+                            ? 'bg-neutral-100 text-neutral-800 hover:bg-neutral-200 border border-neutral-200'
+                            : 'bg-neutral-50 text-neutral-300 border border-neutral-100 cursor-not-allowed line-through'
+                        }`}
                     >
                       {sz}
                     </button>
@@ -758,11 +880,10 @@ export default function ProductDetail() {
 
               {/* Pincode response alerts */}
               {pincodeStatus.checked && (
-                <div className={`mt-2.5 p-3 rounded-xl text-xs space-y-0.5 ${
-                  pincodeStatus.serviceable 
-                    ? 'bg-emerald-50 border border-emerald-200 text-emerald-900' 
+                <div className={`mt-2.5 p-3 rounded-xl text-xs space-y-0.5 ${pincodeStatus.serviceable
+                    ? 'bg-emerald-50 border border-emerald-200 text-emerald-900'
                     : 'bg-rose-50 border border-rose-200 text-rose-800'
-                }`}>
+                  }`}>
                   <p className="font-semibold">{pincodeStatus.message}</p>
                   {pincodeStatus.serviceable && (
                     <p className="text-[11px] text-emerald-700">
@@ -825,11 +946,10 @@ export default function ProductDetail() {
                     <button
                       key={idx}
                       onClick={() => setSelectedImage(imgUrl)}
-                      className={`aspect-square rounded-xl border p-1 transition-all overflow-hidden ${
-                        isActive
+                      className={`aspect-square rounded-xl border p-1 transition-all overflow-hidden ${isActive
                           ? 'border-[#3B0B24] ring-2 ring-[#3B0B24]/10 shadow-sm'
                           : 'border-neutral-200 hover:border-neutral-300 opacity-70 hover:opacity-100'
-                      }`}
+                        }`}
                     >
                       <img src={imgUrl} alt="" className="w-full h-full object-contain" />
                     </button>
@@ -840,7 +960,10 @@ export default function ProductDetail() {
 
             {/* Desktop main display */}
             <div className="flex-1 flex flex-col gap-6">
-              <div className="aspect-[4/3] w-full overflow-hidden rounded-2xl bg-white p-6 border border-neutral-100 relative shadow-sm flex items-center justify-center">
+              <div
+                className={`aspect-[4/3] w-full overflow-hidden rounded-2xl border border-neutral-100 relative shadow-sm flex items-center justify-center ${show3DView && activeModelUrl ? 'bg-[#f8f9fa]' : 'bg-white p-6'
+                  }`}
+              >
                 {/* Rating Pill */}
                 {reviewCount > 0 && (
                   <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-sm border border-neutral-200 shadow-sm rounded-full px-3 py-1 flex items-center gap-1 z-10">
@@ -854,7 +977,34 @@ export default function ProductDetail() {
                   </div>
                 )}
 
-                {selectedImage && !imageError ? (
+                {show3DView && activeModelUrl ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShow3DView(false)}
+                      className="absolute top-4 left-4 z-10 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-[#3D0324] shadow-sm border border-neutral-200 backdrop-blur-sm hover:bg-white hover:border-[#3D0324] transition-all"
+                    >
+                      <span>&larr; Back to Photos</span>
+                    </button>
+                    <Suspense
+                      fallback={
+                        <div className="w-full h-full min-h-[420px] flex flex-col items-center justify-center gap-3 text-neutral-500">
+                          <div className="w-8 h-8 border-2 border-[#3B0B24]/20 border-t-[#3B0B24] rounded-full animate-spin" />
+                          <span className="text-xs font-medium">Loading 3D viewer...</span>
+                        </div>
+                      }
+                    >
+                      <ModelErrorBoundary
+                        key={activeModelUrl}
+                        modelUrl={activeModelUrl}
+                        onBack={() => setShow3DView(false)}
+                        backLabel="Back to Photos"
+                      >
+                        <Product3DViewer modelUrl={activeModelUrl} />
+                      </ModelErrorBoundary>
+                    </Suspense>
+                  </>
+                ) : selectedImage && !imageError ? (
                   <img
                     src={selectedImage}
                     alt={product.productName}
@@ -871,22 +1021,53 @@ export default function ProductDetail() {
 
               {/* Action Chips */}
               <div className="flex flex-wrap gap-3">
-                <button 
+                <button
                   onClick={scrollToSimilar}
                   className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all"
                 >
                   <Sparkles className="w-4 h-4 text-[#A3702C]" /> Similar
                 </button>
-                <div className="flex items-center gap-2 px-3.5 py-2 rounded-full border border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-400 cursor-not-allowed select-none">
-                  <Maximize className="w-3.5 h-3.5 text-neutral-400" />
-                  <span>360° View</span>
-                  <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-full bg-neutral-200 text-neutral-600">Coming Soon</span>
-                </div>
-                <div className="flex items-center gap-2 px-3.5 py-2 rounded-full border border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-400 cursor-not-allowed select-none">
-                  <Eye className="w-3.5 h-3.5 text-neutral-400" />
-                  <span>Virtual Try-On</span>
-                  <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-full bg-[#5A0A2B]/10 text-[#5A0A2B]">Coming Soon</span>
-                </div>
+                {activeModelUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => setShow3DView((prev) => !prev)}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-full border text-sm font-medium transition-all ${show3DView
+                        ? 'border-[#3D0324] bg-[#3D0324] text-white shadow-sm'
+                        : 'border-neutral-200 bg-white text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324]'
+                      }`}
+                  >
+                    <Maximize className="w-4 h-4" />
+                    <span>{show3DView ? 'Back to Photos' : '360° View'}</span>
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2 px-3.5 py-2 rounded-full border border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-400 cursor-not-allowed select-none">
+                    <Maximize className="w-3.5 h-3.5 text-neutral-400" />
+                    <span>360° View</span>
+                    <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-full bg-neutral-200 text-neutral-600">Coming Soon</span>
+                  </div>
+                )}
+                {activeModelUrl ? (
+                  <Link
+                    to={selectedVariant?.id ? `/virtual-try-on?variantId=${selectedVariant.id}` : '/virtual-try-on'}
+                    state={{
+                      modelUrl: activeModelUrl,
+                      productId: product.id,
+                      productName: product.productName,
+                      colorName: selectedVariant?.color,
+                      variantColor: selectedVariant?.color,
+                    }}
+                    className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all"
+                  >
+                    <Eye className="w-4 h-4 text-[#5A0A2B]" />
+                    <span>Virtual Try-On</span>
+                  </Link>
+                ) : (
+                  <div className="flex items-center gap-2 px-3.5 py-2 rounded-full border border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-400 cursor-not-allowed select-none">
+                    <Eye className="w-3.5 h-3.5 text-neutral-400" />
+                    <span>Virtual Try-On</span>
+                    <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded-full bg-[#5A0A2B]/10 text-[#5A0A2B]">Coming Soon</span>
+                  </div>
+                )}
                 <Link to="/stores" className="flex items-center gap-2 px-4 py-2 rounded-full border border-neutral-200 bg-white text-sm font-medium text-[#3D0324] hover:bg-neutral-50 hover:border-[#3D0324] transition-all">
                   <MapPin className="w-4 h-4" /> Nearby Stores
                 </Link>
@@ -982,11 +1163,10 @@ export default function ProductDetail() {
                       <button
                         key={variant.id}
                         onClick={() => handleSelectVariant(variant)}
-                        className={`w-8 h-8 rounded-full transition-all relative ${
-                          currentVariant?.id === variant.id
+                        className={`w-8 h-8 rounded-full transition-all relative ${currentVariant?.id === variant.id
                             ? 'ring-2 ring-offset-2 ring-[#5A0A2B] scale-110'
                             : 'border border-neutral-200 hover:border-neutral-400'
-                        } ${isVariantOutOfStock ? 'opacity-50' : ''}`}
+                          } ${isVariantOutOfStock ? 'opacity-50' : ''}`}
                         style={getSwatchStyle(variant.color)}
                         title={`${variant.color}${isVariantOutOfStock ? ' (Out of Stock)' : ''}`}
                       >
@@ -1009,8 +1189,8 @@ export default function ProductDetail() {
               </div>
               <div className="flex items-center gap-2">
                 {['S', 'M', 'L'].map((sz) => {
-                  const matchingVariant = product.variants?.find((v: any) => 
-                    (v.frame_size_category || '').toUpperCase() === sz || 
+                  const matchingVariant = product.variants?.find((v: any) =>
+                    (v.frame_size_category || '').toUpperCase() === sz ||
                     (v.frame_size || '').toUpperCase().includes(sz) ||
                     (v.frameSize || '').toUpperCase().includes(sz)
                   );
@@ -1026,13 +1206,12 @@ export default function ProductDetail() {
                       type="button"
                       onClick={() => matchingVariant && handleSelectVariant(matchingVariant)}
                       disabled={!matchingVariant}
-                      className={`w-12 h-12 rounded-xl text-xs font-bold transition-all flex items-center justify-center ${
-                        isSelected
+                      className={`w-12 h-12 rounded-xl text-xs font-bold transition-all flex items-center justify-center ${isSelected
                           ? 'bg-[#3B0B24] text-white shadow-sm ring-2 ring-[#3B0B24]/20'
                           : matchingVariant
-                          ? 'bg-neutral-100 text-neutral-800 hover:bg-neutral-200 border border-neutral-200'
-                          : 'bg-neutral-50 text-neutral-300 border border-neutral-100 cursor-not-allowed line-through'
-                      }`}
+                            ? 'bg-neutral-100 text-neutral-800 hover:bg-neutral-200 border border-neutral-200'
+                            : 'bg-neutral-50 text-neutral-300 border border-neutral-100 cursor-not-allowed line-through'
+                        }`}
                     >
                       {sz}
                     </button>
@@ -1040,7 +1219,8 @@ export default function ProductDetail() {
                 })}
               </div>
             </div>
-            {/* Delivery Details */}
+
+            {/* Delivery Details */}
             <div className="flex flex-col gap-3 mt-2">
               <h3 className="text-sm font-bold text-neutral-900">Delivery Details</h3>
               <div className="flex gap-2">
@@ -1327,7 +1507,7 @@ export default function ProductDetail() {
       {/* Cross-Selling (Similar Products) */}
       <div id="similar-products-section" className="mt-20 pt-10 border-t border-neutral-200 px-4 lg:px-0">
         <h2 className="font-display text-2xl font-bold text-neutral-900 mb-8 text-center">You May Also Like</h2>
-        
+
         {isLoadingSimilar ? (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 animate-pulse">
             {[1, 2, 3, 4].map(i => (
@@ -1342,10 +1522,10 @@ export default function ProductDetail() {
         ) : (similarProducts && similarProducts.length > 0) ? (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
             {similarProducts.map((similarProduct) => (
-              <ProductCard 
-                key={similarProduct.id} 
-                product={similarProduct} 
-                view="grid" 
+              <ProductCard
+                key={similarProduct.id}
+                product={similarProduct}
+                view="grid"
               />
             ))}
           </div>
@@ -1400,11 +1580,10 @@ export default function ProductDetail() {
                       className="p-1 hover:scale-110 transition-transform"
                     >
                       <Star
-                        className={`w-6 h-6 ${
-                          star <= reviewRating
+                        className={`w-6 h-6 ${star <= reviewRating
                             ? 'fill-[#D4AF37] text-[#D4AF37]'
                             : 'text-neutral-300'
-                        }`}
+                          }`}
                       />
                     </button>
                   ))}

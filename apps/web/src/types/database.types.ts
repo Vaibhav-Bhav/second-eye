@@ -1,4 +1,4 @@
-﻿export type Json =
+export type Json =
   | string
   | number
   | boolean
@@ -1060,6 +1060,7 @@ export type Database = {
           frame_size: string | null
           id: string
           is_active: boolean
+          model_3d_url: string | null
           mrp: number
           product_id: string
           review_count: number
@@ -1076,6 +1077,7 @@ export type Database = {
           frame_size?: string | null
           id?: string
           is_active?: boolean
+          model_3d_url?: string | null
           mrp?: number
           product_id: string
           review_count?: number
@@ -1092,6 +1094,7 @@ export type Database = {
           frame_size?: string | null
           id?: string
           is_active?: boolean
+          model_3d_url?: string | null
           mrp?: number
           product_id?: string
           review_count?: number

@@ -103,6 +103,66 @@ export class StorageService {
   }
 
   /**
+   * Upload an optimized 3D .glb model for a product variant to R2 under
+   * models-3d/<sanitizedSku>.glb with long-lived immutable caching, returning
+   * the public URL with a ?v=<timestamp> cache-buster.
+   */
+  public static async uploadVariantModel3D(buffer: Buffer, sku: string): Promise<string> {
+    const sanitizedSku =
+      (sku || 'model')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'model';
+
+    const key = `models-3d/${sanitizedSku}.glb`;
+
+    await r2Client.send(
+      new PutObjectCommand({
+        Bucket: process.env.R2_BUCKET_NAME,
+        Key: key,
+        Body: buffer,
+        ContentType: 'model/gltf-binary',
+        CacheControl: 'public, max-age=31536000, immutable',
+      })
+    );
+
+    const publicDomain = (process.env.R2_PUBLIC_DOMAIN || 'https://assets.secondeye.in').replace(/\/+$/, '');
+    return `${publicDomain}/${key}?v=${Date.now()}`;
+  }
+
+  /**
+   * Delete a variant 3D model from R2 by public URL or key (stripping ?v=...).
+   */
+  public static async deleteVariantModel3D(publicUrl: string): Promise<void> {
+    if (!publicUrl) return;
+    let key = publicUrl.split('?')[0];
+    try {
+      if (key.startsWith('http://') || key.startsWith('https://')) {
+        const parsed = new URL(key);
+        key = parsed.pathname.replace(/^\/+/, '');
+      } else {
+        const publicDomain = (process.env.R2_PUBLIC_DOMAIN || 'https://assets.secondeye.in').replace(/\/+$/, '');
+        if (publicDomain && key.startsWith(publicDomain)) {
+          key = key.slice(publicDomain.length).replace(/^\/+/, '');
+        }
+      }
+    } catch {
+      // fallback to raw key
+    }
+
+    key = key.replace(/^\/+/, '');
+    if (!key.startsWith('models-3d/')) return;
+
+    await r2Client.send(
+      new DeleteObjectCommand({
+        Bucket: process.env.R2_BUCKET_NAME,
+        Key: key,
+      })
+    );
+  }
+
+  /**
    * Delete object from R2 by key or full URL
    */
   public static async deleteFile(fileUrlOrKey: string): Promise<void> {

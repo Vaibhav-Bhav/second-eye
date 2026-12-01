@@ -66,7 +66,7 @@ const LANDMARKS = {
 // Tunables
 // ---------------------------------------------------------------------------
 /** Typical span of a frame (lens + bridge + a bit of temple flare) vs raw PD. */
-export const DEFAULT_FRAME_TO_PD_RATIO = 2.15;
+export const DEFAULT_FRAME_TO_PD_RATIO = 2.30;
 /** How far below the nose-bridge anchor the frame's vertical center sits, as a
  *  fraction of the frame's rendered height. Glasses sit on the nose, not at brow level. */
 export const VERTICAL_OFFSET_RATIO = 0.12;
@@ -307,13 +307,12 @@ export interface Transform3D {
    */
   rotationMatrix: number[] | null;
   /**
-   * Normalized interocular (iris-to-iris) distance, as a fraction of frame
-   * width - NOT a final scale value. GlassesModel.tsx converts this into a
-   * world-space scale using the model's own measured bounding-box width,
-   * so a differently-authored .glb sizes correctly without retuning a
-   * magic number per file.
+   * Target glasses width as a fraction of the visible canvas width (0..1+).
+   * GlassesModel.tsx multiplies `scale[0] * viewport.width` so a 1-unit
+   * normalized .glb matches the wearer's real face width on any screen size.
    */
   scale: [number, number, number];
+  /** Aspect- & crop-corrected IPD as a fraction of visible viewport width. */
   interocularDistance?: number;
   visible: boolean;
 }
@@ -364,70 +363,60 @@ function correctForObjectCoverCrop(
 export function compute3DGlassesTransform(
   landmarks: LandmarkPoint[],
   matrix?: Matrix,
-  baseScale: number = 1.5,
+  frameToPdRatio: number = DEFAULT_FRAME_TO_PD_RATIO, // 2.30
   frameGeometry?: VideoFrameGeometry
 ): Transform3D {
   if (!landmarks || landmarks.length < 478) {
     return {
       position: [0, 0, 0],
       rotationMatrix: null,
-      scale: [baseScale, baseScale, baseScale],
+      scale: [1, 1, 1],
+      interocularDistance: 0,
       visible: false,
     };
   }
 
-  // --- 1. POSITION ---
+  // --- 1. POSITION (NDC [-1, 1] in visible viewport) ---
   const bridge = landmarks[LANDMARKS.noseBridge];
-
-  // Correct for object-fit: cover cropping the raw video before doing
-  // anything else with this point.
-  const visiblePoint = correctForObjectCoverCrop(bridge.x, bridge.y, frameGeometry);
-
+  const visibleBridge = correctForObjectCoverCrop(bridge.x, bridge.y, frameGeometry);
   // NOTE: no manual horizontal mirroring here. <VtoCanvas> already mirrors
-  // the entire 3D render with CSS `scaleX(-1)`, exactly like <WebcamFeed>
-  // mirrors the video - that alone is sufficient. The previous code ALSO
-  // negated posX here, which double-mirrors the X axis: the two flips only
-  // cancel out to the correct result at dead-centre, and increasingly
-  // disagree the further off-centre (or the more the head turns) the face
-  // is. That was the root cause of the drifting/flipping.
-  const posX = (visiblePoint.x - 0.5) * 2;
-
-  // Y still needs inverting - this is unrelated to mirroring. Image-space Y
-  // grows downward; three.js world-space Y grows upward. Keep this as is.
-  const posY = -((visiblePoint.y - 0.5) * 2);
+  // the entire 3D render with CSS `scaleX(-1)`, matching <WebcamFeed>.
+  const posX = (visibleBridge.x - 0.5) * 2;
+  const posY = -((visibleBridge.y - 0.5) * 2);
   const posZ = 0;
 
-  // --- 2. SCALE ---
-  // Unchanged - a distance between two points on the same (un-cropped, raw)
-  // frame is mirror-invariant, so this was never affected by the position
-  // bug above.
-  const leftIris = landmarks[LANDMARKS.leftIris];
-  const rightIris = landmarks[LANDMARKS.rightIris];
-  const dx = rightIris.x - leftIris.x;
-  const dy = rightIris.y - leftIris.y;
-  const ipd = Math.sqrt(dx * dx + dy * dy);
-  const dynamicScale = (ipd / 0.1) * baseScale;
+  // --- 2. SCALE (aspect- & crop-corrected IPD as fraction of visible viewport width) ---
+  const leftVis = correctForObjectCoverCrop(
+    landmarks[LANDMARKS.leftIris].x,
+    landmarks[LANDMARKS.leftIris].y,
+    frameGeometry
+  );
+  const rightVis = correctForObjectCoverCrop(
+    landmarks[LANDMARKS.rightIris].x,
+    landmarks[LANDMARKS.rightIris].y,
+    frameGeometry
+  );
+
+  const displayAspect =
+    frameGeometry && frameGeometry.displayWidth > 0 && frameGeometry.displayHeight > 0
+      ? frameGeometry.displayHeight / frameGeometry.displayWidth
+      : 1;
+
+  const dx = rightVis.x - leftVis.x;
+  const dy = (rightVis.y - leftVis.y) * displayAspect;
+  const visibleIpdWidthFraction = Math.hypot(dx, dy);
+
+  // Target width as a fraction of the visible canvas width (0..1+)
+  const targetWidthFraction = visibleIpdWidthFraction * frameToPdRatio;
 
   // --- 3. ROTATION ---
-  // Previously computed by hand from 2D trig on a couple of landmarks. That
-  // had two problems: the pitch term used a raw image-space distance, which
-  // changes with how close the face is to the camera even with zero actual
-  // head tilt; and lerping three independent Euler angles in GlassesModel
-  // doesn't produce a mathematically valid intermediate rotation, which is
-  // almost certainly what caused the gimbal-lock/360-spin issue that made
-  // Matrix4 get abandoned last time.
-  //
-  // MediaPipe already computes a correct head-pose rotation for you - that
-  // is what `outputFacialTransformationMatrixes: true` is for. Passing the
-  // raw matrix straight through and decomposing it into a quaternion in
-  // GlassesModel.tsx (then SLERPing it) has no gimbal lock and is the
-  // mathematically correct way to interpolate a rotation.
-  const rotationMatrix = matrix ? matrix.data : null;
+  const rotationMatrix = matrix ? Array.from(matrix.data) : null;
 
   return {
     position: [posX, posY, posZ],
     rotationMatrix,
-    scale: [dynamicScale, dynamicScale, dynamicScale],
+    scale: [targetWidthFraction, targetWidthFraction, targetWidthFraction],
+    interocularDistance: visibleIpdWidthFraction,
     visible: true,
   };
 }

@@ -50,6 +50,7 @@ export const productVariantSchema = z.object({
   sellingPrice: z.number().nonnegative(),
   mrp: z.number().nonnegative(),
   weight: z.number().optional(),
+  model3dUrl: z.string().optional().nullable(),
 }).refine((data) => data.mrp >= data.sellingPrice, {
   message: 'MRP must be greater than or equal to selling price',
   path: ['mrp'],

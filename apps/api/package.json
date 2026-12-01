@@ -11,6 +11,9 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1147.0",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@google/genai": "^2.24.0",
     "@secondeye/config": "*",
     "@secondeye/types": "*",
@@ -28,6 +31,7 @@
     "puppeteer": "^25.12.0",
     "razorpay": "^2.9.4",
     "resend": "^6.30.0",
+    "sharp": "^0.35.6",
     "xlsx": "^0.18.5",
     "zod": "^3.23.8"
   },

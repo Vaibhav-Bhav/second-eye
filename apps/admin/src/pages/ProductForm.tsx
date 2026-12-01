@@ -48,6 +48,7 @@ interface VariantRow {
   mrp: number;
   weight: number | undefined;
   barcode: string;
+  model3dUrl?: string;
   display_order?: number;
   images?: ImageItem[];
   isUploading?: boolean;
@@ -175,7 +176,7 @@ export default function ProductForm() {
 
   // Variants managed separately (not part of productSchema)
   const [variants, setVariants] = useState<VariantRow[]>([
-    { color: '', frameSize: '', sku: '', sellingPrice: 0, mrp: 0, weight: undefined, barcode: '', images: [] },
+    { color: '', frameSize: '', sku: '', sellingPrice: 0, mrp: 0, weight: undefined, barcode: '', model3dUrl: '', images: [] },
   ]);
 
   // Populate variants when editing
@@ -194,6 +195,7 @@ export default function ProductForm() {
           mrp: v.mrp,
           weight: v.weight,
           barcode: v.barcode ?? '',
+          model3dUrl: v.model3dUrl ?? v.model_3d_url ?? '',
           display_order: (v as any).display_order ?? (v as any).displayOrder ?? 0,
           images: v.images?.map((img: any, i: number) => ({
             id: (img.id && isUuid(img.id)) ? img.id : crypto.randomUUID(),
@@ -236,7 +238,12 @@ export default function ProductForm() {
             displayOrder: img.displayOrder ?? (iIdx + 1)
           };
         });
-        return { ...v, display_order: vIdx, images: cleanImages };
+        return {
+          ...v,
+          model3dUrl: v.model3dUrl?.trim() || null,
+          display_order: vIdx,
+          images: cleanImages,
+        };
       });
 
       const selectedRate = Number(data.gstRate ?? (data as any).gst_rate ?? 5);
@@ -301,7 +308,7 @@ export default function ProductForm() {
   const addVariant = () => {
     setVariants((prev) => [
       ...prev,
-      { color: '', frameSize: '', sku: '', sellingPrice: 0, mrp: 0, weight: undefined, barcode: '', images: [] },
+      { color: '', frameSize: '', sku: '', sellingPrice: 0, mrp: 0, weight: undefined, barcode: '', model3dUrl: '', images: [] },
     ]);
   };
 
@@ -596,6 +603,27 @@ export default function ProductForm() {
                       onChange={(e) => updateVariant(index, 'barcode', e.target.value)}
                     />
                   </div>
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-medium text-neutral-600">
+                      3D Model URL (.glb) <span className="text-neutral-600/50">(optional — enables 360° View &amp; Virtual Try-On)</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/models-3d')}
+                      className="text-xs font-medium text-primary hover:underline"
+                    >
+                      Manage in 3D Models →
+                    </button>
+                  </div>
+                  <input
+                    type="url"
+                    className="input text-sm font-mono"
+                    value={variant.model3dUrl ?? ''}
+                    onChange={(e) => updateVariant(index, 'model3dUrl', e.target.value)}
+                    placeholder="https://assets.secondeye.in/models/frame-blue.glb"
+                  />
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="sm:col-span-2">

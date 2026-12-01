@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
-import { compute3DGlassesTransform, Transform3D } from '../components/ai/vtoMath';
+import {
+  compute3DGlassesTransform,
+  DEFAULT_FRAME_TO_PD_RATIO,
+  Transform3D,
+} from '../components/ai/vtoMath';
 
 export function useFaceTracking(videoRef: React.RefObject<HTMLVideoElement | null>) {
   const [isReady, setIsReady] = useState(false);
@@ -10,7 +14,8 @@ export function useFaceTracking(videoRef: React.RefObject<HTMLVideoElement | nul
   const trackingDataRef = useRef<Transform3D>({
     position: [0, 0, 0],
     rotationMatrix: null,
-    scale: [0.01, 0.01, 0.01],
+    scale: [1, 1, 1],
+    interocularDistance: 0,
     visible: false,
   });
 
@@ -73,7 +78,7 @@ export function useFaceTracking(videoRef: React.RefObject<HTMLVideoElement | nul
             const transform = compute3DGlassesTransform(
               result.faceLandmarks[0],
               matrix,
-              0.8,
+              DEFAULT_FRAME_TO_PD_RATIO,
               // Native camera resolution vs. how the <video> is actually
               // displayed (it's styled object-cover, w-full h-full) - lets
               // the math layer correct for whatever gets cropped off when

@@ -35,7 +35,7 @@ export default function ProductListing() {
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['products', searchParams.toString()],
     queryFn: async () => {
-      const params: Record<string, string> = {};
+      const params: Record<string, string> = { status: 'active' };
       searchParams.forEach((val, key) => {
         if (val) params[key] = val;
       });
@@ -64,11 +64,12 @@ export default function ProductListing() {
           brand: p.brandName || 'SecondEye',
           price,
           originalPrice,
+          mrp: originalPrice,
           discount,
           rating: Number(p.averageRating || p.average_rating || 0),
           reviewCount: Number(p.reviewCount || p.review_count || 0),
           frameWidth: firstVariant.frameSize || '135mm',
-          faceWidth: 'Medium',
+          faceWidth: firstVariant.fitSize || 'Medium',
           colors,
           category: p.categoryName || 'Eyeglasses',
           gender: p.gender || 'Unisex',

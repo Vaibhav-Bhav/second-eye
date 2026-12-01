@@ -1,37 +1,95 @@
-import { useState, lazy, Suspense, useEffect } from 'react';
-import { Link } from 'react-router';
+import { useState, lazy, Suspense, useEffect, useRef } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../lib/api-client';
 import type { Product, Category, Brand } from '@secondeye/types';
 import QrLabelModal, { type QrLabelItem } from '../components/products/QrLabelModal';
 
 const ExcelImport = lazy(() => import('../components/products/ExcelImport'));
+const PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
+
+interface ProductsApiResponse {
+  products: Product[];
+  total?: number;
+  pagination?: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+    hasMore: boolean;
+  };
+}
+
+function buildPageNumbers(currentPage: number, totalPages: number): Array<number | 'ellipsis'> {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const pages: Array<number | 'ellipsis'> = [1];
+  const left = Math.max(2, currentPage - 1);
+  const right = Math.min(totalPages - 1, currentPage + 1);
+
+  if (left > 2) pages.push('ellipsis');
+  for (let p = left; p <= right; p++) pages.push(p);
+  if (right < totalPages - 1) pages.push('ellipsis');
+  pages.push(totalPages);
+  return pages;
+}
 
 export default function Products() {
   const queryClient = useQueryClient();
-  const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('');
-  const [brandFilter, setBrandFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'' | 'active' | 'inactive'>('');
-  const [page, setPage] = useState(1);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tableContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const initialPage = Math.max(1, Number(searchParams.get('page')) || 1);
+  const rawInitialLimit = Number(searchParams.get('limit'));
+  const initialLimit = PAGE_SIZE_OPTIONS.includes(rawInitialLimit as 20 | 50 | 100)
+    ? rawInitialLimit
+    : 20;
+
+  const [search, setSearch] = useState(() => searchParams.get('search') || '');
+  const [debouncedSearch, setDebouncedSearch] = useState(() => searchParams.get('search') || '');
+  const [categoryFilter, setCategoryFilter] = useState(() => searchParams.get('categoryId') || '');
+  const [brandFilter, setBrandFilter] = useState(() => searchParams.get('brandId') || '');
+  const [statusFilter, setStatusFilter] = useState<'' | 'active' | 'inactive'>(() => {
+    const s = searchParams.get('status');
+    return s === 'active' || s === 'inactive' ? s : '';
+  });
+  const [page, setPage] = useState(initialPage);
+  const [limit, setLimit] = useState(initialLimit);
   const [showImport, setShowImport] = useState(false);
   const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(new Set());
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [qrLabelItems, setQrLabelItems] = useState<QrLabelItem[]>([]);
-  const limit = 20;
 
-  // Debounce search input
+  // Debounce search input and reset page to 1 when search changes
   useEffect(() => {
     const handler = setTimeout(() => {
-      setDebouncedSearch(search);
+      setDebouncedSearch((prev) => {
+        if (prev !== search) {
+          setPage(1);
+          setSelectedProductIds(new Set());
+        }
+        return search;
+      });
     }, 300);
     return () => clearTimeout(handler);
   }, [search]);
 
+  // Keep URL query params in sync with pagination and filters
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (debouncedSearch) next.set('search', debouncedSearch);
+    if (categoryFilter) next.set('categoryId', categoryFilter);
+    if (brandFilter) next.set('brandId', brandFilter);
+    if (statusFilter) next.set('status', statusFilter);
+    if (page > 1) next.set('page', String(page));
+    if (limit !== 20) next.set('limit', String(limit));
+    setSearchParams(next, { replace: true });
+  }, [debouncedSearch, categoryFilter, brandFilter, statusFilter, page, limit, setSearchParams]);
+
   // Fetch products
   const { data: productsData, isLoading } = useQuery({
-    queryKey: ['products', { search: debouncedSearch, categoryFilter, brandFilter, statusFilter, page }],
+    queryKey: ['products', { search: debouncedSearch, categoryFilter, brandFilter, statusFilter, page, limit }],
     queryFn: () => {
       const params = new URLSearchParams();
       if (debouncedSearch) params.set('search', debouncedSearch);
@@ -40,9 +98,7 @@ export default function Products() {
       if (statusFilter) params.set('isActive', statusFilter === 'active' ? 'true' : 'false');
       params.set('page', String(page));
       params.set('limit', String(limit));
-      return apiClient.get<{ products: Product[]; total: number }>(
-        `/products?${params.toString()}`,
-      );
+      return apiClient.get<ProductsApiResponse>(`/products?${params.toString()}`);
     },
   });
 
@@ -68,7 +124,33 @@ export default function Products() {
   });
 
   const products: any[] = productsData?.products ?? (Array.isArray(productsData) ? productsData as Product[] : []);
-  const total = productsData?.total ?? products.length;
+  const total = productsData?.pagination?.total ?? productsData?.total ?? products.length;
+  const totalPages = Math.max(1, productsData?.pagination?.totalPages ?? Math.ceil(total / limit));
+  const startItem = total === 0 ? 0 : (page - 1) * limit + 1;
+  const endItem = total === 0 ? 0 : Math.min(page * limit, total);
+
+  // Guard against landing on an out-of-range page (e.g. after archiving items)
+  useEffect(() => {
+    if (!isLoading && page > totalPages) {
+      setPage(totalPages);
+      setSelectedProductIds(new Set());
+    }
+  }, [isLoading, page, totalPages]);
+
+  const handlePageChange = (nextPage: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, nextPage));
+    if (clamped === page) return;
+    setPage(clamped);
+    setSelectedProductIds(new Set());
+    tableContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleLimitChange = (nextLimit: number) => {
+    setLimit(nextLimit);
+    setPage(1);
+    setSelectedProductIds(new Set());
+    tableContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   // Helper to open QR modal for a list of products
   const openQrModalForProducts = (targetProducts: any[]) => {
@@ -122,11 +204,14 @@ export default function Products() {
   };
 
   const handleToggleSelectAllCurrentPage = () => {
-    if (products.every((p) => selectedProductIds.has(p.id))) {
-      setSelectedProductIds(new Set());
+    const next = new Set(selectedProductIds);
+    const allCurrentSelected = products.length > 0 && products.every((p) => next.has(p.id));
+    if (allCurrentSelected) {
+      for (const p of products) next.delete(p.id);
     } else {
-      setSelectedProductIds(new Set(products.map((p) => p.id)));
+      for (const p of products) next.add(p.id);
     }
+    setSelectedProductIds(next);
   };
 
   return (
@@ -230,7 +315,7 @@ export default function Products() {
           <select
             className="input"
             value={categoryFilter}
-            onChange={(e) => { setCategoryFilter(e.target.value); setPage(1); }}
+            onChange={(e) => { setCategoryFilter(e.target.value); setPage(1); setSelectedProductIds(new Set()); }}
           >
             <option value="">All Categories</option>
             {(categories ?? []).map((c) => (
@@ -240,7 +325,7 @@ export default function Products() {
           <select
             className="input"
             value={brandFilter}
-            onChange={(e) => { setBrandFilter(e.target.value); setPage(1); }}
+            onChange={(e) => { setBrandFilter(e.target.value); setPage(1); setSelectedProductIds(new Set()); }}
           >
             <option value="">All Brands</option>
             {(brands ?? []).map((b) => (
@@ -250,7 +335,7 @@ export default function Products() {
           <select
             className="input"
             value={statusFilter}
-            onChange={(e) => { setStatusFilter(e.target.value as typeof statusFilter); setPage(1); }}
+            onChange={(e) => { setStatusFilter(e.target.value as typeof statusFilter); setPage(1); setSelectedProductIds(new Set()); }}
           >
             <option value="">All Statuses</option>
             <option value="active">Active</option>
@@ -260,7 +345,7 @@ export default function Products() {
       </div>
 
       {/* Table */}
-      <div className="card overflow-hidden">
+      <div ref={tableContainerRef} className="card overflow-hidden">
         {isLoading ? (
           <div className="flex items-center justify-center py-16">
             <div className="h-7 w-7 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -389,30 +474,73 @@ export default function Products() {
             </table>
           </div>
         )}
-      </div>
+        {/* Pagination Footer */}
+        {!isLoading && total > 0 && (
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-neutral-300/40 bg-neutral-50/40 px-5 py-3.5">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-neutral-600">
+              <span>
+                Showing <span className="font-semibold text-neutral-900">{startItem}&ndash;{endItem}</span> of{' '}
+                <span className="font-semibold text-neutral-900">{total}</span> products
+              </span>
+              <label className="inline-flex items-center gap-2">
+                <span>Per page:</span>
+                <select
+                  value={limit}
+                  onChange={(e) => handleLimitChange(Number(e.target.value))}
+                  className="rounded-lg border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-neutral-900 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                >
+                  {PAGE_SIZE_OPTIONS.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
 
-      {/* Pagination */}
-      {total > limit && (
-        <div className="flex items-center justify-center gap-2">
-          <button
-            className="btn-secondary text-xs"
-            disabled={page === 1}
-            onClick={() => setPage((p) => p - 1)}
-          >
-            Previous
-          </button>
-          <span className="text-sm text-neutral-600">
-            Page {page} of {Math.ceil(total / limit)}
-          </span>
-          <button
-            className="btn-secondary text-xs"
-            disabled={page >= Math.ceil(total / limit)}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            Next
-          </button>
-        </div>
-      )}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                className="btn-secondary !px-3 !py-1.5 text-xs"
+                disabled={page <= 1}
+                onClick={() => handlePageChange(page - 1)}
+              >
+                Previous
+              </button>
+
+              {buildPageNumbers(page, totalPages).map((item, idx) =>
+                item === 'ellipsis' ? (
+                  <span key={`ellipsis-${idx}`} className="px-2 text-xs text-neutral-500">
+                    &hellip;
+                  </span>
+                ) : (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => handlePageChange(item)}
+                    className={`min-w-[32px] h-8 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
+                      item === page
+                        ? 'bg-primary text-white shadow-sm'
+                        : 'border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50 hover:text-neutral-900'
+                    }`}
+                  >
+                    {item}
+                  </button>
+                )
+              )}
+
+              <button
+                type="button"
+                className="btn-secondary !px-3 !py-1.5 text-xs"
+                disabled={page >= totalPages}
+                onClick={() => handlePageChange(page + 1)}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* QR Label Print Modal */}
       <QrLabelModal
