@@ -18,12 +18,13 @@ const sections: TocSection[] = [
   { id: 'who-we-are', title: '1. Who We Are & Business Scope', badge: 'Entity' },
   { id: 'information-collected', title: '2. Information We Collect', badge: 'Data' },
   { id: 'how-we-use', title: '3. How We Use Information', badge: 'Usage' },
-  { id: 'cookies', title: '4. Cookies & Similar Technologies', badge: 'Cookies' },
-  { id: 'third-party-sharing', title: '5. Third-Party Sharing & Service Providers', badge: 'Sharing' },
-  { id: 'children-data', title: '6. Children’s Data & DPDP Act 2023', badge: 'DPDP' },
-  { id: 'retention-cert-in', title: '7. Data Retention & CERT-In Compliance', badge: 'CERT-In' },
-  { id: 'security-storage', title: '8. Data Security & Cloudflare R2 Storage', badge: 'Security' },
-  { id: 'user-rights-grievance', title: '9. User Rights & Grievance Redressal', badge: 'Rights' },
+  { id: 'vto-camera-access', title: '4. Virtual Try-On & Camera Access', badge: 'VTO' },
+  { id: 'cookies', title: '5. Cookies & Similar Technologies', badge: 'Cookies' },
+  { id: 'third-party-sharing', title: '6. Third-Party Sharing & Service Providers', badge: 'Sharing' },
+  { id: 'children-data', title: '7. Children’s Data & DPDP Act 2023', badge: 'DPDP' },
+  { id: 'retention-cert-in', title: '8. Data Retention & CERT-In Compliance', badge: 'CERT-In' },
+  { id: 'security-storage', title: '9. Data Security & Cloudflare R2 Storage', badge: 'Security' },
+  { id: 'user-rights-grievance', title: '10. User Rights & Grievance Redressal', badge: 'Rights' },
 ];
 
 const highlights = [
@@ -55,7 +56,7 @@ export default function PrivacyPolicy() {
       title="Privacy Policy"
       subtitle="How SecondEye collects, processes, encrypts, and safeguards your personal, optical, and biometric simulation data in full compliance with Indian privacy laws."
       documentCategory="Statutory Privacy Disclosure"
-      lastUpdated="October 7, 2026"
+      lastUpdated="December 5, 2026"
       effectiveDate="October 7, 2026"
       sections={sections}
       highlights={highlights}
@@ -135,19 +136,18 @@ export default function PrivacyPolicy() {
           {/* Subsection C */}
           <div className="p-5 rounded-xl border border-gray-200 bg-white shadow-sm space-y-2">
             <h3 className="font-display text-base font-bold text-[#3D0324] flex items-center gap-2 m-0">
-              <Camera className="w-4 h-4 text-[#D4AF37]" /> C. Virtual Try-On (VTO) & Camera Feed (Ephemeral Processing)
+              <Camera className="w-4 h-4 text-[#D4AF37]" /> C. Virtual Try-On (VTO) &amp; Camera Feed (Ephemeral Browser Processing)
             </h3>
             <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 leading-relaxed flex items-start gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
               <div>
                 <strong>Zero Camera Video Storage:</strong> Your live webcam or mobile camera feed is processed
-                <strong> strictly in real-time inside your own device browser</strong> via WebGL/MediaPipe face landmark detection.
-                We do <strong>NOT</strong> record, transmit, screenshot, or store your live camera video or facial biometric photographs on any server.
+                <strong> strictly in real time inside your own device browser</strong> via WebGL/MediaPipe face landmark detection.
+                We do <strong>NOT</strong> record, capture, upload, store, sell, or share camera feeds, facial images, or biometric facial geometry on any server.
               </div>
             </div>
             <p className="text-sm text-gray-600 leading-relaxed">
-              When utilizing Face Shape AI or Virtual Try-On, 468 landmark coordinate points (e.g. cheekbone width, temple distance)
-              are computed ephemerally in volatile device memory to scale 3D eyewear models and recommend optimal frame shapes.
+              When using Virtual Try-On or Face Shape AI, facial landmark coordinates and local room-brightness estimates are computed ephemerally in volatile browser memory to align 3D eyewear models and identify general face shapes—see <strong>Section 4 (Virtual Try-On &amp; Camera Access)</strong> below for full details.
             </p>
           </div>
 
@@ -216,10 +216,46 @@ export default function PrivacyPolicy() {
         </div>
       </section>
 
-      {/* ── Section 4: Cookies & Similar Technologies ─────────────────── */}
-      <section id="cookies" className="scroll-mt-24 space-y-4">
+      {/* ── Section 4: Virtual Try-On & Camera Access ─────────────────── */}
+      <section id="vto-camera-access" className="scroll-mt-24 space-y-4">
         <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
           <span className="font-mono text-sm font-bold text-[#D4AF37]">04</span>
+          <h2 className="font-display text-2xl font-bold text-[#3D0324] m-0">
+            Virtual Try-On &amp; Camera Access (DPDP Act 2023 Disclosure)
+          </h2>
+        </div>
+        <p className="text-gray-700 leading-relaxed">
+          SecondEye’s Virtual Try-On (VTO) and optional Face Shape AI camera tools are built on a strict privacy-by-design architecture aligned with the <strong>Digital Personal Data Protection Act, 2023 (DPDP Act 2023)</strong> and applicable rules:
+        </p>
+
+        <div className="space-y-3 text-xs text-gray-700">
+          <div className="p-4 rounded-xl border border-gray-200 bg-white space-y-1">
+            <strong className="text-[#3D0324] text-sm block">Explicit Opt-In Consent</strong>
+            <p className="leading-relaxed">
+              Camera access is strictly optional and is never enabled automatically when browsing SecondEye. Your webcam or front camera is activated only when you explicitly choose to open Virtual Try-On (or initiate camera capture in Face Shape AI) and grant permission through your browser prompt. You may browse, preview 3D product models, and purchase eyewear without enabling camera access.
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/60 space-y-1">
+            <strong className="text-emerald-950 text-sm block">100% On-Device Browser Processing (No Server Upload)</strong>
+            <p className="leading-relaxed text-emerald-900">
+              All live video rendering, ambient brightness/tint estimation, and MediaPipe facial landmark detection used to position 3D frames run locally inside your device browser in real time. SecondEye does <strong>not</strong> record, capture, upload, store, sell, or share camera feeds, facial images, or biometric facial geometry on its servers. (In Face Shape AI, only the non-identifying face-shape category label—such as “oval” or “square”—is sent to fetch matching frame recommendations.)
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl border border-gray-200 bg-white space-y-1">
+            <strong className="text-[#3D0324] text-sm block">Automatic Session Cleanup &amp; Consent Withdrawal</strong>
+            <p className="leading-relaxed">
+              Temporary video streams and volatile tracking buffers are immediately stopped and cleared from browser memory when you close or navigate away from the Virtual Try-On or camera session. You can withdraw consent and revoke camera permission at any time through your browser site settings or device operating system privacy controls.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Section 5: Cookies & Similar Technologies ─────────────────── */}
+      <section id="cookies" className="scroll-mt-24 space-y-4">
+        <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
+          <span className="font-mono text-sm font-bold text-[#D4AF37]">05</span>
           <h2 className="font-display text-2xl font-bold text-[#3D0324] m-0">
             Cookies & Similar Technologies
           </h2>
@@ -265,10 +301,10 @@ export default function PrivacyPolicy() {
         </p>
       </section>
 
-      {/* ── Section 5: Third-Party Sharing & Processors ───────────────── */}
+      {/* ── Section 6: Third-Party Sharing & Processors ───────────────── */}
       <section id="third-party-sharing" className="scroll-mt-24 space-y-4">
         <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
-          <span className="font-mono text-sm font-bold text-[#D4AF37]">05</span>
+          <span className="font-mono text-sm font-bold text-[#D4AF37]">06</span>
           <h2 className="font-display text-2xl font-bold text-[#3D0324] m-0">
             Third-Party Sharing & Data Processors
           </h2>
@@ -331,10 +367,10 @@ export default function PrivacyPolicy() {
         </div>
       </section>
 
-      {/* ── Section 6: Children’s Data & DPDP Act 2023 ────────────────── */}
+      {/* ── Section 7: Children’s Data & DPDP Act 2023 ────────────────── */}
       <section id="children-data" className="scroll-mt-24 space-y-4">
         <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
-          <span className="font-mono text-sm font-bold text-[#D4AF37]">06</span>
+          <span className="font-mono text-sm font-bold text-[#D4AF37]">07</span>
           <h2 className="font-display text-2xl font-bold text-[#3D0324] m-0">
             Children’s Data & DPDP Act 2023 Compliance
           </h2>
@@ -354,10 +390,10 @@ export default function PrivacyPolicy() {
         </div>
       </section>
 
-      {/* ── Section 7: Data Retention & CERT-In Compliance ───────────── */}
+      {/* ── Section 8: Data Retention & CERT-In Compliance ───────────── */}
       <section id="retention-cert-in" className="scroll-mt-24 space-y-4">
         <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
-          <span className="font-mono text-sm font-bold text-[#D4AF37]">07</span>
+          <span className="font-mono text-sm font-bold text-[#D4AF37]">08</span>
           <h2 className="font-display text-2xl font-bold text-[#3D0324] m-0">
             Data Retention & CERT-In Log Compliance
           </h2>
@@ -383,10 +419,10 @@ export default function PrivacyPolicy() {
         </ul>
       </section>
 
-      {/* ── Section 8: Data Security & Cloudflare R2 Storage ──────────── */}
+      {/* ── Section 9: Data Security & Cloudflare R2 Storage ──────────── */}
       <section id="security-storage" className="scroll-mt-24 space-y-4">
         <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
-          <span className="font-mono text-sm font-bold text-[#D4AF37]">08</span>
+          <span className="font-mono text-sm font-bold text-[#D4AF37]">09</span>
           <h2 className="font-display text-2xl font-bold text-[#3D0324] m-0">
             Data Security & Cloudflare R2 Storage
           </h2>
@@ -416,10 +452,10 @@ export default function PrivacyPolicy() {
         </div>
       </section>
 
-      {/* ── Section 9: User Rights & Grievance Redressal ──────────────── */}
+      {/* ── Section 10: User Rights & Grievance Redressal ──────────────── */}
       <section id="user-rights-grievance" className="scroll-mt-24 space-y-6">
         <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
-          <span className="font-mono text-sm font-bold text-[#D4AF37]">09</span>
+          <span className="font-mono text-sm font-bold text-[#D4AF37]">10</span>
           <h2 className="font-display text-2xl font-bold text-[#3D0324] m-0">
             User Rights & Grievance Redressal
           </h2>
@@ -440,7 +476,10 @@ export default function PrivacyPolicy() {
             <strong>• Right to Erasure:</strong> Request permanent deletion of non-statutory records from our databases.
           </div>
           <div className="p-3 rounded-lg border border-gray-200 bg-white">
-            <strong>• Right to Grievance Redressal:</strong> Submit grievances regarding data misuse directly to our designated officer.
+            <strong>• Right to Withdraw Consent:</strong> Revoke camera permissions anytime via browser/device settings or request withdrawal of optional data consents via email.
+          </div>
+          <div className="p-3 rounded-lg border border-gray-200 bg-white sm:col-span-2">
+            <strong>• Right to Grievance Redressal:</strong> Submit grievances regarding data processing directly to our designated Grievance Officer below.
           </div>
         </div>
 

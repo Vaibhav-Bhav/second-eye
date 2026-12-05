@@ -14,7 +14,7 @@ import {
 
 const sections: TocSection[] = [
   { id: 'medical-disclaimer', title: '1. Medical & Ophthalmic Disclaimer (Not Medical Advice)', badge: 'Medical' },
-  { id: 'vto-disclaimer', title: '2. Virtual Try-On & Face Shape AI Disclaimers', badge: 'VTO' },
+  { id: 'vto-disclaimer', title: '2. 3D Product Viewer, Virtual Try-On & Face Shape AI', badge: '3D / VTO' },
   { id: 'display-accuracy', title: '3. Product Colour, Finish & Display Accuracy', badge: 'Display' },
   { id: 'prescription-warranty', title: '4. Customer Prescription Accuracy & Warranty', badge: 'Rx' },
   { id: 'intellectual-property', title: '5. Intellectual Property & Third-Party Trademarks', badge: 'IP' },
@@ -51,7 +51,7 @@ export default function Disclaimer() {
       title="Legal & Medical Disclaimer"
       subtitle="Important statutory disclosures regarding clinical ophthalmic limitations, computerized screening tests, 3D Virtual Try-On visual simulations, and customer prescription warranties."
       documentCategory="Statutory Disclosures & Disclaimers"
-      lastUpdated="October 7, 2026"
+      lastUpdated="December 5, 2026"
       effectiveDate="October 7, 2026"
       sections={sections}
       highlights={highlights}
@@ -105,34 +105,34 @@ export default function Disclaimer() {
         </p>
       </section>
 
-      {/* ── Section 2: Virtual Try-On & Face Shape AI ─────────────────── */}
+      {/* ── Section 2: 3D Product Viewer, Virtual Try-On & Face Shape AI ─── */}
       <section id="vto-disclaimer" className="scroll-mt-24 space-y-4">
         <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
           <span className="font-mono text-sm font-bold text-[#D4AF37]">02</span>
           <h2 className="font-display text-2xl font-bold text-[#3D0324] m-0">
-            Virtual Try-On (VTO) & Face Shape AI Disclaimers
+            3D Product Viewer, Virtual Try-On (VTO) &amp; Face Shape AI Disclaimers
           </h2>
         </div>
         <p className="text-gray-700 leading-relaxed">
-          SecondEye features augmented reality (AR) 3D Virtual Try-On and automated Face Shape classification algorithms
-          powered by client-side browser landmark tracking. Please note:
+          SecondEye features an interactive 360° 3D Product Viewer, real-time Virtual Try-On (VTO), and automated Face Shape AI powered by client-side browser rendering and landmark tracking. Please note:
         </p>
 
         <div className="space-y-3 text-xs text-gray-700">
           <div className="p-4 rounded-xl border border-gray-200 bg-white">
-            <strong className="text-[#3D0324] text-sm block mb-1">Visual Simulation Only:</strong>
-            The 3D glasses models rendered over your camera stream are computer-generated graphical representations meant
-            to provide an aesthetic reference for frame style, rim width, and bridge appearance.
+            <strong className="text-[#3D0324] text-sm block mb-1">Illustrative Visual Simulations Only:</strong>
+            All product photographs, interactive 3D models, and Virtual Try-On renders are digital approximations provided solely as visual styling aids. They may not precisely replicate physical frame geometry, contour, rim or temple arm thickness, nose pads, hinge/rivet hardware, or exact curvature.
           </div>
           <div className="p-4 rounded-xl border border-gray-200 bg-white">
-            <strong className="text-[#3D0324] text-sm block mb-1">Physical Fit Variance:</strong>
-            Virtual simulations cannot measure physical ergonomic tactile factors such as actual temple arm clamping pressure,
-            bridge arch fit, silicone nose-pad weight distribution, or slippage caused by skin perspiration.
+            <strong className="text-[#3D0324] text-sm block mb-1">Fit &amp; Sizing Approximations:</strong>
+            Virtual Try-On sizing and placement are estimates based on camera perspective and face-tracking algorithms. They cannot measure ergonomic factors such as temple arm clamping pressure, bridge arch fit, nose-pad weight distribution, or slippage.
+          </div>
+          <div className="p-4 rounded-xl border border-gray-200 bg-white">
+            <strong className="text-[#3D0324] text-sm block mb-1">Primary Reference &amp; Standard Return Rules:</strong>
+            Please rely on listed physical frame dimensions (lens width, bridge width, temple length), written specifications, and studio photographs as your primary reference. Minor visual differences between 3D/VTO previews and delivered eyewear do not constitute a product defect or misrepresentation and remain governed by our standard return and exchange policy.
           </div>
           <div className="p-4 rounded-xl border border-gray-200 bg-white">
             <strong className="text-[#3D0324] text-sm block mb-1">Complimentary In-Store Adjustment:</strong>
-            To achieve ideal physical fit, customers are warmly encouraged to visit our SecondEye retail stores in Pune for
-            complimentary ultrasonic cleaning, temple ear-curve bending, and precision nose pad alignment by our dispensing opticians.
+            To achieve ideal physical fit, customers are warmly encouraged to visit our SecondEye retail stores in Pune for complimentary ultrasonic cleaning, temple ear-curve bending, and precision nose pad alignment by our dispensing opticians.
           </div>
         </div>
       </section>
@@ -147,14 +147,14 @@ export default function Disclaimer() {
         </div>
         <p className="text-gray-700 leading-relaxed">
           We take extraordinary care in capturing our eyewear in professional optical studio setups under standardized
-          5500K daylight lighting. However:
+          5500K daylight lighting and tuning our 3D previews. However:
         </p>
 
         <ul className="text-sm text-gray-600 list-disc pl-5 space-y-2">
           <li>
-            <strong>Display & Calibration Variations:</strong> Different screen technologies (OLED, Super AMOLED, IPS-LCD,
-            Retina), color profiles (sRGB, DCI-P3), user brightness settings, and night-shift / blue-light filter apps
-            can cause actual frame hues to appear slightly warmer, cooler, or more saturated on your device.
+            <strong>Display, Camera &amp; Lighting Variations:</strong> Different screen technologies (OLED, Super AMOLED, IPS-LCD,
+            Retina), color profiles (sRGB, DCI-P3), ambient room lighting, device webcam quality, and night-shift / blue-light filter apps
+            can cause frame hues, translucency, and surface gloss or matte finish in photos, 3D viewers, or VTO to look warmer, cooler, or more saturated than in person.
           </li>
           <li>
             <strong>Natural Acetate & Horn Textures:</strong> Premium cellulose acetate frames (including tortoiseshell,

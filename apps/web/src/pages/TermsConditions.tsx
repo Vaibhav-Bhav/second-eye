@@ -10,18 +10,20 @@ import {
   CheckCircle2,
   XCircle,
   HelpCircle,
+  Box,
 } from 'lucide-react';
 
 const sections: TocSection[] = [
   { id: 'general-terms', title: '1. General Terms of Sale & Eligibility', badge: 'General' },
-  { id: 'shipping-delivery', title: '2. Free Shipping & Delivery Across India', badge: 'Shipping' },
-  { id: 'cancellation-policy', title: '3. 24-Hour Cancellation Policy', badge: 'Cancel' },
-  { id: 'shipping-returns', title: '4. Returns & Exchanges Timelines', badge: 'Returns' },
-  { id: 'exclusions-non-returnable', title: '5. Change-of-Mind Exclusions', badge: 'Exclusions' },
-  { id: 'warranty-policy', title: '6. 6-Month Comprehensive Warranty', badge: 'Warranty' },
-  { id: 'payments-refund-sla', title: '7. Payments, Invoices & Refund SLAs', badge: 'Refunds' },
-  { id: 'governing-law', title: '8. Governing Law & Dispute Resolution', badge: 'Legal' },
-  { id: 'grievance-contact', title: '9. Grievance Redressal & Support', badge: 'Contact' },
+  { id: 'product-representations-3d-vto', title: '2. Product Representations, 3D Models & Virtual Try-On', badge: '3D / VTO' },
+  { id: 'shipping-delivery', title: '3. Free Shipping & Delivery Across India', badge: 'Shipping' },
+  { id: 'cancellation-policy', title: '4. 24-Hour Cancellation Policy', badge: 'Cancel' },
+  { id: 'shipping-returns', title: '5. Returns & Exchanges Timelines', badge: 'Returns' },
+  { id: 'exclusions-non-returnable', title: '6. Change-of-Mind Exclusions', badge: 'Exclusions' },
+  { id: 'warranty-policy', title: '7. 6-Month Comprehensive Warranty', badge: 'Warranty' },
+  { id: 'payments-refund-sla', title: '8. Payments, Invoices & Refund SLAs', badge: 'Refunds' },
+  { id: 'governing-law', title: '9. Governing Law & Dispute Resolution', badge: 'Legal' },
+  { id: 'grievance-contact', title: '10. Grievance Redressal & Support', badge: 'Contact' },
 ];
 
 const highlights = [
@@ -51,9 +53,9 @@ export default function TermsConditions() {
   return (
     <LegalPageLayout
       title="Terms & Conditions of Sale"
-      subtitle="Complete business policies governing purchases, free pan-India shipping, 24-hour self-cancellations, returns, exchanges, and 6-month product warranties at SecondEye."
+      subtitle="Complete business policies governing purchases, 3D & Virtual Try-On disclaimers, free pan-India shipping, 24-hour self-cancellations, returns, exchanges, and 6-month product warranties at SecondEye."
       documentCategory="Customer Terms of Sale & Warranty"
-      lastUpdated="October 7, 2026"
+      lastUpdated="December 5, 2026"
       effectiveDate="October 7, 2026"
       sections={sections}
       highlights={highlights}
@@ -73,7 +75,7 @@ export default function TermsConditions() {
           our e-commerce store (<code>secondeye.in</code> and <code>secondeye.co</code>) and physical SecondEye optical stores.
         </p>
         <p className="text-gray-700 leading-relaxed">
-          By creating an account, browsing our catalog, or placing an order for optical frames, lenses, sunglasses, or accessories,
+          By creating an account, browsing our catalog, using our interactive 3D viewer or Virtual Try-On, or placing an order for optical frames, lenses, sunglasses, or accessories,
           you acknowledge and agree that:
         </p>
         <ul className="text-sm text-gray-600 list-disc pl-5 space-y-2">
@@ -83,10 +85,64 @@ export default function TermsConditions() {
         </ul>
       </section>
 
-      {/* ── Section 2: Free Shipping & Delivery ──────────────────────── */}
-      <section id="shipping-delivery" className="scroll-mt-24 space-y-4">
+      {/* ── Section 2: Product Representations, 3D Models & Virtual Try-On Disclaimer ── */}
+      <section id="product-representations-3d-vto" className="scroll-mt-24 space-y-4">
         <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
           <span className="font-mono text-sm font-bold text-[#D4AF37]">02</span>
+          <h2 className="font-display text-2xl font-bold text-[#3D0324] m-0">
+            Product Representations, 3D Models &amp; Virtual Try-On Disclaimer
+          </h2>
+        </div>
+        <p className="text-gray-700 leading-relaxed">
+          SecondEye provides interactive 360° 3D product viewers and real-time Virtual Try-On (VTO) previews to help you explore eyewear styles before ordering. By using these tools, you understand and agree to the following:
+        </p>
+
+        <div className="space-y-3 text-xs text-gray-700">
+          <div className="p-4 rounded-xl border border-gray-200 bg-white space-y-1">
+            <strong className="text-[#3D0324] text-sm flex items-center gap-1.5">
+              <Box className="w-4 h-4 text-[#D4AF37] shrink-0" /> Illustrative Purposes Only
+            </strong>
+            <p className="leading-relaxed">
+              All product photographs, interactive 3D models, and Virtual Try-On (VTO) previews displayed on the platform are provided strictly as visual aids for reference and styling guidance.
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl border border-gray-200 bg-white space-y-1">
+            <strong className="text-[#3D0324] text-sm block">Structural, Shape &amp; Detail Variations</strong>
+            <p className="leading-relaxed">
+              Interactive 3D models and VTO renders are digital approximations and may not be completely accurate with respect to physical frame structure, 3D geometry, contour, rim or temple arm thickness, nose pads, hinge/rivet hardware details, or exact frame curvature.
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl border border-gray-200 bg-white space-y-1">
+            <strong className="text-[#3D0324] text-sm block">Color, Transparency &amp; Finish Variations</strong>
+            <p className="leading-relaxed">
+              Frame colors, translucency/opacity, lens tints, surface gloss or matte finish, and patterned acetates (such as tortoiseshell, marble, or dual-tone frames) shown in 3D viewers or VTO may differ from the delivered physical eyewear due to digital rendering limitations, ambient room lighting, device camera sensor quality, and display/screen color calibration.
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl border border-gray-200 bg-white space-y-1">
+            <strong className="text-[#3D0324] text-sm block">Fit &amp; Sizing Approximations</strong>
+            <p className="leading-relaxed">
+              Virtual Try-On sizing, width scaling, and bridge placement are estimates derived from camera perspective and browser-based face-tracking algorithms; actual physical fit, clamping comfort, weight distribution, and proportions on your face may vary.
+            </p>
+          </div>
+        </div>
+
+        <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/70 text-xs text-amber-950 space-y-1.5 leading-relaxed">
+          <p className="font-bold text-amber-900 text-sm flex items-center gap-1.5">
+            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" /> Primary Reference &amp; No Misrepresentation
+          </p>
+          <p>
+            Please refer to the listed physical frame dimensions (<strong>lens width, bridge width, and temple length</strong>), written product specifications, and studio photographs as your primary reference before purchasing. Minor visual differences between 3D/VTO previews and the physical eyewear delivered do <strong>not</strong> constitute a product defect, damage, or false representation.
+          </p>
+        </div>
+      </section>
+
+      {/* ── Section 3: Free Shipping & Delivery ──────────────────────── */}
+      <section id="shipping-delivery" className="scroll-mt-24 space-y-4">
+        <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
+          <span className="font-mono text-sm font-bold text-[#D4AF37]">03</span>
           <h2 className="font-display text-2xl font-bold text-[#3D0324] m-0">
             Free Shipping & Delivery Across India
           </h2>
@@ -129,10 +185,10 @@ export default function TermsConditions() {
         </p>
       </section>
 
-      {/* ── Section 3: 24-Hour Cancellation Policy ───────────────────── */}
+      {/* ── Section 4: 24-Hour Cancellation Policy ───────────────────── */}
       <section id="cancellation-policy" className="scroll-mt-24 space-y-4">
         <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
-          <span className="font-mono text-sm font-bold text-[#D4AF37]">03</span>
+          <span className="font-mono text-sm font-bold text-[#D4AF37]">04</span>
           <h2 className="font-display text-2xl font-bold text-[#3D0324] m-0">
             24-Hour Self-Cancellation Policy
           </h2>
@@ -161,10 +217,10 @@ export default function TermsConditions() {
         </p>
       </section>
 
-      {/* ── Section 4: Returns & Exchanges Timelines ──────────────────── */}
+      {/* ── Section 5: Returns & Exchanges Timelines ──────────────────── */}
       <section id="shipping-returns" className="scroll-mt-24 space-y-6">
         <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
-          <span className="font-mono text-sm font-bold text-[#D4AF37]">04</span>
+          <span className="font-mono text-sm font-bold text-[#D4AF37]">05</span>
           <h2 className="font-display text-2xl font-bold text-[#3D0324] m-0">
             Returns & Exchanges Timelines
           </h2>
@@ -227,12 +283,19 @@ export default function TermsConditions() {
             Please pack the eyewear securely in its original hard protective case and secondary packaging.
           </p>
         </div>
+
+        <div className="p-4 rounded-xl bg-white border border-gray-200 text-xs text-gray-700 space-y-1">
+          <p className="font-bold text-[#3D0324]">Note on 3D Viewer &amp; Virtual Try-On Previews:</p>
+          <p>
+            Slight visual variations in color, finish, translucency, structural detail, or facial fit compared to the interactive 3D viewer or Virtual Try-On preview are expected digital approximations and are handled under our standard return and exchange windows above (and are not treated as defective, damaged, or wrong-item claims).
+          </p>
+        </div>
       </section>
 
-      {/* ── Section 5: Exclusions & Non-Returnable Items ──────────────── */}
+      {/* ── Section 6: Exclusions & Non-Returnable Items ──────────────── */}
       <section id="exclusions-non-returnable" className="scroll-mt-24 space-y-4">
         <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
-          <span className="font-mono text-sm font-bold text-[#D4AF37]">05</span>
+          <span className="font-mono text-sm font-bold text-[#D4AF37]">06</span>
           <h2 className="font-display text-2xl font-bold text-[#3D0324] m-0">
             Change-of-Mind Exclusions & Non-Returnable Items
           </h2>
@@ -277,10 +340,10 @@ export default function TermsConditions() {
         </div>
       </section>
 
-      {/* ── Section 6: 6-Month Comprehensive Warranty ─────────────────── */}
+      {/* ── Section 7: 6-Month Comprehensive Warranty ─────────────────── */}
       <section id="warranty-policy" className="scroll-mt-24 space-y-4">
         <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
-          <span className="font-mono text-sm font-bold text-[#D4AF37]">06</span>
+          <span className="font-mono text-sm font-bold text-[#D4AF37]">07</span>
           <h2 className="font-display text-2xl font-bold text-[#3D0324] m-0">
             6-Month Comprehensive Warranty Policy
           </h2>
@@ -327,10 +390,10 @@ export default function TermsConditions() {
         </p>
       </section>
 
-      {/* ── Section 7: Payments & Refund SLAs ─────────────────────────── */}
+      {/* ── Section 8: Payments & Refund SLAs ─────────────────────────── */}
       <section id="payments-refund-sla" className="scroll-mt-24 space-y-4">
         <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
-          <span className="font-mono text-sm font-bold text-[#D4AF37]">07</span>
+          <span className="font-mono text-sm font-bold text-[#D4AF37]">08</span>
           <h2 className="font-display text-2xl font-bold text-[#3D0324] m-0">
             Payments, Invoices & Refund SLAs
           </h2>
@@ -370,10 +433,10 @@ export default function TermsConditions() {
         </div>
       </section>
 
-      {/* ── Section 8: Governing Law & Jurisdiction ──────────────────── */}
+      {/* ── Section 9: Governing Law & Jurisdiction ──────────────────── */}
       <section id="governing-law" className="scroll-mt-24 space-y-4">
         <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
-          <span className="font-mono text-sm font-bold text-[#D4AF37]">08</span>
+          <span className="font-mono text-sm font-bold text-[#D4AF37]">09</span>
           <h2 className="font-display text-2xl font-bold text-[#3D0324] m-0">
             Governing Law & Dispute Resolution
           </h2>
@@ -390,10 +453,10 @@ export default function TermsConditions() {
         </p>
       </section>
 
-      {/* ── Section 9: Grievance Redressal & Support ─────────────────── */}
+      {/* ── Section 10: Grievance Redressal & Support ─────────────────── */}
       <section id="grievance-contact" className="scroll-mt-24 space-y-4">
         <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
-          <span className="font-mono text-sm font-bold text-[#D4AF37]">09</span>
+          <span className="font-mono text-sm font-bold text-[#D4AF37]">10</span>
           <h2 className="font-display text-2xl font-bold text-[#3D0324] m-0">
             Grievance Redressal & Customer Support
           </h2>
