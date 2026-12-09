@@ -52,6 +52,22 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     return { data: blobData } as unknown as T;
   }
 
+  if (options.responseType === 'text') {
+    if (!res.ok) {
+      let errorMsg = `Request failed with status ${res.status}`;
+      try {
+        const errBody = (await res.json()) as ApiErrorBody;
+        if (errBody?.message) {
+          errorMsg = errBody.details ? `${errBody.message}: ${errBody.details}` : errBody.message;
+        }
+      } catch {
+        // Non-JSON error body; keep status message
+      }
+      throw new ApiRequestError(errorMsg);
+    }
+    return (await res.text()) as unknown as T;
+  }
+
   const body = (await res.json()) as ApiSuccess<T> | ApiErrorBody;
 
   if (!body.success) {

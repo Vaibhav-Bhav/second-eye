@@ -587,7 +587,7 @@ export async function getPrescriptionPrintHtml(req: Request, res: Response, next
       autoPrint: req.query.print === 'true',
     });
 
-    res.setHeader('Content-Type', 'text/html');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(html);
   } catch (err) {
     next(err);

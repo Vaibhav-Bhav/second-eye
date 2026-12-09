@@ -10,6 +10,30 @@ import { sendOfflineInvoiceEmail } from '../services/email.service';
 import { getNextOrderNumber } from '../services/order-number.service';
 import { ShiprocketService } from '../services/shiprocket.service';
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function cleanUuid(val: unknown): string | null {
+  if (typeof val !== 'string') return null;
+  const trimmed = val.trim();
+  return trimmed !== '' ? trimmed : null;
+}
+
+function cleanOptionalUuid(val: unknown, fieldLabel: string): string | null {
+  const cleaned = cleanUuid(val);
+  if (cleaned !== null && !UUID_REGEX.test(cleaned)) {
+    throw new ApiError(400, 'BAD_REQUEST', `Invalid ${fieldLabel} UUID format.`);
+  }
+  return cleaned;
+}
+
+function assertValidUuid(val: unknown, fieldLabel: string): string {
+  const cleaned = cleanUuid(val);
+  if (!cleaned || !UUID_REGEX.test(cleaned)) {
+    throw new ApiError(400, 'BAD_REQUEST', `A valid ${fieldLabel} is required.`);
+  }
+  return cleaned;
+}
+
 // ── POST /billing/offline-sale ───────────────────────────────────────
 // Walk-in sale by Branch Manager or Owner.
 export async function createOfflineSale(req: Request, res: Response, next: NextFunction) {
@@ -20,7 +44,11 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     const customerName = req.body.customerName || req.body.name;
     const customerPhone = req.body.customerPhone || req.body.phone;
     const customerEmail = req.body.customerEmail || req.body.email;
-    const { items, branchId } = req.body;
+    const { items } = req.body;
+    const branchId = assertValidUuid(req.body.branchId ?? req.body.branch_id, 'branch_id');
+    const requestedCustomerId = cleanOptionalUuid(req.body.customerId ?? req.body.customer_id, 'customer_id');
+    const orderOfferId = cleanOptionalUuid(req.body.offerId ?? req.body.offer_id, 'offer_id');
+    const orderPrescriptionId = cleanOptionalUuid(req.body.prescriptionId ?? req.body.prescription_id, 'prescription_id');
     const rawDeliveryMethod = req.body.delivery_method || req.body.deliveryMethod || 'STORE_PICKUP';
     const isHomeDelivery = rawDeliveryMethod === 'HOME_DELIVERY' || rawDeliveryMethod === 'SHIPROCKET';
     const deliveryMethod = isHomeDelivery ? 'SHIPROCKET' : 'STORE_PICKUP';
@@ -39,8 +67,23 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
       throw new ApiError(400, 'BAD_REQUEST', 'Customer name and phone are required.');
     }
 
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new ApiError(400, 'BAD_REQUEST', 'At least one item is required.');
+    }
+
     if (user.role === 'Branch Manager' && user.branchId !== branchId) {
       throw new ApiError(403, 'FORBIDDEN', 'You can only create sales for your own branch.');
+    }
+
+    const { data: branchRecord, error: branchErr } = await supabaseAdmin
+      .from('branches')
+      .select('id, address, city, state, pincode')
+      .eq('id', branchId)
+      .is('deleted_at', null)
+      .maybeSingle();
+
+    if (branchErr || !branchRecord) {
+      throw new ApiError(400, 'BAD_REQUEST', 'Selected store branch does not exist.');
     }
 
     let customerId: string;
@@ -49,16 +92,28 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     // ── 1. Find / Update / Create walk-in customer ───────────────────────────
     let existingUser = null;
 
+    if (requestedCustomerId) {
+      const { data: byId } = await supabaseAdmin
+        .from('users')
+        .select('id, email, phone')
+        .eq('id', requestedCustomerId)
+        .is('deleted_at', null)
+        .maybeSingle();
+      existingUser = byId;
+    }
+
     // A. Look up by phone first
-    const { data: byPhone } = await supabaseAdmin
-      .from('users')
-      .select('id, email, phone')
-      .eq('phone', customerPhone)
-      .is('deleted_at', null)
-      .limit(1)
-      .maybeSingle();
-      
-    existingUser = byPhone;
+    if (!existingUser) {
+      const { data: byPhone } = await supabaseAdmin
+        .from('users')
+        .select('id, email, phone')
+        .eq('phone', customerPhone)
+        .is('deleted_at', null)
+        .limit(1)
+        .maybeSingle();
+
+      existingUser = byPhone;
+    }
 
     // B. Look up by email only if phone missed and email exists
     if (!existingUser && realEmail) {
@@ -211,17 +266,16 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
         addressId = addr.id;
         addressRecord = addr;
       } else {
-        const { data: branch } = await supabaseAdmin.from('branches').select('address, city, state, pincode').eq('id', branchId).single();
         const { data: newAddr, error: addrErr } = await supabaseAdmin
           .from('addresses')
           .insert({
             user_id: customerId,
             full_name: customerName,
             phone: customerPhone,
-            address_line1: branch?.address ?? 'Walk-in',
-            city: branch?.city ?? 'Unknown',
-            state: branch?.state ?? 'Unknown',
-            pincode: branch?.pincode ?? '000000',
+            address_line1: branchRecord?.address ?? 'Walk-in',
+            city: branchRecord?.city ?? 'Unknown',
+            state: branchRecord?.state ?? 'Unknown',
+            pincode: branchRecord?.pincode ?? '000000',
             address_type: 'Other',
             is_default: true,
           })
@@ -246,6 +300,35 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     for (const item of items) {
       const isCustom = Boolean(item.is_custom || item.isCustom);
       const quantity = Math.max(1, Number(item.quantity || item.qty || 1));
+
+      // Sanitize all optional UUID fields up front before any DB queries or inserts
+      const variantId = isCustom ? null : cleanOptionalUuid(item.variant_id ?? item.variantId, 'variant_id');
+      cleanOptionalUuid(item.product_id ?? item.productId, 'product_id');
+      const lensTypeId = cleanOptionalUuid(
+        item.lens_type_id ?? item.lensTypeId ?? item.lens_id ?? item.lensId,
+        'lens_type_id'
+      );
+      const pkgId = cleanOptionalUuid(
+        item.lens_package_id ?? item.lensPackageId ?? item.prescription?.lensPackageId ?? item.prescription?.lens_package_id,
+        'lens_package_id'
+      );
+      cleanOptionalUuid(item.offer_id ?? item.offerId, 'offer_id');
+      const itemPrescriptionId =
+        cleanOptionalUuid(item.prescription_id ?? item.prescriptionId ?? item.prescription?.id, 'prescription_id') ??
+        orderPrescriptionId;
+
+      const sanitizedPrescription = item.prescription
+        ? {
+            ...item.prescription,
+            ...(item.prescription.lensPackageId !== undefined
+              ? { lensPackageId: cleanUuid(item.prescription.lensPackageId) }
+              : {}),
+            ...(item.prescription.lens_package_id !== undefined
+              ? { lens_package_id: cleanUuid(item.prescription.lens_package_id) }
+              : {}),
+          }
+        : null;
+
       let unitPrice = 0;
       let appliedGstRate = 5;
       let categoryName = '';
@@ -284,14 +367,13 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
         tier.totalTax += lineTax.totalGst;
         taxTiers.set(appliedGstRate, tier);
 
-        const customPkgId = item.lens_package_id ?? item.lensPackageId ?? item.prescription?.lensPackageId ?? null;
         let customPkgName = '';
         let customPkgPrice = 0;
-        if (customPkgId) {
+        if (pkgId) {
           const { data: pkgData } = await supabaseAdmin
             .from('lens_packages')
             .select('id, name, price')
-            .eq('id', customPkgId)
+            .eq('id', pkgId)
             .maybeSingle();
           if (pkgData) {
             customPkgPrice = Number(pkgData.price || 0);
@@ -301,7 +383,9 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
 
         orderItems.push({
           variant_id: null,
-          lens_package_id: customPkgId,
+          lens_type_id: lensTypeId,
+          lens_package_id: pkgId,
+          prescription_id: itemPrescriptionId,
           custom_item_name: itemName,
           custom_name: itemName,
           quantity,
@@ -310,11 +394,11 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
           gst_rate: appliedGstRate,
           cgst_amount: Math.round(lineTax.cgst * 100) / 100,
           sgst_amount: Math.round(lineTax.sgst * 100) / 100,
-          prescription: item.prescription || null,
-          prescription_status: item.prescription ? 'Attached' : 'Not Applicable',
+          prescription: sanitizedPrescription,
+          prescription_status: sanitizedPrescription ? 'Attached' : 'Not Applicable',
           lens_customization: {
             gst_rate: appliedGstRate,
-            package_id: customPkgId,
+            package_id: pkgId,
             package_name: customPkgName || undefined,
             package_price: customPkgPrice || undefined,
             cgst: lineTax.cgst,
@@ -323,7 +407,6 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
           },
         });
       } else {
-        const variantId = item.variant_id || item.variantId;
         if (!variantId) {
           throw new ApiError(400, 'BAD_REQUEST', 'Variant ID is required for catalog items.');
         }
@@ -336,7 +419,6 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
 
         if (!variant) throw new ApiError(404, 'NOT_FOUND', `Variant ${variantId} not found.`);
 
-        const pkgId = item.lens_package_id ?? item.lensPackageId ?? item.prescription?.lensPackageId ?? null;
         let lensPkgPrice = 0;
         let lensPkgName = '';
         if (pkgId) {
@@ -392,16 +474,17 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
 
         orderItems.push({
           variant_id: variantId,
-          lens_type_id: item.lens_type_id ?? item.lensTypeId ?? null,
+          lens_type_id: lensTypeId,
           lens_package_id: pkgId,
+          prescription_id: itemPrescriptionId,
           quantity,
           unit_price: unitPrice,
           total_price: totalPrice,
           gst_rate: appliedGstRate,
           cgst_amount: Math.round(lineTax.cgst * 100) / 100,
           sgst_amount: Math.round(lineTax.sgst * 100) / 100,
-          prescription: item.prescription || null,
-          prescription_status: item.prescription ? 'Attached' : 'Not Applicable',
+          prescription: sanitizedPrescription,
+          prescription_status: sanitizedPrescription ? 'Attached' : 'Not Applicable',
           lens_customization: {
             gst_rate: appliedGstRate,
             category: categoryName,
@@ -489,13 +572,11 @@ export async function createOfflineSale(req: Request, res: Response, next: NextF
     // ── 4. Inventory Transactions (Deduct Catalog Items from Branch Stock) ─────
     for (const item of items) {
       const isCustom = Boolean(item.is_custom || item.isCustom);
-      if (isCustom) {
-        // Skip branch_inventory deduction for custom in-shop service items
+      const variantId = isCustom ? null : cleanUuid(item.variant_id ?? item.variantId);
+      if (isCustom || !variantId) {
+        // Skip branch_inventory lookup/deduction for custom in-shop items
         continue;
       }
-
-      const variantId = item.variant_id || item.variantId;
-      if (!variantId) continue;
       const quantitySold = Number(item.quantity || item.qty || 1);
 
       const { data: bi } = await supabaseAdmin

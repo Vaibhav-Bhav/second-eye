@@ -80,39 +80,14 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
       font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
       color: #1e293b;
       background: #f8fafc;
-      padding: 30px 16px;
+      padding: 20px 16px;
       -webkit-font-smoothing: antialiased;
-    }
-    .print-actions {
-      max-width: 820px;
-      margin: 0 auto 16px auto;
-      display: flex;
-      justify-content: flex-end;
-      gap: 12px;
-    }
-    .btn-print {
-      background: #5B1B32;
-      color: #ffffff;
-      border: none;
-      padding: 10px 22px;
-      border-radius: 8px;
-      font-weight: 700;
-      font-size: 13px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      box-shadow: 0 2px 8px rgba(91, 27, 50, 0.25);
-      transition: background 0.2s ease;
-    }
-    .btn-print:hover {
-      background: #471225;
     }
     .sheet {
       max-width: 820px;
       margin: 0 auto;
       background: #ffffff;
-      padding: 40px 48px;
+      padding: 28px 36px;
       border-radius: 12px;
       box-shadow: 0 4px 24px rgba(15, 23, 42, 0.08);
       border: 1px solid #e2e8f0;
@@ -123,16 +98,16 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
       justify-content: space-between;
       align-items: center;
       border-bottom: 2px solid #5B1B32;
-      padding-bottom: 22px;
-      margin-bottom: 24px;
+      padding-bottom: 14px;
+      margin-bottom: 16px;
     }
     .brand-section {
       display: flex;
       align-items: center;
-      gap: 16px;
+      gap: 14px;
     }
     .brand-logo {
-      height: 60px;
+      height: 52px;
       width: auto;
       object-fit: contain;
     }
@@ -169,8 +144,8 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
       background: #fdf2f5;
       border: 1px solid #f9dbe3;
       border-radius: 8px;
-      padding: 12px 18px;
-      margin-bottom: 24px;
+      padding: 10px 16px;
+      margin-bottom: 16px;
     }
     .doc-title {
       font-size: 15px;
@@ -183,17 +158,17 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
       font-size: 11px;
       color: #831843;
       font-weight: 600;
-      margin-top: 3px;
+      margin-top: 2px;
     }
     .metadata-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 14px 24px;
+      gap: 10px 20px;
       background: #f8fafc;
-      padding: 18px 22px;
+      padding: 14px 18px;
       border-radius: 8px;
       border: 1px solid #e2e8f0;
-      margin-bottom: 28px;
+      margin-bottom: 18px;
     }
     .meta-item {
       display: flex;
@@ -228,7 +203,7 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
       gap: 6px;
     }
     .table-container {
-      margin-bottom: 24px;
+      margin-bottom: 16px;
       overflow: hidden;
       border-radius: 8px;
       border: 1px solid #cbd5e1;
@@ -241,14 +216,14 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
     th {
       background: #5B1B32;
       color: #ffffff;
-      padding: 11px 12px;
+      padding: 9px 12px;
       font-size: 11.5px;
       font-weight: 700;
       letter-spacing: 0.6px;
       text-transform: uppercase;
     }
     td {
-      padding: 13px 12px;
+      padding: 10px 12px;
       font-size: 13.5px;
       border-bottom: 1px solid #e2e8f0;
       font-weight: 600;
@@ -280,8 +255,8 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
       border: 1px solid #e2e8f0;
       border-left: 4px solid #5B1B32;
       border-radius: 6px;
-      padding: 14px 18px;
-      margin-bottom: 24px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
     }
     .remarks-title {
       font-size: 11.5px;
@@ -289,22 +264,22 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
       color: #5B1B32;
       text-transform: uppercase;
       letter-spacing: 0.5px;
-      margin-bottom: 6px;
+      margin-bottom: 4px;
     }
     .remarks-content {
-      font-size: 13px;
+      font-size: 12.5px;
       color: #334155;
-      line-height: 1.6;
+      line-height: 1.5;
     }
     .clinical-notice {
       background: #f8fafc;
       border: 1px dashed #cbd5e1;
       border-radius: 6px;
-      padding: 12px 16px;
-      font-size: 11px;
+      padding: 10px 14px;
+      font-size: 10.5px;
       color: #475569;
-      line-height: 1.5;
-      margin-bottom: 32px;
+      line-height: 1.45;
+      margin-bottom: 18px;
       text-align: center;
     }
     .clinical-notice strong {
@@ -314,12 +289,12 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
       display: flex;
       justify-content: space-between;
       align-items: flex-end;
-      padding-top: 16px;
+      padding-top: 12px;
       border-top: 1px solid #e2e8f0;
     }
     .stamp-box {
       width: 150px;
-      height: 75px;
+      height: 64px;
       border: 2px dashed #cbd5e1;
       border-radius: 6px;
       display: flex;
@@ -339,8 +314,8 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
     }
     .sign-line {
       border-bottom: 1px solid #334155;
-      margin-bottom: 6px;
-      height: 40px;
+      margin-bottom: 5px;
+      height: 32px;
     }
     .sign-name {
       font-size: 13px;
@@ -352,30 +327,33 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
       color: #64748b;
       margin-top: 1px;
     }
+    @page {
+      size: A4;
+      margin: 10mm;
+    }
     @media print {
+      html,
       body {
         background: #ffffff;
         padding: 0;
-      }
-      .print-actions {
-        display: none !important;
+        margin: 0;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
       }
       .sheet {
         box-shadow: none;
         border: none;
-        padding: 20px 24px;
+        border-radius: 0;
+        padding: 0;
         max-width: 100%;
+        width: 100%;
+        page-break-inside: avoid;
+        break-inside: avoid;
       }
     }
   </style>
 </head>
 <body>
-  <div class="print-actions">
-    <button class="btn-print" onclick="window.print()">
-      🖨️ Print Prescription Slip
-    </button>
-  </div>
-
   <div class="sheet">
     <!-- Header -->
     <div class="header">
@@ -492,16 +470,6 @@ export function renderPrescriptionHtml(data: PrescriptionPrintData): string {
       </div>
     </div>
   </div>
-
-  <script>
-    if (${Boolean(data.autoPrint)} || window.location.search.includes('print=true')) {
-      window.onload = function() {
-        setTimeout(function() {
-          window.print();
-        }, 350);
-      };
-    }
-  </script>
 </body>
 </html>`;
 }

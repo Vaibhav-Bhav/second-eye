@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../lib/api-client';
 import { useAuth } from '../contexts/AuthContext';
+import { printHtmlFromEndpoint } from '../utils/printHtml';
 
 interface EyeCheckupFormValues {
   customerName: string;
@@ -51,6 +52,8 @@ export default function EyeCheckup() {
   const [whatsappSuccess, setWhatsappSuccess] = useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);
   const [emailSuccess, setEmailSuccess] = useState(false);
+  const [isPrinting, setIsPrinting] = useState(false);
+  const [printError, setPrintError] = useState<string | null>(null);
 
   // Fetch active store branches
   const { data: branches } = useQuery({
@@ -97,6 +100,7 @@ export default function EyeCheckup() {
   const onSubmit = async (data: EyeCheckupFormValues) => {
     try {
       setSubmitError(null);
+      setPrintError(null);
       setWhatsappSuccess(false);
       setEmailSuccess(false);
 
@@ -162,15 +166,22 @@ export default function EyeCheckup() {
     }
   };
 
-  // Print Prescription Slip Handler
-  const handlePrint = () => {
+  // Print Prescription Slip Handler (hidden iframe -> native browser Print Dialog)
+  const handlePrint = async () => {
     if (!savedPrescriptionId) {
-      alert('Prescription record ID is missing. Please save again.');
+      setPrintError('Prescription record ID is missing. Please save again.');
       return;
     }
-    const rawApiBase = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/v1').replace(/\/+$/, '');
-    const apiBase = rawApiBase.includes('/api/v1') ? rawApiBase : `${rawApiBase}/api/v1`;
-    window.open(`${apiBase}/prescriptions/${savedPrescriptionId}/print?print=true`, '_blank');
+    try {
+      setPrintError(null);
+      setIsPrinting(true);
+      await printHtmlFromEndpoint(`/prescriptions/${savedPrescriptionId}/print`);
+    } catch (err: any) {
+      console.error('Failed to print prescription slip:', err);
+      setPrintError(err?.message || 'Could not load prescription slip for printing.');
+    } finally {
+      setIsPrinting(false);
+    }
   };
 
   // Share via WhatsApp Backend Handler
@@ -239,6 +250,7 @@ export default function EyeCheckup() {
     setSavedPrescriptionId(null);
     setIsSuccessModalOpen(false);
     setSubmitError(null);
+    setPrintError(null);
     setWhatsappSuccess(false);
     setEmailSuccess(false);
     reset({
@@ -578,16 +590,23 @@ export default function EyeCheckup() {
 
             {/* Action Buttons */}
             <div className="space-y-2.5">
+              {printError && (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                  ⚠️ {printError}
+                </div>
+              )}
+
               {/* Print Slip Button */}
               <button
                 type="button"
                 onClick={handlePrint}
-                className="w-full flex items-center justify-center gap-2 bg-[#3B0B24] hover:bg-[#2A081A] text-white py-2.5 px-4 rounded-lg font-bold text-xs transition-colors shadow-sm"
+                disabled={isPrinting}
+                className="w-full flex items-center justify-center gap-2 bg-[#3B0B24] hover:bg-[#2A081A] text-white py-2.5 px-4 rounded-lg font-bold text-xs transition-colors shadow-sm disabled:opacity-50"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
                 </svg>
-                <span>Print Prescription Slip</span>
+                <span>{isPrinting ? 'Preparing Print Slip...' : 'Print Prescription Slip'}</span>
               </button>
 
               {/* WhatsApp Sharing */}

@@ -189,9 +189,24 @@ export default function OfflineBilling() {
   // 1. Fetch branches
   const { data: branches } = useQuery({
     queryKey: ['branches-list'],
-    queryFn: () => apiClient.get<{ id: string; branch_name: string }[]>('/settings/branches'),
+    queryFn: () => apiClient.get<{ id: string; branch_name: string; is_active?: boolean }[]>('/branches'),
     staleTime: 300_000,
   });
+
+  // Ensure default branch_id is selected once /branches loads (especially for Owner accounts)
+  useEffect(() => {
+    if (watchedBranchId && watchedBranchId.trim() !== '') return;
+    if (user?.branchId) {
+      setValue('branchId', user.branchId, { shouldValidate: true });
+      return;
+    }
+    if (branches && branches.length > 0) {
+      const defaultBranch = branches.find((b) => b.is_active !== false) ?? branches[0];
+      if (defaultBranch?.id) {
+        setValue('branchId', defaultBranch.id, { shouldValidate: true });
+      }
+    }
+  }, [branches, user?.branchId, watchedBranchId, setValue]);
 
   // 2. Fetch catalog products (Task 3A)
   const { data: productsData, isLoading: isLoadingProducts } = useQuery({
@@ -339,7 +354,10 @@ export default function OfflineBilling() {
       return;
     }
 
-    const branch = formData.branchId || user?.branchId;
+    const cleanUuid = (val: unknown): string | null =>
+      typeof val === 'string' && val.trim() !== '' ? val.trim() : null;
+
+    const branch = cleanUuid(formData.branchId) ?? cleanUuid(user?.branchId);
     if (!branch) {
       setFormError('Please select a fulfilling store branch.');
       return;
@@ -397,13 +415,17 @@ export default function OfflineBilling() {
 
     const isHomeDelivery = formData.deliveryMethod === 'HOME_DELIVERY';
 
-    // Prepare payload
+    // Prepare payload (convert any empty-string optional UUIDs to null)
     const payload = {
       customerName: formData.customerName.trim(),
       customerPhone: formData.customerPhone.trim(),
       customerEmail: formData.customerEmail?.trim() || undefined,
+      customer_id: cleanUuid((formData as any).customerId ?? (formData as any).customer_id),
+      offer_id: cleanUuid((formData as any).offerId ?? (formData as any).offer_id),
+      prescription_id: cleanUuid((formData as any).prescriptionId ?? (formData as any).prescription_id),
       paymentMethod: formData.paymentMethod,
       branchId: branch,
+      branch_id: branch,
       deliveryMethod: formData.deliveryMethod,
       delivery_method: formData.deliveryMethod,
       shippingAddress: isHomeDelivery
@@ -430,12 +452,25 @@ export default function OfflineBilling() {
         : undefined,
       items: formData.items.map((item) => {
         const qty = Math.max(1, Number(item.quantity || 1));
-        const rx = item.hasPrescription ? item.prescription : undefined;
-        const lensPackageId = rx?.lensPackageId || undefined;
+        const lensPackageId = cleanUuid(item.hasPrescription ? item.prescription?.lensPackageId : null);
+        const lensTypeId = cleanUuid(
+          (item as any).lens_type_id ?? (item as any).lensTypeId ?? (item as any).lens_id ?? (item as any).lensId
+        );
+        const offerId = cleanUuid((item as any).offer_id ?? (item as any).offerId);
+        const prescriptionId = cleanUuid((item as any).prescription_id ?? (item as any).prescriptionId);
+        const rx = item.hasPrescription
+          ? {
+              ...item.prescription,
+              lensPackageId: lensPackageId ?? undefined,
+            }
+          : undefined;
+
         if (item.isCustom) {
           const appliedGst = Number(item.gstRate || 5);
           return {
             is_custom: true,
+            product_id: null,
+            variant_id: null,
             item_name: item.name?.trim() || 'Custom In-Shop Item',
             name: item.name?.trim() || 'Custom In-Shop Item',
             price: Number(item.price || 0),
@@ -443,15 +478,21 @@ export default function OfflineBilling() {
             gst_rate: appliedGst,
             gstRate: appliedGst,
             prescription: rx,
+            prescription_id: prescriptionId,
+            offer_id: offerId,
+            lens_id: lensTypeId,
+            lens_type_id: lensTypeId,
             lens_package_id: lensPackageId,
             lensPackageId,
           };
         } else {
-          const found = variantOptions.find((v) => v.id === item.variantId);
+          const cleanVariantId = cleanUuid(item.variantId);
+          const found = variantOptions.find((v) => v.id === cleanVariantId);
           const appliedGst = Number(item.gstRate ?? found?.gstRate ?? (found?.isSunglasses ? 18 : 5));
           return {
             is_custom: false,
-            variant_id: item.variantId,
+            product_id: cleanUuid((item as any).product_id ?? (item as any).productId),
+            variant_id: cleanVariantId,
             item_name: found?.label || 'Catalog Eyewear',
             name: found?.label || 'Catalog Eyewear',
             quantity: qty,
@@ -460,6 +501,10 @@ export default function OfflineBilling() {
             gstRate: appliedGst,
             category: found?.isSunglasses ? 'sunglasses' : 'eyeglasses',
             prescription: rx,
+            prescription_id: prescriptionId,
+            offer_id: offerId,
+            lens_id: lensTypeId,
+            lens_type_id: lensTypeId,
             lens_package_id: lensPackageId,
             lensPackageId,
           };
@@ -477,12 +522,17 @@ export default function OfflineBilling() {
     setSendingEmail(false);
     setWhatsappSuccess(false);
     setEmailSuccess(false);
+    const defaultBranchId =
+      user?.branchId ||
+      branches?.find((b) => b.is_active !== false)?.id ||
+      branches?.[0]?.id ||
+      '';
     reset({
       customerName: '',
       customerPhone: '',
       customerEmail: '',
       paymentMethod: 'Cash',
-      branchId: user?.branchId ?? '',
+      branchId: defaultBranchId,
       deliveryMethod: 'STORE_PICKUP',
       shippingAddress: {
         addressLine1: '',
@@ -981,6 +1031,7 @@ export default function OfflineBilling() {
                           type="button"
                           onClick={() => {
                             setValue(`items.${index}.isCustom`, true, { shouldDirty: true, shouldTouch: true, shouldValidate: true });
+                            setValue(`items.${index}.variantId`, '', { shouldDirty: true });
                           }}
                           className={`px-3 py-1 rounded-md transition-all ${
                             isCustom
