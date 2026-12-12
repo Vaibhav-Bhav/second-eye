@@ -34,7 +34,14 @@ export function useWebcamLightEstimate(
     const sample = () => {
       if (document.hidden) return;
       const video = videoRef.current;
-      if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+      if (
+        !video ||
+        video.readyState < 2 ||
+        video.videoWidth === 0 ||
+        video.videoHeight === 0
+      ) {
+        return;
+      }
 
       try {
         ctx.drawImage(video, 0, 0, 16, 16);

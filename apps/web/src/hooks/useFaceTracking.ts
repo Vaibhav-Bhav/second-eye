@@ -68,31 +68,41 @@ export function useFaceTracking(videoRef: React.RefObject<HTMLVideoElement | nul
       const video = videoRef.current;
       const landmarker = landmarkerRef.current;
 
-      if (video && landmarker && video.readyState >= 2) {
+      if (
+        video &&
+        landmarker &&
+        video.readyState >= 2 &&
+        video.videoWidth > 0 &&
+        video.videoHeight > 0
+      ) {
         if (video.currentTime !== lastVideoTime) {
           lastVideoTime = video.currentTime;
-          const result = landmarker.detectForVideo(video, performance.now());
+          try {
+            const result = landmarker.detectForVideo(video, performance.now());
 
-          if (result.faceLandmarks && result.faceLandmarks.length > 0) {
-            const matrix = result.facialTransformationMatrixes?.[0];
-            const transform = compute3DGlassesTransform(
-              result.faceLandmarks[0],
-              matrix,
-              DEFAULT_FRAME_TO_PD_RATIO,
-              // Native camera resolution vs. how the <video> is actually
-              // displayed (it's styled object-cover, w-full h-full) - lets
-              // the math layer correct for whatever gets cropped off when
-              // the two aspect ratios don't match.
-              {
-                videoWidth: video.videoWidth,
-                videoHeight: video.videoHeight,
-                displayWidth: video.clientWidth,
-                displayHeight: video.clientHeight,
-              }
-            );
-            trackingDataRef.current = transform;
-          } else {
-            trackingDataRef.current.visible = false;
+            if (result.faceLandmarks && result.faceLandmarks.length > 0) {
+              const matrix = result.facialTransformationMatrixes?.[0];
+              const transform = compute3DGlassesTransform(
+                result.faceLandmarks[0],
+                matrix,
+                DEFAULT_FRAME_TO_PD_RATIO,
+                // Native camera resolution vs. how the <video> is actually
+                // displayed (it's styled object-cover, w-full h-full) - lets
+                // the math layer correct for whatever gets cropped off when
+                // the two aspect ratios don't match.
+                {
+                  videoWidth: video.videoWidth,
+                  videoHeight: video.videoHeight,
+                  displayWidth: video.clientWidth,
+                  displayHeight: video.clientHeight,
+                }
+              );
+              trackingDataRef.current = transform;
+            } else {
+              trackingDataRef.current.visible = false;
+            }
+          } catch {
+            // Ignore transient frame detection errors while video stream settles
           }
         }
       }

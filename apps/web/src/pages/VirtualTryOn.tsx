@@ -1,9 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ChevronLeft, ChevronRight, Heart, Share2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  Camera,
+  CameraOff,
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  RefreshCw,
+  Share2,
+} from 'lucide-react';
 import { toast } from 'sonner';
-import { WebcamFeed } from '../components/vto/WebcamFeed';
+import {
+  WebcamFeed,
+  classifyCameraError,
+  type CameraErrorInfo,
+  type CameraErrorType,
+} from '../components/vto/WebcamFeed';
 import { VtoCanvas } from '../components/vto/VtoCanvas';
 import { ModelErrorBoundary } from '../components/vto/ModelErrorBoundary';
 import { DEFAULT_MODEL_ROTATION_Y } from '../components/vto/modelUtils';
@@ -153,10 +167,99 @@ function similarityScore(candidate: LiveVtoModel, anchor: LiveVtoModel): number 
   return 0;
 }
 
+const CAMERA_ERROR_COPY: Record<
+  CameraErrorType,
+  { title: string; description: string; instructions: string }
+> = {
+  NotAllowedError: {
+    title: 'Camera Permission Required',
+    description: 'Camera permission was denied or blocked in this browser.',
+    instructions:
+      'Tap the site-settings or lock icon in the address bar, allow Camera access, and tap Retry Camera.',
+  },
+  NotReadableError: {
+    title: 'Camera Currently in Use',
+    description: 'Your camera is already being used by another app or browser tab.',
+    instructions:
+      'Close any other app or tab using the camera, then tap Retry Camera.',
+  },
+  NotFoundError: {
+    title: 'No Front Camera Detected',
+    description: 'No front camera was detected on this device.',
+    instructions:
+      'Connect or enable a front-facing camera in your device settings, then tap Retry Camera.',
+  },
+  TimeoutError: {
+    title: 'Camera Took Too Long to Start',
+    description: 'The camera stream did not finish starting within 10 seconds.',
+    instructions:
+      'Check that camera permission is allowed for this site, then tap Retry Camera.',
+  },
+  UnsupportedError: {
+    title: 'Camera Access Unavailable',
+    description: 'This browser view does not allow camera access here.',
+    instructions:
+      'Open this page over HTTPS in Chrome or Safari to use Virtual Try-On.',
+  },
+  UnknownError: {
+    title: 'Unable to Start Camera',
+    description: 'We could not start your camera stream.',
+    instructions:
+      'Check your browser camera permissions and tap Retry Camera to try again.',
+  },
+};
+
 export default function VirtualTryOn() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
+  const [cameraError, setCameraError] = useState<CameraErrorInfo | null>(null);
+  const [needsTapToPlay, setNeedsTapToPlay] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
   const { isReady, trackingDataRef } = useFaceTracking(videoRef);
+
+  const handleCameraReady = useCallback(() => {
+    setCameraError(null);
+    setNeedsTapToPlay(false);
+    setCameraActive(true);
+  }, []);
+
+  const handleCameraError = useCallback((error: CameraErrorInfo) => {
+    setCameraActive(false);
+    setNeedsTapToPlay(false);
+    setCameraError(error);
+  }, []);
+
+  const handleNeedsTapToPlay = useCallback(() => {
+    setCameraActive(false);
+    setCameraError(null);
+    setNeedsTapToPlay(true);
+  }, []);
+
+  const handleRetryCamera = useCallback(() => {
+    setCameraError(null);
+    setNeedsTapToPlay(false);
+    setCameraActive(false);
+    setRetryCount((prev) => prev + 1);
+  }, []);
+
+  const handleTapToStartCamera = useCallback(async () => {
+    const video = videoRef.current;
+    if (!video) return;
+    try {
+      video.muted = true;
+      video.playsInline = true;
+      video.setAttribute('playsinline', 'true');
+      await video.play();
+      setNeedsTapToPlay(false);
+      setCameraError(null);
+      setCameraActive(true);
+    } catch (err) {
+      console.error('Failed to access webcam:', err);
+      setNeedsTapToPlay(false);
+      setCameraActive(false);
+      setCameraError(classifyCameraError(err));
+    }
+  }, []);
 
   const [searchParams] = useSearchParams();
   const location = useLocation();
@@ -572,15 +675,23 @@ export default function VirtualTryOn() {
 
   const showEmptyState = !loadingModels && !activeModelUrl;
   const displayMrp = Number(activeVariant?.mrp || 3000);
+  const activeErrorCopy = cameraError ? CAMERA_ERROR_COPY[cameraError.type] : null;
 
   return (
     <div className="relative w-screen h-[100dvh] bg-[#F5F2E8] overflow-hidden flex items-center justify-center">
       {!showEmptyState && (
-        <WebcamFeed videoRef={videoRef} onReady={() => setCameraActive(true)} />
+        <WebcamFeed
+          videoRef={videoRef}
+          retryCount={retryCount}
+          isVisible={cameraActive && !cameraError && !needsTapToPlay}
+          onReady={handleCameraReady}
+          onError={handleCameraError}
+          onNeedsTapToPlay={handleNeedsTapToPlay}
+        />
       )}
 
       {/* Top floating bar: Back (left) + Wishlist (right) */}
-      <div className="absolute top-4 left-4 right-4 z-20 flex items-center justify-between pointer-events-none">
+      <div className="absolute top-4 left-4 right-4 z-30 flex items-center justify-between pointer-events-none">
         <button
           type="button"
           onClick={handleBack}
@@ -640,17 +751,78 @@ export default function VirtualTryOn() {
             </ModelErrorBoundary>
           )}
 
-          {(!cameraActive || !isReady || loadingModels || !activeModelUrl) && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#F5F2E8]/85 backdrop-blur-md text-[#3B062C] z-10">
-              <div className="w-10 h-10 border-4 border-[#3B062C]/20 border-t-[#3B062C] rounded-full animate-spin mb-4" />
-              <p className="text-sm font-medium tracking-wide">
-                {!cameraActive
-                  ? 'Starting camera stream...'
-                  : !isReady
-                  ? 'Initializing vision models...'
-                  : 'Loading 3D frame...'}
-              </p>
+          {cameraError && activeErrorCopy ? (
+            <div
+              className={`absolute inset-0 z-20 flex items-center justify-center bg-[#F5F2E8]/90 backdrop-blur-md px-4 ${
+                activeModel && activeVariant ? 'pb-44 md:pb-36' : ''
+              }`}
+            >
+              <div className="w-full max-w-md rounded-2xl bg-white border border-[#3B062C]/20 shadow-xl p-6 text-center">
+                <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-full bg-[#3B062C]/10 text-[#3B062C]">
+                  <CameraOff className="w-6 h-6" />
+                </div>
+                <h2 className="font-display text-lg font-bold text-[#3B062C]">
+                  {activeErrorCopy.title}
+                </h2>
+                <p className="mt-1.5 text-sm font-medium text-[#3A4A52]">
+                  {activeErrorCopy.description}
+                </p>
+                <p className="mt-2 text-xs text-[#3A4A52]/90 leading-relaxed">
+                  {activeErrorCopy.instructions}
+                </p>
+                <div className="mt-3.5 rounded-xl bg-[#3B062C]/5 border border-[#3B062C]/15 px-3.5 py-2.5 text-xs text-[#3B062C] leading-relaxed">
+                  Opened inside an app? Tap the ⋮ menu and choose &apos;Open in Chrome&apos; or
+                  &apos;Open in Safari&apos; for camera access.
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRetryCamera}
+                  className="mt-4 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#3B062C] hover:bg-[#2D0421] px-5 py-3 text-sm font-bold text-white shadow-sm active:scale-[0.99] transition-all"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  Retry Camera
+                </button>
+              </div>
             </div>
+          ) : needsTapToPlay ? (
+            <div
+              className={`absolute inset-0 z-20 flex items-center justify-center bg-[#F5F2E8]/90 backdrop-blur-md px-4 ${
+                activeModel && activeVariant ? 'pb-44 md:pb-36' : ''
+              }`}
+            >
+              <div className="w-full max-w-sm rounded-2xl bg-white border border-[#3B062C]/20 shadow-xl p-6 text-center">
+                <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-full bg-[#3B062C]/10 text-[#3B062C]">
+                  <Camera className="w-6 h-6" />
+                </div>
+                <h2 className="font-display text-lg font-bold text-[#3B062C]">
+                  Camera Ready
+                </h2>
+                <p className="mt-1.5 text-xs text-[#3A4A52] leading-relaxed">
+                  Your browser requires a quick tap to start the live camera preview.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleTapToStartCamera}
+                  className="mt-4 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#3B062C] hover:bg-[#2D0421] px-5 py-3 text-sm font-bold text-white shadow-sm active:scale-[0.99] transition-all"
+                >
+                  <Camera className="w-4 h-4" />
+                  Tap to Start Camera
+                </button>
+              </div>
+            </div>
+          ) : (
+            (!cameraActive || !isReady || loadingModels || !activeModelUrl) && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#F5F2E8]/85 backdrop-blur-md text-[#3B062C] z-10">
+                <div className="w-10 h-10 border-4 border-[#3B062C]/20 border-t-[#3B062C] rounded-full animate-spin mb-4" />
+                <p className="text-sm font-medium tracking-wide">
+                  {!cameraActive
+                    ? 'Starting camera stream...'
+                    : !isReady
+                    ? 'Initializing vision models...'
+                    : 'Loading 3D frame...'}
+                </p>
+              </div>
+            )
           )}
 
           {/* Bottom Dock: Models-Only Slider + Color Swatches + Product Info & Actions */}
