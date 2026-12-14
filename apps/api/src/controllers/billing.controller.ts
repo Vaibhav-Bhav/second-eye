@@ -5,6 +5,7 @@ import { generateInvoice } from '../services/billing.service';
 import { calculateLineGst } from '@secondeye/utils';
 import { GST_DEFAULT_RATE_PERCENT, getGstRatePercentForCategory } from '@secondeye/config';
 import { NotificationService, resend } from '../services/notification.service';
+import { generateAndStoreOrderInvoicePdf } from '../services/pdf.service';
 import { renderTaxInvoiceHtml } from '../services/invoice-template.service';
 import { sendOfflineInvoiceEmail } from '../services/email.service';
 import { getNextOrderNumber } from '../services/order-number.service';
@@ -979,7 +980,7 @@ export async function shareInvoice(req: Request, res: Response, next: NextFuncti
         order_items(
           *,
           prescriptions!order_items_prescription_id_fkey(*),
-          product_variants(*, products(*)),
+          product_variants(*, products(*, categories(category_name))),
           lens_packages(name),
           lens_options(lens_name)
         ),
@@ -1018,7 +1019,7 @@ export async function shareInvoice(req: Request, res: Response, next: NextFuncti
       : 'Paid (In Store)';
     const invoiceMessage = `👓 *SECONDEYE OPTICAL - TAX INVOICE* 👓\n*Order #:* ${order.order_number}\n*Customer:* ${customerName}\n*Total Amount:* ₹${order.grand_total}\n*Payment:* ${paymentLabel}\n\n*Items:*\n${itemsList}\n\nThank you for your visit! Your warranty & aftercare are now active.`;
     const whatsappUrl = `https://api.whatsapp.com/send?phone=91${cleanPhone}&text=${encodeURIComponent(invoiceMessage)}`;
-    const invoiceUrl = `/orders/${order.id}/invoice`;
+    let invoiceUrl = `/orders/${order.id}/invoice`;
 
     // 3. Channel: whatsapp
     if (channel === 'whatsapp') {
@@ -1027,8 +1028,24 @@ export async function shareInvoice(req: Request, res: Response, next: NextFuncti
       }
 
       try {
-        await NotificationService.sendTextMessage(customerPhone, invoiceMessage);
-        console.log('[WhatsApp] Offline invoice sent to', customerPhone);
+        const { pdfUrl, filename } = await generateAndStoreOrderInvoicePdf(order, {
+          reuseExisting: true,
+          fallbackId: rawId,
+        });
+        if (pdfUrl) {
+          invoiceUrl = pdfUrl;
+          await NotificationService.sendPosInvoicePdfWhatsApp(customerPhone, {
+            pdfUrl,
+            filename,
+            customerName,
+            orderNumber: order.order_number,
+            grandTotal: order.grand_total,
+            paymentStatus: paymentLabel,
+          });
+          console.log('[WhatsApp] Offline invoice PDF template sent to', customerPhone, pdfUrl);
+        } else {
+          console.warn('[WhatsApp] Invoice PDF R2 URL unavailable; skipping Cloud API send, fallback link returned.');
+        }
       } catch (waErr) {
         console.warn('[WhatsApp] Gateway failed, fallback link available:', waErr);
       }

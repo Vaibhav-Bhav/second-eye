@@ -549,7 +549,7 @@ export function renderPrescriptionEmailHtml(params: SendPrescriptionEmailParams)
                 ${branchAddress} • Appointments & Queries: ${branchPhone}
               </p>
               <p style="margin: 0; font-size: 10px; color: #9ca3af;">
-                Show this digital report in-store or visit secondeye.co anytime to order frames with your exact power.
+                Show this digital report in-store or visit secondeye.in anytime to order frames with your exact power.
               </p>
             </td>
           </tr>

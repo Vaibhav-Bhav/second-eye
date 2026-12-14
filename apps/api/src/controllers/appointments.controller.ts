@@ -72,24 +72,18 @@ export async function createAppointment(req: Request, res: Response, next: NextF
 
     const referenceId = `APT-${appointment.id.slice(0, 8).toUpperCase()}`;
 
-    // 3. Alert Store Owner via WhatsApp
-    const ownerWhatsAppMessage =
-`🚨 *NEW EYE TEST APPOINTMENT REQUEST* 🚨
-• Customer: ${patientName}
-• Phone: ${patientPhone}
-• Branch: ${branchName}
-• Requested Date: ${requestedDate}
-• Concerns: ${patientConcerns || 'None specified'}
-• Reference: ${referenceId}`;
-
-    const ownerNumbers = [
-      process.env.OWNER_WHATSAPP_NUMBER_1,
-      process.env.OWNER_WHATSAPP_NUMBER_2,
-    ].filter(Boolean) as string[];
-
+    // 3. Alert Store Owner via WhatsApp Template
+    const ownerNumbers = NotificationService.getOwnerWhatsAppNumbers();
     for (const num of ownerNumbers) {
       try {
-        await NotificationService.sendTextMessage(num, ownerWhatsAppMessage);
+        await NotificationService.sendEyeTestOwnerWhatsApp(num, {
+          referenceId,
+          patientName,
+          patientPhone,
+          branchName,
+          requestedDate,
+          concerns: patientConcerns || 'None specified',
+        });
       } catch (err) {
         console.error(`[WhatsApp] Failed to alert owner at ${num}:`, err);
       }
@@ -227,7 +221,7 @@ export async function createAppointment(req: Request, res: Response, next: NextF
             <!-- Footer -->
             <div style="background: #f9fafb; padding: 14px 20px; text-align: center; border-top: 1px solid #e5e7eb; font-size: 11px; color: #9ca3af;">
               SecondEye Opticals &amp; Clinic • Viman Nagar, Pune, Maharashtra 411014<br>
-              Explore styles online: <a href="https://secondeye.co" style="color: #5B1B32; text-decoration: none; font-weight: 600;">secondeye.co</a>
+              Explore styles online: <a href="https://secondeye.in" style="color: #5B1B32; text-decoration: none; font-weight: 600;">secondeye.in</a>
             </div>
           </div>
         `;
@@ -248,24 +242,15 @@ export async function createAppointment(req: Request, res: Response, next: NextF
       }
     }
 
-    // 6. Patient Confirmation via WhatsApp
+    // 6. Patient Confirmation via WhatsApp Template
     try {
-      const customerWhatsAppMessage =
-`👓 *SECONDEYE OPTICAL - EYE TEST REQUEST RECEIVED* 👓
-Hi ${patientName},
-
-Thank you for booking your computerized eye examination with us!
-• *Preferred Branch:* ${branchName}
-• *Requested Date:* ${requestedDate}
-• *Booking Ref:* ${referenceId}
-• *Note:* 20-minute comprehensive digital refraction by senior optometrists, 100% complimentary
-
-Our optometrist / store team will call you shortly at this number to confirm your precise examination time slot.
-
-Store Location: ${branchAddress}
-Questions? Reach us at +91 70306 54027 or reply here.`;
-
-      await NotificationService.sendTextMessage(patientPhone, customerWhatsAppMessage);
+      await NotificationService.sendEyeTestCustomerWhatsApp(patientPhone, {
+        patientName,
+        referenceId,
+        branchName,
+        requestedDate,
+        branchAddress,
+      });
     } catch (waCustErr) {
       console.error('[WhatsApp] Failed to send customer confirmation:', waCustErr);
     }

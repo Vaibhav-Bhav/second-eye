@@ -3,6 +3,7 @@ import { supabaseAdmin } from '../config/supabase';
 import { ApiError } from '../middleware/error.middleware';
 import { ShiprocketService } from '../services/shiprocket.service';
 import { replenishOrderInventory } from '../services/inventory.service';
+import { NotificationService } from '../services/notification.service';
 
 // ── GET /admin/dashboard ─────────────────────────────────────────────
 // Returns KPIs, recent orders, and low-stock items.
@@ -547,6 +548,37 @@ export async function updatePrescriptionStatus(req: Request, res: Response, next
       throw orderUpdateErr;
     }
 
+    // Send prescription review/verification WhatsApp update (`secondeye_prescription_update`)
+    try {
+      const { data: rxOrder } = await supabaseAdmin
+        .from('orders')
+        .select('order_number, users(full_name, phone), addresses(full_name, phone)')
+        .eq('id', orderId)
+        .maybeSingle();
+
+      const u = Array.isArray(rxOrder?.users) ? rxOrder?.users[0] : rxOrder?.users;
+      const a = Array.isArray(rxOrder?.addresses) ? rxOrder?.addresses[0] : rxOrder?.addresses;
+      const custPhone = u?.phone || a?.phone || '';
+      const custName = u?.full_name || a?.full_name || 'Valued Customer';
+      if (custPhone && rxOrder?.order_number) {
+        const lowerStatus = String(status).toLowerCase();
+        const labNote =
+          (req.body?.note as string) ||
+          (lowerStatus.includes('verif')
+            ? 'Your prescription has been verified and sent to our optical lab.'
+            : 'Our optometry team needs a quick clarification before cutting your lenses.');
+
+        NotificationService.sendPrescriptionUpdateWhatsApp(custPhone, {
+          customerName: custName,
+          orderNumber: rxOrder.order_number,
+          status: String(status),
+          labNote,
+        }).catch((waErr) => console.error('[Admin Rx Verify WhatsApp Error]:', waErr));
+      }
+    } catch (notifErr) {
+      console.warn('[Admin Rx Verify Notification Warning]:', notifErr);
+    }
+
     res.json({
       success: true,
       message: `Prescription status updated to ${status}.`,
@@ -644,6 +676,74 @@ export async function updateOrderStatus(req: Request, res: Response, next: NextF
     // Automatically replenish inventory stock with audit record & idempotency check
     if (isCancelled) {
       await replenishOrderInventory(targetOrderId, req.user?.id);
+    }
+
+    // Send WhatsApp template notification for status updates or cancellations
+    try {
+      const { data: notifOrder } = await supabaseAdmin
+        .from('orders')
+        .select('order_number, grand_total, total_amount, payment_status, shipment_id, awb_code, users(full_name, email, phone), addresses(full_name, phone)')
+        .eq('id', targetOrderId)
+        .maybeSingle();
+
+      const u = Array.isArray(notifOrder?.users) ? notifOrder?.users[0] : notifOrder?.users;
+      const a = Array.isArray(notifOrder?.addresses) ? notifOrder?.addresses[0] : notifOrder?.addresses;
+      const custPhone = u?.phone || a?.phone || '';
+      const custName = u?.full_name || a?.full_name || 'Valued Customer';
+      const custEmail = u?.email || '';
+
+      if (notifOrder?.order_number) {
+        if (isCancelled) {
+          const cancelAmount = notifOrder.grand_total || notifOrder.total_amount || 0;
+          const isPrepaid = ['success', 'paid', 'refunded'].includes(
+            String(notifOrder.payment_status || '').toLowerCase()
+          );
+          if (custPhone) {
+            NotificationService.sendOrderCancellationWhatsApp(custPhone, {
+              customerName: custName,
+              orderNumber: notifOrder.order_number,
+              amount: cancelAmount,
+              refundNote: isPrepaid
+                ? 'Full refund initiated via Razorpay (5-7 working days)'
+                : 'No payment was deducted (COD / unpaid)',
+            }).catch((err) => console.error('[Admin Cancel Customer WhatsApp Error]:', err));
+          }
+          NotificationService.sendOrderCancellationEmail(custEmail, {
+            customerName: custName,
+            orderNumber: notifOrder.order_number,
+            grandTotal: cancelAmount,
+            isPrepaid,
+          }).catch((err) => console.error('[Admin Cancel Email Error]:', err));
+
+          for (const ownerNum of NotificationService.getOwnerWhatsAppNumbers()) {
+            NotificationService.sendOwnerOrderCancellationWhatsApp(ownerNum, {
+              orderNumber: notifOrder.order_number,
+              customerName: custName,
+              customerPhone: custPhone || 'N/A',
+              amount: cancelAmount,
+              systemAction: 'Cancelled via OMS Admin & stock restored to inventory',
+            }).catch((err) => console.error('[Admin Cancel Owner WhatsApp Error]:', err));
+          }
+        } else if (custPhone && newStatus.toLowerCase() !== 'pending') {
+          const awb = (shiprocketData as any)?.awb_code || notifOrder.awb_code;
+          const trackingDetails = awb
+            ? `AWB: ${awb} (Shiprocket Express)`
+            : newStatus === 'Ready for Dispatch'
+            ? 'Passed 5-point optical inspection & queued for courier pickup'
+            : newStatus === 'Delivered'
+            ? 'Package delivered to your shipping address'
+            : `Order moved to ${newStatus} stage at SecondEye Optical Lab`;
+
+          NotificationService.sendOrderStatusUpdateWhatsApp(custPhone, {
+            customerName: custName,
+            orderNumber: notifOrder.order_number,
+            status: newStatus,
+            trackingDetails,
+          }).catch((err) => console.error('[Admin Status WhatsApp Error]:', err));
+        }
+      }
+    } catch (waErr) {
+      console.warn('[Admin Status WhatsApp Notification Warning]:', waErr);
     }
 
     res.json({

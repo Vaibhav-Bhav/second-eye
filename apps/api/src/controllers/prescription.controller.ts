@@ -3,6 +3,7 @@ import { supabaseAdmin } from '../config/supabase';
 import { ApiError } from '../middleware/error.middleware';
 import { NotificationService, resend } from '../services/notification.service';
 import { renderPrescriptionHtml } from '../services/prescription-template.service';
+import { renderHtmlToPdfBuffer } from '../services/pdf.service';
 import { StorageService } from '../services/storage.service';
 import { sendPrescriptionEmail } from '../services/email.service';
 
@@ -639,28 +640,92 @@ export async function sharePrescription(req: Request, res: Response, next: NextF
 
     const pd = rx.pd || d.pd || '64';
     const notes = rx.notes || d.notes || '';
+    const examDate = new Date(rx.created_at || Date.now()).toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+
+    let branchName = rx.branches?.branch_name || 'SecondEye Optical — Flagship Store';
+    let branchAddress = rx.branches
+      ? `${rx.branches.address}, ${rx.branches.city}, ${rx.branches.state} ${rx.branches.pincode}`
+      : 'Shop no 3, Ground Floor, Solitaire Business Hub, nearby Neco Garden Road, Clover Park, Viman Nagar, Pune, Maharashtra 411014';
+    let branchPhone = rx.branches?.phone || '+91 70306 54027';
+
+    const branchId = rx.branch_id || d.branch_id;
+    if (!rx.branches && branchId) {
+      const { data: branch } = await supabaseAdmin
+        .from('branches')
+        .select('*')
+        .eq('id', branchId)
+        .maybeSingle();
+      if (branch) {
+        branchName = branch.branch_name;
+        branchAddress = `${branch.address}, ${branch.city}, ${branch.state} ${branch.pincode}`;
+        branchPhone = branch.phone || branchPhone;
+      }
+    }
+
+    const optometristName = rx.optometrist_name || d.optometrist_name || 'Dr. Mayur (Senior Optometrist)';
+    const rxPdfFilename = `${prescriptionRef}.pdf`;
+    let rxPdfUrl: string | null = null;
+    try {
+      const rxHtml = renderPrescriptionHtml({
+        prescriptionNumber: prescriptionRef,
+        date: examDate,
+        customerName,
+        customerPhone,
+        customerEmail,
+        branchName,
+        branchAddress,
+        branchPhone,
+        optometristName,
+        sphOd: sph_od || '0.00',
+        cylOd: cyl_od || '0.00',
+        axisOd: axis_od || '0',
+        addOd: add_od || '+0.00',
+        sphOs: sph_os || '0.00',
+        cylOs: cyl_os || '0.00',
+        axisOs: axis_os || '0',
+        addOs: add_os || '+0.00',
+        pd: String(pd || ''),
+        notes: notes || null,
+        autoPrint: false,
+      });
+      const pdfBuffer = await renderHtmlToPdfBuffer(rxHtml);
+      rxPdfUrl = await StorageService.uploadBuffer(
+        'prescriptions',
+        rxPdfFilename,
+        pdfBuffer,
+        'application/pdf'
+      );
+    } catch (pdfErr) {
+      console.warn('[PrescriptionController] Failed to render/upload prescription PDF to R2:', pdfErr);
+    }
 
     // ── WhatsApp Channel ──────────────────────────────────────────────────
     if (channel === 'whatsapp') {
       if (!customerPhone) {
         throw new ApiError(400, 'BAD_REQUEST', 'Patient phone number is required to send via WhatsApp.');
       }
+      if (!rxPdfUrl) {
+        throw new ApiError(500, 'PDF_GENERATION_FAILED', 'Could not generate prescription PDF for WhatsApp delivery.');
+      }
 
-      const messageText = 
-`👓 *SECONDEYE OPTICAL - EYE PRESCRIPTION REPORT* 👓
-*Patient:* ${customerName}
-*Date:* ${new Date(rx.created_at || Date.now()).toLocaleDateString('en-IN')}
-*Ref #:* ${prescriptionRef}
+      const odPower = `SPH ${sph_od || '0.00'} | CYL ${cyl_od || '0.00'} | AXIS ${axis_od ? `${axis_od}°` : '0°'} | ADD ${add_od || '+0.00'}`;
+      const osPower = `SPH ${sph_os || '0.00'} | CYL ${cyl_os || '0.00'} | AXIS ${axis_os ? `${axis_os}°` : '0°'} | ADD ${add_os || '+0.00'}`;
 
-*Optical Powers:*
-• Right Eye (OD): SPH ${sph_od || '0.00'} | CYL ${cyl_od || '0.00'} | AXIS ${axis_od ? `${axis_od}°` : '0°'} | ADD ${add_od || '+0.00'}
-• Left Eye (OS): SPH ${sph_os || '0.00'} | CYL ${cyl_os || '0.00'} | AXIS ${axis_os ? `${axis_os}°` : '0°'} | ADD ${add_os || '+0.00'}
-• Pupillary Distance (PD): ${pd || '64'} mm
-${notes ? `\n*Clinical Notes:* ${notes}\n` : ''}
-Your prescription is safely saved with us! Show this message in-store or visit secondeye.co anytime to order your frames & lenses.`;
-
-      await NotificationService.sendTextMessage(customerPhone, messageText);
-      console.log(`[WhatsApp] Prescription ${prescriptionRef} sent to ${customerPhone}`);
+      await NotificationService.sendPrescriptionPdfWhatsApp(customerPhone, {
+        pdfUrl: rxPdfUrl,
+        filename: rxPdfFilename,
+        patientName: customerName,
+        prescriptionRef,
+        examDate,
+        odPower,
+        osPower,
+        pd: String(pd || '64'),
+      });
+      console.log(`[WhatsApp] Prescription PDF ${prescriptionRef} sent to ${customerPhone} (${rxPdfUrl})`);
     }
 
     // ── Email Channel ────────────────────────────────────────────────────
@@ -669,35 +734,15 @@ Your prescription is safely saved with us! Show this message in-store or visit s
         throw new ApiError(400, 'BAD_REQUEST', 'Patient email address is required to send via email.');
       }
 
-      let branchName = rx.branches?.branch_name || 'SecondEye Optical — Flagship Store';
-      let branchAddress = rx.branches
-        ? `${rx.branches.address}, ${rx.branches.city}, ${rx.branches.state} ${rx.branches.pincode}`
-        : 'Shop no 3, Ground Floor, Solitaire Business Hub, nearby Neco Garden Road, Clover Park, Viman Nagar, Pune, Maharashtra 411014';
-      let branchPhone = rx.branches?.phone || '+91 70306 54027';
-
-      const branchId = rx.branch_id || d.branch_id;
-      if (!rx.branches && branchId) {
-        const { data: branch } = await supabaseAdmin
-          .from('branches')
-          .select('*')
-          .eq('id', branchId)
-          .maybeSingle();
-        if (branch) {
-          branchName = branch.branch_name;
-          branchAddress = `${branch.address}, ${branch.city}, ${branch.state} ${branch.pincode}`;
-          branchPhone = branch.phone || branchPhone;
-        }
-      }
-
       await sendPrescriptionEmail({
         customerEmail,
         patientName: customerName,
         prescriptionRef,
-        date: new Date(rx.created_at || Date.now()).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+        date: examDate,
         branchName,
         branchAddress,
         branchPhone,
-        optometristName: rx.optometrist_name || d.optometrist_name || 'Dr. Mayur (Senior Optometrist)',
+        optometristName,
         sphOd: sph_od,
         cylOd: cyl_od,
         axisOd: axis_od,
@@ -708,7 +753,7 @@ Your prescription is safely saved with us! Show this message in-store or visit s
         addOs: add_os,
         pd,
         notes,
-        downloadUrl: `https://api.secondeye.in/api/v1/prescriptions/${rx.id}/print`,
+        downloadUrl: rxPdfUrl || `https://api.secondeye.in/api/v1/prescriptions/${rx.id}/print`,
       });
 
       console.log(`[Email] Prescription ${prescriptionRef} sent to ${customerEmail}`);
@@ -717,6 +762,7 @@ Your prescription is safely saved with us! Show this message in-store or visit s
     res.json({
       success: true,
       message: `Prescription shared successfully via ${channel}.`,
+      ...(rxPdfUrl ? { pdfUrl: rxPdfUrl } : {}),
     });
   } catch (err) {
     next(err);

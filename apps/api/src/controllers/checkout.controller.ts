@@ -640,18 +640,22 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
           else primaryPrescriptionMode = 'Pending Review';
         }
 
-        const adminPhone = process.env.ADMIN_WHATSAPP_PHONE || process.env.OWNER_WHATSAPP_PHONE;
-        if (adminPhone) {
-          notifier.sendOwnerOrderAlert(adminPhone, {
-            orderNumber,
-            customerName,
-            customerPhone: userRecord.phone || addressRecord.phone || '',
-            items: emailItems,
-            prescriptionMode: primaryPrescriptionMode,
-            grandTotal,
-          }).catch(err => console.error('Owner WhatsApp Alert failed:', err));
+        const ownerPhones = NotificationService.getOwnerWhatsAppNumbers();
+        if (ownerPhones.length > 0) {
+          Promise.allSettled(
+            ownerPhones.map((ownerNum) =>
+              notifier.sendOwnerOrderAlert(ownerNum, {
+                orderNumber,
+                customerName,
+                customerPhone: userRecord.phone || addressRecord.phone || '',
+                items: emailItems,
+                prescriptionMode: primaryPrescriptionMode,
+                grandTotal,
+              })
+            )
+          ).catch(err => console.error('Owner WhatsApp Alert failed:', err));
         } else {
-          console.log('Notice: ADMIN_WHATSAPP_PHONE not configured in environment.');
+          console.log('Notice: OWNER_WHATSAPP_NUMBER_1/2 not configured in environment.');
         }
       } else {
         console.log('Notice: Skipping notifications because userRecord or addressRecord is null.');
@@ -941,6 +945,56 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
         if (userRecord.phone) {
           notifier.sendWhatsAppConfirmation(userRecord.phone, orderNumber, customerName)
             .catch(err => console.error('COD WhatsApp Confirmation failed:', err));
+        }
+
+        // Send Owner WhatsApp Alert for COD orders too
+        const codItems = cartItems.map((item: any) => {
+          const variant = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
+          const product = variant?.products ? (Array.isArray(variant.products) ? variant.products[0] : variant.products) : null;
+          const prescObj = Array.isArray(item.prescriptions) ? item.prescriptions[0] : item.prescriptions;
+          const pType = item.prescription_type || prescObj?.prescription_type;
+          const prescriptionMode = pType === 'later'
+            ? 'Submit Power Later'
+            : pType === 'manual'
+            ? 'Manual Entry'
+            : pType === 'upload'
+            ? 'Uploaded File'
+            : pType === 'saved'
+            ? 'Saved Vault'
+            : 'Standard';
+          return {
+            name: product?.product_name || 'Eyewear Product',
+            quantity: item.quantity,
+            prescription_id: item.prescription_id,
+            prescription_type: item.prescription_type,
+            prescriptionMode,
+            prescriptionDetails: prescObj?.details || null,
+            prescription: prescObj || null,
+            lensPackage: item.lens_packages ? (Array.isArray(item.lens_packages) ? item.lens_packages[0].name : item.lens_packages.name) : 'Frame Only',
+          };
+        });
+
+        let codRxMode = 'No Prescription / Zero Power';
+        if (itemStatuses.includes('Pending Submission')) {
+          codRxMode = 'Submit Power Later';
+        } else if (itemStatuses.includes('Pending Review')) {
+          codRxMode = codItems.find((i) => i.prescriptionMode !== 'Standard')?.prescriptionMode || 'Pending Review';
+        }
+
+        const ownerPhones = NotificationService.getOwnerWhatsAppNumbers();
+        if (ownerPhones.length > 0) {
+          Promise.allSettled(
+            ownerPhones.map((ownerNum) =>
+              notifier.sendOwnerOrderAlert(ownerNum, {
+                orderNumber,
+                customerName,
+                customerPhone: userRecord.phone || addressRecord.phone || '',
+                items: codItems,
+                prescriptionMode: codRxMode,
+                grandTotal,
+              })
+            )
+          ).catch(err => console.error('COD Owner WhatsApp Alert failed:', err));
         }
       }
     } catch (notifErr) {

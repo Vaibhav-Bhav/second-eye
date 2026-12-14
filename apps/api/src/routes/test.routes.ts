@@ -1,10 +1,15 @@
 import { Router } from 'express';
 import { NotificationService } from '../services/notification.service';
+import { requireAuth, requireRole } from '../middleware/auth.middleware';
 
 const router = Router();
 const notifier = new NotificationService();
 
-router.post('/fire-notifications', async (req, res) => {
+router.post('/fire-notifications', requireAuth, requireRole('Owner'), async (req, res) => {
+  if (process.env.NODE_ENV === 'production') {
+    return res.status(403).json({ success: false, message: 'Test notification endpoint is disabled in production.' });
+  }
+
   try {
     const { name, phone, email, orderId } = req.body;
     

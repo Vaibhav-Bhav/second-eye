@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { supabaseAdmin } from '../config/supabase';
 import { ShiprocketService, shiprocketService } from '../services/shiprocket.service';
 import { ApiError } from '../middleware/error.middleware';
+import { NotificationService } from '../services/notification.service';
 
 export const createShipment = async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -72,6 +73,23 @@ export const createShipment = async (req: Request, res: Response, next: NextFunc
 
     if (updateError) {
       throw new ApiError(500, 'UPDATE_ERROR', updateError.message);
+    }
+
+    // Notify customer of dispatch via WhatsApp Template (`secondeye_order_status_update`)
+    const shipUsers = Array.isArray(order.users) ? order.users[0] : order.users;
+    const shipAddr = Array.isArray(order.addresses) ? order.addresses[0] : order.addresses;
+    const customerPhone = shipUsers?.phone || shipAddr?.phone || '';
+    const customerName = shipUsers?.full_name || shipAddr?.full_name || 'Valued Customer';
+    if (customerPhone) {
+      const trackingDetails = shiprocketData.awb_code
+        ? `AWB: ${shiprocketData.awb_code} (Courier assigned via Shiprocket)`
+        : `Shipment #${shiprocketData.shipment_id} scheduled for courier pickup`;
+      NotificationService.sendOrderStatusUpdateWhatsApp(customerPhone, {
+        customerName,
+        orderNumber: order.order_number,
+        status: 'Shipped',
+        trackingDetails,
+      }).catch((waErr) => console.error('[Shiprocket Create WhatsApp Error]:', waErr));
     }
 
     return res.status(200).json({
@@ -324,6 +342,33 @@ export const handleShippingWebhook = async (req: Request, res: Response, next: N
     }
 
     console.log('[Shiprocket Webhook] Successfully processed order update:', matchedOrder);
+
+    if (matchedOrder?.id && (updateFields.order_status || updateFields.awb_code)) {
+      const { data: orderContact } = await supabaseAdmin
+        .from('orders')
+        .select('order_number, order_status, awb_code, users(full_name, phone), addresses(full_name, phone)')
+        .eq('id', matchedOrder.id)
+        .maybeSingle();
+
+      const u = Array.isArray(orderContact?.users) ? orderContact?.users[0] : orderContact?.users;
+      const a = Array.isArray(orderContact?.addresses) ? orderContact?.addresses[0] : orderContact?.addresses;
+      const custPhone = u?.phone || a?.phone || '';
+      const custName = u?.full_name || a?.full_name || 'Valued Customer';
+      if (custPhone && orderContact?.order_number) {
+        const effectiveStatus = updateFields.order_status || orderContact.order_status || 'In Transit';
+        const effectiveAwb = awbCode || orderContact.awb_code;
+        const trackingDetails = effectiveAwb
+          ? `AWB: ${effectiveAwb}${courierStatus ? ` (${courierStatus})` : ''}`
+          : String(courierStatus || 'Shipment milestone updated');
+
+        NotificationService.sendOrderStatusUpdateWhatsApp(custPhone, {
+          customerName: custName,
+          orderNumber: orderContact.order_number,
+          status: effectiveStatus,
+          trackingDetails,
+        }).catch((waErr) => console.error('[Shiprocket Webhook WhatsApp Error]:', waErr));
+      }
+    }
 
     return res.status(200).json({
       success: true,

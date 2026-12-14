@@ -1,5 +1,4 @@
 import { Request, Response, NextFunction } from 'express';
-import puppeteer from 'puppeteer';
 import Razorpay from 'razorpay';
 import { supabaseAdmin } from '../config/supabase';
 import { env } from '../config/env';
@@ -7,7 +6,7 @@ import { ApiError } from '../middleware/error.middleware';
 import { renderTaxInvoiceHtml } from '../services/invoice-template.service';
 import { ShiprocketService } from '../services/shiprocket.service';
 import { NotificationService, resend } from '../services/notification.service';
-import { StorageService } from '../services/storage.service';
+import { generateAndStoreOrderInvoicePdf } from '../services/pdf.service';
 import { processRazorpayRefund } from '../services/razorpay.service';
 import { replenishOrderInventory } from '../services/inventory.service';
 
@@ -257,38 +256,19 @@ export async function downloadInvoice(req: Request, res: Response, next: NextFun
       order.invoices = invoice;
     }
 
-    const htmlContent = renderTaxInvoiceHtml(order);
-
     if (req.query.format === 'html') {
       res.setHeader('Content-Type', 'text/html');
-      return res.send(htmlContent);
+      return res.send(renderTaxInvoiceHtml(order));
     }
 
-    const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
-    const page = await browser.newPage();
-    await page.setContent(htmlContent, { waitUntil: 'load' });
-    const pdfBuffer = await page.pdf({ format: 'A4', printBackground: true });
-    await browser.close();
-
-    const invoiceFileName = `Invoice-${order.order_number || order.id || rawId}.pdf`;
-    try {
-      const invoiceUrl = await StorageService.uploadBuffer(
-        'invoices',
-        invoiceFileName,
-        Buffer.from(pdfBuffer),
-        'application/pdf'
-      );
-      await supabaseAdmin
-        .from('invoices')
-        .update({ invoice_pdf_url: invoiceUrl })
-        .eq('order_id', order.id);
-    } catch (saveErr) {
-      console.warn('[OrdersController] Could not save invoice PDF to Cloudflare R2:', saveErr);
-    }
+    const { filename: invoiceFileName, pdfBuffer } = await generateAndStoreOrderInvoicePdf(order, {
+      reuseExisting: false,
+      fallbackId: rawId,
+    });
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${invoiceFileName}"`);
-    res.send(Buffer.from(pdfBuffer));
+    res.send(pdfBuffer);
   } catch (err) {
     next(err);
   }
@@ -388,14 +368,18 @@ export async function cancelOrder(req: Request, res: Response, next: NextFunctio
     const customerEmail = order.users?.email || '';
     const isPrepaid = newPaymentStatus === 'refunded' || newPaymentStatus === 'Refunded' || order.payment_status === 'Success' || order.payment_status === 'paid';
 
-    // A. Customer WhatsApp Alert
+    // A. Customer WhatsApp Alert Template
+    const cancelTotal = order.grand_total || order.total_amount || 0;
     if (customerPhone) {
-      const customerMsg = NotificationService.generateCancellationWhatsApp({
-        orderNumber: order.order_number,
-        total: order.grand_total || order.total_amount || 0,
-      });
       try {
-        await NotificationService.sendTextMessage(customerPhone, customerMsg);
+        await NotificationService.sendOrderCancellationWhatsApp(customerPhone, {
+          customerName,
+          orderNumber: order.order_number,
+          amount: cancelTotal,
+          refundNote: isPrepaid
+            ? 'Full refund initiated via Razorpay (5-7 working days)'
+            : 'No payment was deducted (COD / unpaid)',
+        });
       } catch (custWaErr) {
         console.error('[Customer WhatsApp Cancellation Error]:', custWaErr);
       }
@@ -406,30 +390,28 @@ export async function cancelOrder(req: Request, res: Response, next: NextFunctio
       await NotificationService.sendOrderCancellationEmail(customerEmail, {
         customerName,
         orderNumber: order.order_number,
-        grandTotal: order.grand_total || order.total_amount || 0,
+        grandTotal: cancelTotal,
         isPrepaid,
       });
     } catch (emailErr) {
       console.error('[Order Cancellation Email Error]:', emailErr);
     }
 
-    // C. Store Owner WhatsApp Alerts
-    const ownerMsg = 
-`⚠️ *ORDER CANCELLED BY CUSTOMER* ⚠️
-• Order #: ${order.order_number}
-• Customer: ${customerName} (${customerPhone || 'N/A'})
-• Amount: ₹${order.grand_total || order.total_amount || 0}
-• Stock: Automatically restored to inventory
-• Shiprocket: Cancelled in courier dashboard`;
-
-    const ownerNumbers = [
-      process.env.OWNER_WHATSAPP_NUMBER_1,
-      process.env.OWNER_WHATSAPP_NUMBER_2,
-    ].filter(Boolean) as string[];
+    // C. Store Owner WhatsApp Alerts Template
+    const ownerNumbers = NotificationService.getOwnerWhatsAppNumbers();
+    const systemAction = order.shipment_id
+      ? 'Stock restored & Shiprocket shipment cancelled'
+      : 'Stock automatically restored to branch inventory';
 
     for (const num of ownerNumbers) {
       try {
-        await NotificationService.sendTextMessage(num, ownerMsg);
+        await NotificationService.sendOwnerOrderCancellationWhatsApp(num, {
+          orderNumber: order.order_number,
+          customerName,
+          customerPhone: customerPhone || 'N/A',
+          amount: cancelTotal,
+          systemAction,
+        });
       } catch (ownerWaErr) {
         console.error(`[Owner WhatsApp Cancellation Error for ${num}]:`, ownerWaErr);
       }
