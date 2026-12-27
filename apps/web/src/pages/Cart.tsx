@@ -74,7 +74,7 @@ export default function Cart() {
                   const lensPkgPrice = item.lensPackage?.price ?? (cust?.package_price ? Number(cust.package_price) : 0);
                   const addonPrice = cust?.addon_price ? Number(cust.addon_price) : 0;
                   const totalUpgradeCost = lensPrice + lensPkgPrice + addonPrice;
-                  const price = 0; // Festive Offer: Frame is ₹0
+                  const price = Number(item.variant?.sellingPrice ?? (item as any).sellingPrice ?? 0);
                   const itemTotal = price + totalUpgradeCost;
 
                   let rx = item.prescription || item.prescriptionData || cust?.prescription || cust?.prescription_data || (item as any).prescriptions;
@@ -124,17 +124,21 @@ export default function Cart() {
                                     Prescription: <span className="font-medium text-gray-900">OD: {odSph || '0.00'} | OS: {osSph || '0.00'}</span>
                                   </p>
                                 )}
-                                <p className="text-xs font-medium text-emerald-700 mt-1">
-                                  Frame: <span className="font-bold">₹0 (FREE)</span> {totalUpgradeCost > 0 && `| Lens Package: ${formatCurrencyINR(totalUpgradeCost)}`}
+                                <p className="text-xs font-medium text-neutral-600 mt-1">
+                                  Frame: <span className="font-semibold text-neutral-900">{formatCurrencyINR(price)}</span>
+                                  {totalUpgradeCost > 0 && ` | Lens & Treatment: ${formatCurrencyINR(totalUpgradeCost)}`}
                                 </p>
                               </div>
+                            )}
+                            {!(item.lensOption || item.lensPackage || cust) && (
+                              <p className="mt-1 text-xs font-medium text-neutral-500">Frame Only</p>
                             )}
                           </div>
                           <div className="text-right">
                             <p className="text-lg font-bold text-gray-900">
                               {formatCurrencyINR(itemTotal)}
                             </p>
-                            {mrp > 0 && (
+                            {mrp > price && totalUpgradeCost === 0 && (
                               <p className="text-xs text-neutral-400 line-through mt-1">
                                 {formatCurrencyINR(mrp)}
                               </p>

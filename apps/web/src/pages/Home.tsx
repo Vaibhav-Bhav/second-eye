@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight } from 'lucide-react';
-import ParticleText from '../components/ui/ParticleText';
 
 interface CategoryItem {
   id: string;
@@ -10,66 +9,46 @@ interface CategoryItem {
   link?: string;
 }
 
-interface CategorySection {
+interface EditorialBanner {
   title: string;
-  isComingSoon?: boolean;
-  items: CategoryItem[];
+  subtitle: string;
+  imgSrc: string;
+  alt: string;
+  link: string;
+  cta: string;
 }
 
-const CATEGORY_SECTIONS: CategorySection[] = [
-  {
-    title: "Eyeglasses",
-    items: [
-      { id: "men-eye", label: "Men", imgSrc: "/assets/categories/men-eyeglasses.jpg", link: "/products?category=Eyeglasses&gender=Men" },
-      { id: "women-eye", label: "Women", imgSrc: "/assets/categories/women-eyeglasses.jpg", link: "/products?category=Eyeglasses&gender=Women" },
-      { id: "kids-eye", label: "Kids", imgSrc: "/assets/categories/children-eyeglasses.jpg", link: "/products?category=Eyeglasses&gender=Kids" },
-    ]
-  },
+const EYEGLASSES_ITEMS: CategoryItem[] = [
+  { id: "men-eye", label: "Men", imgSrc: "/assets/categories/men-eyeglasses.jpg", link: "/products?category=Eyeglasses&gender=Men" },
+  { id: "women-eye", label: "Women", imgSrc: "/assets/categories/women-eyeglasses.jpg", link: "/products?category=Eyeglasses&gender=Women" },
+  { id: "kids-eye", label: "Kids", imgSrc: "/assets/categories/children-eyeglasses.jpg", link: "/products?category=Eyeglasses&gender=Kids" },
+];
+
+const EDITORIAL_CATEGORIES: EditorialBanner[] = [
   {
     title: "Computer Lens",
-    isComingSoon: true,
-    items: [
-      { id: "men-comp", label: "Men", imgSrc: "/assets/categories/men-computerglasses.jpg", link: "/products?category=Computer%20Glasses&gender=Men" },
-      { id: "women-comp", label: "Women", imgSrc: "/assets/categories/women-computerglasses.jpg", link: "/products?category=Computer%20Glasses&gender=Women" },
-      { id: "kids-comp", label: "Kids", imgSrc: "/assets/categories/children-computerglasses.jpg", link: "/products?category=Computer%20Glasses&gender=Kids" },
-    ]
+    subtitle: "Blue-light blocking lenses crafted for long screen days with ultra-low reflection clarity.",
+    imgSrc: "/images/categories/computer-lens.jpg",
+    alt: "Minimalist blue-light blocking computer glasses on a modern workspace desk",
+    link: "/products?category=Computer%20Glasses",
+    cta: "Explore Computer Lens",
   },
   {
     title: "Sunglasses",
-    isComingSoon: true,
-    items: [
-      { id: "men-sun", label: "Men", imgSrc: "/assets/categories/men-sunglasses.jpg" },
-      { id: "women-sun", label: "Women", imgSrc: "/assets/categories/women-sunglasses.jpg" },
-      { id: "kids-sun", label: "Kids", imgSrc: "/assets/categories/children-sunglasses.jpg" },
-    ]
+    subtitle: "Architectural UV400 dark-tinted silhouettes built for glare-free outdoor vision.",
+    imgSrc: "/images/categories/sunglasses.jpg",
+    alt: "Dark-tinted UV sunglasses in soft architectural studio lighting",
+    link: "/products?category=Sunglasses",
+    cta: "Explore Sunglasses",
   },
   {
     title: "Contact Lens",
-    isComingSoon: true,
-    items: [
-      { id: "daily-contact", label: "Daily Disposable", imgSrc: "https://images.unsplash.com/photo-1587854692152-cbe660dbde88?auto=format&fit=crop&q=80&w=800" },
-      { id: "monthly-contact", label: "Monthly Lenses", imgSrc: "https://images.unsplash.com/photo-1596704017254-9b121068fb31?auto=format&fit=crop&q=80&w=800" },
-      { id: "color-contact", label: "Color Lenses", imgSrc: "https://images.unsplash.com/photo-1574258495973-f010dfbb5371?auto=format&fit=crop&q=80&w=800" },
-    ]
+    subtitle: "Breathable, crystal-clear optical comfort engineered for all-day hydration.",
+    imgSrc: "/images/categories/contact-lens.jpg",
+    alt: "Clear optical contact lenses with minimalist studio hydration aesthetics",
+    link: "/products",
+    cta: "Explore Eyewear",
   },
-  {
-    title: "Clip-ons",
-    isComingSoon: true,
-    items: [
-      { id: "polarized-clip", label: "Polarized Clip-on", imgSrc: "https://images.unsplash.com/photo-1511499767150-a48a237f0083?auto=format&fit=crop&q=80&w=800" },
-      { id: "night-clip", label: "Night Vision Drive", imgSrc: "https://images.unsplash.com/photo-1508296695146-257a814070b4?auto=format&fit=crop&q=80&w=800" },
-      { id: "magnetic-clip", label: "Magnetic Snap-on", imgSrc: "https://images.unsplash.com/photo-1572635196237-14b3f281503f?auto=format&fit=crop&q=80&w=800" },
-    ]
-  },
-  {
-    title: "Reading Lenses",
-    isComingSoon: true,
-    items: [
-      { id: "compact-read", label: "Pocket Readers", imgSrc: "https://images.unsplash.com/photo-1591076482161-42ce6da69f67?auto=format&fit=crop&q=80&w=800" },
-      { id: "blue-read", label: "Blue Filter Readers", imgSrc: "https://images.unsplash.com/photo-1577803645773-f96470509666?auto=format&fit=crop&q=80&w=800" },
-      { id: "bifocal-read", label: "Progressive Readers", imgSrc: "https://images.unsplash.com/photo-1589782182703-2aaa69037b5b?auto=format&fit=crop&q=80&w=800" },
-    ]
-  }
 ];
 
 const HERO_IMAGES = ['/glasses-1.png', '/glasses-2.png', '/glasses-3.png'];
@@ -167,110 +146,70 @@ export default function Home() {
       <section className="mx-auto max-w-6xl px-0 md:px-6 lg:px-8 py-10 md:py-16">
         <div className="space-y-12 md:space-y-16">
           {/* 1. Eyeglasses Category Section */}
-          {CATEGORY_SECTIONS.slice(0, 1).map((section) => (
-            <div key={section.title}>
-              <div className="flex items-center gap-3 mb-4 md:mb-6 px-4 md:px-0">
-                <h2 className="font-display text-2xl md:text-3xl font-bold text-gray-900 capitalize">
-                  {section.title}
-                </h2>
-              </div>
-              <div className="grid grid-cols-3 md:grid-cols-3 gap-2.5 md:gap-6 px-4 md:px-0">
-                {section.items.map((item) => (
-                  <Link
-                    key={item.id}
-                    to={item.link || '/products'}
-                    className="aspect-[3/4] rounded-xl md:rounded-2xl overflow-hidden relative group cursor-pointer shadow-sm block bg-neutral-200 transition-transform duration-300 hover:-translate-y-1 hover:shadow-lg"
-                  >
-                    <img
-                      src={item.imgSrc}
-                      alt={`${item.label} ${section.title}`}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      loading="lazy"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
-                    <div className="absolute bottom-2 left-2 md:bottom-4 md:left-4">
-                      <span className="text-white text-xs md:text-lg font-bold tracking-wide">{item.label}</span>
-                    </div>
-                  </Link>
-                ))}
-              </div>
+          <div>
+            <div className="flex items-center gap-3 mb-4 md:mb-6 px-4 md:px-0">
+              <h2 className="font-display text-2xl md:text-3xl font-bold text-gray-900 capitalize">
+                Eyeglasses
+              </h2>
             </div>
-          ))}
+            <div className="grid grid-cols-3 md:grid-cols-3 gap-2.5 md:gap-6 px-4 md:px-0">
+              {EYEGLASSES_ITEMS.map((item) => (
+                <Link
+                  key={item.id}
+                  to={item.link || '/products'}
+                  className="aspect-[3/4] rounded-xl md:rounded-2xl overflow-hidden relative group cursor-pointer shadow-sm block bg-neutral-200 transition-transform duration-300 hover:-translate-y-1 hover:shadow-lg"
+                >
+                  <img
+                    src={item.imgSrc}
+                    alt={`${item.label} Eyeglasses`}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    loading="lazy"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+                  <div className="absolute bottom-2 left-2 md:bottom-4 md:left-4">
+                    <span className="text-white text-xs md:text-lg font-bold tracking-wide">{item.label}</span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
 
-          {/* 2. Navratri Festive Promo Banner */}
-          <section className="py-2 px-4 max-w-7xl mx-auto">
-            <Link className="block overflow-hidden rounded-2xl shadow-sm hover:shadow-md transition-shadow" to="/products">
-              <img
-                src="/promo-banner.png"
-                alt="Navratri Offer: Free Frames with Lens Purchase (11 Oct to 19 Oct)"
-                className="w-full h-auto object-cover rounded-2xl"
-              />
-            </Link>
-          </section>
-
-          {/* 3. Computer Lens & Remaining Sections */}
-          {CATEGORY_SECTIONS.slice(1).map((section) => (
-            <div key={section.title}>
-              {section.isComingSoon ? (
-                <>
-                  <div className="text-center my-8 md:my-10 px-4 md:px-0">
-                    <h2 className="font-display text-2xl md:text-3xl font-bold tracking-wide text-[#3B0B24]">
-                      {section.title}
-                    </h2>
-                    <div className="mx-auto mt-2 h-0.5 w-12 bg-gradient-to-r from-transparent via-[#3B0B24]/40 to-transparent" />
-                  </div>
-                  <div className="mx-4 md:mx-auto max-w-4xl h-64 md:h-72 rounded-2xl bg-[#12020B] border border-[#3B0B24]/30 shadow-2xl overflow-hidden relative my-6">
-                    <ParticleText
-                      text="LAUNCHING SOON"
-                      trigger="mount"
-                      color="#FFFFFF"
-                      highlightColor="#FB7185"
-                      fontSize="clamp(2.5rem, 5vw, 4rem)"
-                      fontWeight={800}
-                      fontFamily="inherit"
-                      particleSize={2}
-                      density={4}
-                      glow={true}
-                      repelRadius={65}
-                      pointerRepel={26}
-                      style={{ width: '100%', height: '100%' }}
-                    />
-                    <div className="absolute bottom-4 left-0 right-0 text-center pointer-events-none">
-                      <span className="text-[11px] uppercase tracking-[0.35em] text-rose-200/70 font-bold">
-                        STAY TUNED
-                      </span>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="flex items-center gap-3 mb-4 md:mb-6 px-4 md:px-0">
-                    <h2 className="font-display text-2xl md:text-3xl font-bold text-gray-900 capitalize">
-                      {section.title}
-                    </h2>
-                  </div>
-                  <div className="grid grid-cols-3 md:grid-cols-3 gap-2.5 md:gap-6 px-4 md:px-0">
-                    {section.items.map((item) => (
-                      <Link
-                        key={item.id}
-                        to={item.link || '/products'}
-                        className="aspect-[3/4] rounded-xl md:rounded-2xl overflow-hidden relative group cursor-pointer shadow-sm block bg-neutral-200 transition-transform duration-300 hover:-translate-y-1 hover:shadow-lg"
-                      >
-                        <img
-                          src={item.imgSrc}
-                          alt={`${item.label} ${section.title}`}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                          loading="lazy"
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
-                        <div className="absolute bottom-2 left-2 md:bottom-4 md:left-4">
-                          <span className="text-white text-xs md:text-lg font-bold tracking-wide">{item.label}</span>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                </>
-              )}
+          {/* 2. Editorial Category Banners: Computer Lens, Sunglasses, Contact Lens */}
+          {EDITORIAL_CATEGORIES.map((category) => (
+            <div key={category.title} className="px-4 md:px-0">
+              <div className="text-center mb-6 md:mb-8">
+                <h2 className="font-display text-2xl md:text-3xl font-bold tracking-wide text-[#3B0B24]">
+                  {category.title}
+                </h2>
+                <div className="mx-auto mt-2 h-0.5 w-12 bg-gradient-to-r from-transparent via-[#3B0B24]/40 to-transparent" />
+              </div>
+              <Link
+                to={category.link}
+                className="group relative mx-auto block max-w-5xl aspect-[16/9] md:aspect-[21/9] rounded-2xl overflow-hidden shadow-md border border-neutral-200/80 bg-[#F7F4F0] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl"
+              >
+                <img
+                  src={category.imgSrc}
+                  alt={category.alt}
+                  className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.03]"
+                  loading="lazy"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent md:bg-gradient-to-r md:from-black/65 md:via-black/25 md:to-transparent" />
+                <div className="absolute inset-x-0 bottom-0 md:inset-y-0 md:right-auto md:max-w-md p-5 md:p-10 flex flex-col justify-end md:justify-center">
+                  <span className="text-[10px] md:text-xs font-bold uppercase tracking-[0.2em] text-[#E6C875] mb-1.5">
+                    SecondEye Collection
+                  </span>
+                  <h3 className="font-serif text-xl md:text-3xl font-medium text-white leading-tight">
+                    {category.title}
+                  </h3>
+                  <p className="hidden sm:block mt-2 text-xs md:text-sm text-white/85 leading-relaxed">
+                    {category.subtitle}
+                  </p>
+                  <span className="mt-3 md:mt-5 inline-flex items-center gap-2 text-xs md:text-sm font-bold text-white tracking-wide">
+                    {category.cta}
+                    <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
+                  </span>
+                </div>
+              </Link>
             </div>
           ))}
         </div>

@@ -22,7 +22,7 @@ export function renderTaxInvoiceHtml(order: any): string {
   // Invoice Math
   let totalCgst = 0;
   let totalSgst = 0;
-  let grandTotal = 0;
+  let grossTotal = 0;
 
   const taxTiers = new Map<number, { base: number; cgst: number; sgst: number; totalTax: number }>();
 
@@ -31,7 +31,8 @@ export function renderTaxInvoiceHtml(order: any): string {
 
   (order.order_items || []).forEach((item: any) => {
     const cust = item.lens_customization || {};
-    const pkgName = item.lens_packages?.name || cust.package_name || (item.custom_name || item.custom_item_name ? 'In-Shop Custom Item' : 'Standard');
+    const hasLens = Boolean(item.lens_package_id || item.lens_packages?.name || cust.package_name || item.lens_type_id || item.lens_options?.lens_name);
+    const pkgName = item.lens_packages?.name || cust.package_name || (item.custom_name || item.custom_item_name ? 'In-Shop Custom Item' : (hasLens ? 'Standard' : 'Frame Only'));
     const optName = item.lens_options?.lens_name || cust.power_type || cust.lens_name || '';
     const addonName = cust.addon_name ? `+ Treatment: ${cust.addon_name}` : '';
     const customizations = [pkgName, optName ? `(${optName})` : '', addonName]
@@ -68,7 +69,7 @@ export function renderTaxInvoiceHtml(order: any): string {
     const splitPercentage = (gstPercentage / 2).toFixed(2).replace(/\.00$/, '');
 
     const totalPrice = Number(item.total_price || Number(item.unit_price || 0) * (item.quantity || 1));
-    grandTotal += totalPrice;
+    grossTotal += totalPrice;
 
     const basePrice = totalPrice / rateMultiplier;
     const totalTaxForLine = totalPrice - basePrice;
@@ -197,6 +198,23 @@ export function renderTaxInvoiceHtml(order: any): string {
       }
     }
   });
+
+  const invoiceObj = Array.isArray(order.invoices) ? order.invoices[0] : order.invoices;
+  const orderDiscount = Number(order.discount_amount ?? order.discount ?? invoiceObj?.discount_amount ?? 0);
+  const couponCode = order.coupon_code || invoiceObj?.coupon_code || null;
+  const grandTotal = Math.max(0, Math.round((grossTotal - orderDiscount) * 100) / 100);
+  if (orderDiscount > 0 && grossTotal > 0) {
+    const discountRatio = grandTotal / grossTotal;
+    totalCgst = Math.round(totalCgst * discountRatio * 100) / 100;
+    totalSgst = Math.round(totalSgst * discountRatio * 100) / 100;
+    for (const [rate, t] of taxTiers.entries()) {
+      t.base = Math.round(t.base * discountRatio * 100) / 100;
+      t.cgst = Math.round(t.cgst * discountRatio * 100) / 100;
+      t.sgst = Math.round(t.sgst * discountRatio * 100) / 100;
+      t.totalTax = Math.round((t.cgst + t.sgst) * 100) / 100;
+      taxTiers.set(rate, t);
+    }
+  }
 
   const orderDate = new Date(order.created_at || Date.now());
   const formattedDate = orderDate.toLocaleDateString('en-IN', {
@@ -406,6 +424,20 @@ export function renderTaxInvoiceHtml(order: any): string {
 
       <div style="display: flex; justify-content: flex-end; margin-top: 20px;">
         <table style="width: 320px; text-align: right; font-size: 12px; border-collapse: collapse;">
+          ${
+            orderDiscount > 0
+              ? `
+          <tr>
+            <td style="padding: 4px 0; color: #555;">Items Total (Incl. GST):</td>
+            <td style="padding: 4px 0;">₹${grossTotal.toFixed(2)}</td>
+          </tr>
+          <tr>
+            <td style="padding: 4px 0; color: #15803d; font-weight: 600;">Promo Discount${couponCode ? ` (${couponCode})` : ''}:</td>
+            <td style="padding: 4px 0; color: #15803d; font-weight: 600;">-₹${orderDiscount.toFixed(2)}</td>
+          </tr>
+              `
+              : ''
+          }
           <tr>
             <td style="padding: 4px 0;">Subtotal (Taxable Value):</td>
             <td style="padding: 4px 0;">₹${(grandTotal - totalCgst - totalSgst).toFixed(2)}</td>

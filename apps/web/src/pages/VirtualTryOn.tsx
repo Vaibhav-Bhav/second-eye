@@ -674,7 +674,8 @@ export default function VirtualTryOn() {
   };
 
   const showEmptyState = !loadingModels && !activeModelUrl;
-  const displayMrp = Number(activeVariant?.mrp || 3000);
+  const displayMrp = Number(activeVariant?.mrp || 0);
+  const displaySellingPrice = Number(activeVariant?.sellingPrice || 0);
   const activeErrorCopy = cameraError ? CAMERA_ERROR_COPY[cameraError.type] : null;
 
   return (
@@ -925,16 +926,20 @@ export default function VirtualTryOn() {
 
                     <div className="shrink-0 flex flex-col items-end">
                       <div className="flex items-baseline gap-1.5">
-                        <span className="text-base md:text-lg font-extrabold text-emerald-700">
-                          ₹0
+                        <span className="text-base md:text-lg font-extrabold text-[#3B062C]">
+                          ₹{displaySellingPrice.toLocaleString('en-IN')}
                         </span>
-                        <span className="text-xs text-[#3A4A52]/70 line-through">
-                          ₹{displayMrp.toLocaleString('en-IN')}
-                        </span>
+                        {displayMrp > displaySellingPrice && displaySellingPrice > 0 && (
+                          <span className="text-xs text-[#3A4A52]/70 line-through">
+                            ₹{displayMrp.toLocaleString('en-IN')}
+                          </span>
+                        )}
                       </div>
-                      <span className="mt-0.5 rounded-full bg-emerald-50/95 border border-emerald-700/20 px-2 py-0.5 text-[10px] font-bold tracking-wide text-emerald-800">
-                        FREE FRAME
-                      </span>
+                      {displayMrp > displaySellingPrice && displaySellingPrice > 0 && (
+                        <span className="mt-0.5 rounded-full bg-emerald-50/95 border border-emerald-700/20 px-2 py-0.5 text-[10px] font-bold tracking-wide text-emerald-800">
+                          {Math.round(((displayMrp - displaySellingPrice) / displayMrp) * 100)}% OFF
+                        </span>
+                      )}
                     </div>
                   </div>
 

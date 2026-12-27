@@ -41,7 +41,6 @@ function ProductCard({ product }: { product: UIProduct }) {
             <span className="text-[11px] font-medium text-neutral-500 text-center line-clamp-1">{product.name || 'Spectacle Frame'}</span>
           </div>
         )}
-        <span className="absolute top-2 left-2 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white uppercase tracking-wider">FREE FRAME</span>
       </div>
       <div className="p-3">
         <p className="text-[11px] font-semibold uppercase tracking-wider text-primary/60 truncate">{product.brand}</p>
@@ -52,11 +51,19 @@ function ProductCard({ product }: { product: UIProduct }) {
           <span className="text-xs text-neutral-400">({product.reviewCount})</span>
         </div>
         <div className="mt-2 flex items-baseline gap-1.5">
-          <span className="text-base font-bold text-emerald-700">&#8377;0</span>
-          <span className="text-xs text-neutral-400 line-through">&#8377;{(product.originalPrice || product.price || 2000).toLocaleString('en-IN')}</span>
-          <span className="text-[10px] font-extrabold uppercase px-1 py-0.5 rounded bg-emerald-50 text-emerald-700">
-            100% OFF
+          <span className="text-base font-bold text-[#3B0B24]">
+            &#8377;{Number(product.price || 0).toLocaleString('en-IN')}
           </span>
+          {Number(product.originalPrice || 0) > Number(product.price || 0) && (
+            <>
+              <span className="text-xs text-neutral-400 line-through">
+                &#8377;{Number(product.originalPrice).toLocaleString('en-IN')}
+              </span>
+              <span className="text-[10px] font-bold uppercase px-1 py-0.5 rounded bg-emerald-50 text-emerald-700">
+                {Math.round(((Number(product.originalPrice) - Number(product.price)) / Number(product.originalPrice)) * 100)}% OFF
+              </span>
+            </>
+          )}
         </div>
       </div>
     </Link>

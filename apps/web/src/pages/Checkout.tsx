@@ -240,6 +240,16 @@ export default function Checkout() {
   const [showAddForm, setShowAddForm] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'online' | 'cod'>('online');
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState<{
+    couponCode: string;
+    offerName: string;
+    offerType: string;
+    discountValue: number;
+    discountAmount: number;
+  } | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [isCheckingCoupon, setIsCheckingCoupon] = useState(false);
 
 
   useEffect(() => {
@@ -281,10 +291,64 @@ export default function Checkout() {
     enabled: !!user,
   });
 
+  // ── Promo Code Validation (server-side via /offers/validate) ──
+  const handleApplyCoupon = async (codeOverride?: string) => {
+    const code = (codeOverride ?? couponInput).trim().toUpperCase();
+    if (!code) {
+      setCouponError('Please enter a promo code.');
+      return;
+    }
+    setCouponError(null);
+    setIsCheckingCoupon(true);
+    try {
+      const res: any = await apiClient.post('/offers/validate', {
+        code,
+        subtotal: inclusiveTotal,
+      });
+      const promo = res?.data || res;
+      if (!promo?.valid) {
+        setAppliedPromo(null);
+        setCouponError(res?.message || 'Invalid or inactive promo code.');
+        return;
+      }
+      setAppliedPromo({
+        couponCode: promo.couponCode,
+        offerName: promo.offerName,
+        offerType: promo.offerType,
+        discountValue: Number(promo.discountValue || 0),
+        discountAmount: Number(promo.discountAmount || 0),
+      });
+      setCouponInput(promo.couponCode);
+      toast.success(`Promo code ${promo.couponCode} applied! You save ${formatCurrencyINR(Number(promo.discountAmount || 0))}.`);
+    } catch (err: any) {
+      setAppliedPromo(null);
+      const msg = err?.message || 'Invalid or inactive promo code.';
+      setCouponError(msg);
+      toast.error(msg);
+    } finally {
+      setIsCheckingCoupon(false);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedPromo(null);
+    setCouponInput('');
+    setCouponError(null);
+    toast.info('Promo code removed.');
+  };
+
+  // Recompute discount live when cart subtotal changes while a promo is applied
+  const discountAmount = appliedPromo
+    ? appliedPromo.offerType === 'Percentage'
+      ? Math.round((inclusiveTotal * (Math.min(100, Math.max(0, appliedPromo.discountValue)) / 100)) * 100) / 100
+      : Math.min(inclusiveTotal, Math.round(Math.max(0, appliedPromo.discountValue) * 100) / 100)
+    : 0;
+
   // ── Totals ──
-  const payableTotal = inclusiveTotal;
-  const payableBaseTotal = baseTotal;
-  const payableGstAmount = gstAmount;
+  const payableTotal = Math.max(0, Math.round((inclusiveTotal - discountAmount) * 100) / 100);
+  const discountRatio = inclusiveTotal > 0 ? payableTotal / inclusiveTotal : 1;
+  const payableBaseTotal = Math.round(baseTotal * discountRatio * 100) / 100;
+  const payableGstAmount = Math.round(gstAmount * discountRatio * 100) / 100;
   const cartTaxDetails = getOrderTaxDetails({ items: cartItems });
 
   // ── Remove cart item ──
@@ -356,7 +420,7 @@ export default function Checkout() {
       // 1. Create Razorpay order on backend
       const rawRes = await apiClient.post<any>(
         '/payments/razorpay/order',
-        { coupon_code: null, address_id: selectedAddressId }
+        { coupon_code: appliedPromo?.couponCode || null, address_id: selectedAddressId }
       );
       const orderResponse = {
         data: rawRes?.data || rawRes,
@@ -379,7 +443,7 @@ export default function Checkout() {
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
               address_id: selectedAddressId,
-              coupon_code: null,
+              coupon_code: appliedPromo?.couponCode || null,
               order_id: orderResponse.data.order?.id || orderResponse.data.orderId,
             });
             clearCart();
@@ -452,7 +516,7 @@ export default function Checkout() {
       try {
         const res: any = await apiClient.post('/payments/cod/order', {
           address_id: selectedAddressId,
-          coupon_code: null,
+          coupon_code: appliedPromo?.couponCode || null,
         });
 
         clearCart();
@@ -837,23 +901,112 @@ export default function Checkout() {
                       )}
                     </div>
                     <div className="text-right shrink-0">
-                      <p className="text-xs font-bold text-emerald-700">₹0 <span className="text-[10px] text-neutral-400 line-through">₹{Number(item.variant?.mrp || item.variant?.sellingPrice || 2000).toLocaleString('en-IN')}</span></p>
-                      {item.lensPackage && item.lensPackage.price > 0 && (
-                        <p className="text-[10px] font-semibold text-neutral-600">Lens: ₹{item.lensPackage.price.toLocaleString('en-IN')}</p>
-                      )}
-                      {cust?.addon_name && Number(cust.addon_price || 0) > 0 && (
-                        <p className="text-[10px] font-semibold text-neutral-600">Treatment: +₹{Number(cust.addon_price).toLocaleString('en-IN')}</p>
-                      )}
+                      {(() => {
+                        const framePrice = Number(item.variant?.sellingPrice ?? 0);
+                        const lensPrice = Number(item.lensPackage?.price ?? cust?.package_price ?? 0);
+                        const addonPrice = Number(cust?.addon_price ?? 0);
+                        const qty = item.quantity || 1;
+                        return (
+                          <>
+                            <p className="text-xs font-bold text-neutral-900">
+                              ₹{(framePrice * qty).toLocaleString('en-IN')}
+                            </p>
+                            {lensPrice > 0 && (
+                              <p className="text-[10px] font-semibold text-neutral-600">
+                                Lens: +₹{(lensPrice * qty).toLocaleString('en-IN')}
+                              </p>
+                            )}
+                            {cust?.addon_name && addonPrice > 0 && (
+                              <p className="text-[10px] font-semibold text-neutral-600">
+                                {cust.addon_name}: +₹{(addonPrice * qty).toLocaleString('en-IN')}
+                              </p>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                 );
               })}
             </div>
 
+            {/* Promo / Coupon Code Section */}
+            <div className="border-t border-gray-200 pt-4 pb-4">
+              <label className="block text-xs font-bold uppercase tracking-wider text-neutral-600 mb-2">
+                Promo Code
+              </label>
+              {appliedPromo ? (
+                <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5">
+                  <div>
+                    <p className="text-xs font-bold text-emerald-800">
+                      {appliedPromo.couponCode} applied
+                    </p>
+                    <p className="text-[11px] text-emerald-700">
+                      {appliedPromo.offerType === 'Percentage'
+                        ? `${appliedPromo.discountValue}% off`
+                        : `₹${appliedPromo.discountValue} off`} — saving {formatCurrencyINR(discountAmount)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleRemoveCoupon}
+                    className="text-xs font-bold text-rose-600 hover:underline px-2 py-1"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <div>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={couponInput}
+                      onChange={(e) => {
+                        setCouponInput(e.target.value.toUpperCase());
+                        if (couponError) setCouponError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleApplyCoupon();
+                        }
+                      }}
+                      placeholder="Enter promo code (e.g. SE10)"
+                      className="flex-1 rounded-lg border border-neutral-300 px-3 py-2 text-xs uppercase font-medium tracking-wider focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleApplyCoupon()}
+                      disabled={isCheckingCoupon || !couponInput.trim()}
+                      className="rounded-lg bg-[#3B0B24] px-4 py-2 text-xs font-bold text-white hover:bg-[#4E0E30] disabled:opacity-50 transition-colors"
+                    >
+                      {isCheckingCoupon ? '...' : 'Apply'}
+                    </button>
+                  </div>
+                  {couponError && (
+                    <p className="mt-1.5 text-[11px] font-medium text-rose-600">{couponError}</p>
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="space-y-3 text-sm border-t border-gray-200 pt-5">
               <div className="flex justify-between text-neutral-600">
-                <span>Subtotal (Excl. GST)</span>
-                <span className="font-medium text-neutral-900">{formatCurrencyINR(payableBaseTotal)}</span>
+                <span>Subtotal (Incl. GST)</span>
+                <span className="font-medium text-neutral-900">{formatCurrencyINR(inclusiveTotal)}</span>
+              </div>
+              {appliedPromo && discountAmount > 0 && (
+                <div className="flex justify-between text-emerald-700 font-semibold">
+                  <span>
+                    Coupon Discount ({appliedPromo.couponCode}
+                    {appliedPromo.offerType === 'Percentage' ? ` - ${appliedPromo.discountValue}%` : ''})
+                  </span>
+                  <span>-{formatCurrencyINR(discountAmount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-neutral-500 text-xs">
+                <span>Taxable Value (Excl. GST)</span>
+                <span>{formatCurrencyINR(payableBaseTotal)}</span>
               </div>
               <div className="flex justify-between text-neutral-600">
                 <span>{cartTaxDetails.gstLabel}</span>
@@ -869,7 +1022,7 @@ export default function Checkout() {
               </div>
               <div className="my-3 border-t border-gray-200" />
               <div className="flex justify-between items-center bg-gray-50 p-4 rounded-xl">
-                <span className="font-bold text-neutral-900">Total</span>
+                <span className="font-bold text-neutral-900">Grand Total</span>
                 <span className="text-xl font-bold text-primary">{formatCurrencyINR(payableTotal)}</span>
               </div>
             </div>

@@ -411,15 +411,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
     [cartItems]
   );
 
-  // 1. Calculate the final total (Festive Offer: Frame is ₹0, lens package & treatment are charged)
+  // 1. Calculate the final total (normal frame selling price + lens option + lens package + treatment)
   const inclusiveTotal = useMemo(
     () =>
       cartItems.reduce((sum: number, i: CartItem) => {
         if (!i) return sum;
-        const framePrice = 0; // Festive Offer: Frame is ₹0
         const cust = i.lensCustomization || (i as any).lens_customization;
+        const framePrice = Number(i.variant?.sellingPrice ?? (i as any).sellingPrice ?? 0);
         const lensOptPrice = i.lensOption?.additionalPrice ?? 0;
-        const lensPkgPrice = i.lensPackage?.price ?? (cust?.package_price ? Number(cust.package_price) : (i as any).price ?? 0);
+        const lensPkgPrice = i.lensPackage?.price ?? (cust?.package_price ? Number(cust.package_price) : 0);
         const addonPrice = cust?.addon_price ? Number(cust.addon_price) : 0;
         return sum + (i.quantity || 1) * (framePrice + lensOptPrice + lensPkgPrice + addonPrice);
       }, 0),
@@ -432,10 +432,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     let calculatedGst = 0;
     cartItems.forEach((i: CartItem) => {
       if (!i) return;
-      const framePrice = 0; // Festive Offer: Frame is ₹0
       const cust = i.lensCustomization || (i as any).lens_customization;
+      const framePrice = Number(i.variant?.sellingPrice ?? (i as any).sellingPrice ?? 0);
       const lensOptPrice = i.lensOption?.additionalPrice ?? 0;
-      const lensPkgPrice = i.lensPackage?.price ?? (cust?.package_price ? Number(cust.package_price) : (i as any).price ?? 0);
+      const lensPkgPrice = i.lensPackage?.price ?? (cust?.package_price ? Number(cust.package_price) : 0);
       const addonPrice = cust?.addon_price ? Number(cust.addon_price) : 0;
       const lineInclusive = (i.quantity || 1) * (framePrice + lensOptPrice + lensPkgPrice + addonPrice);
 

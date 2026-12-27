@@ -4,6 +4,7 @@ import { validateBody } from '../middleware/validate.middleware';
 import { offerSchema } from '@secondeye/validation';
 import {
   listOffers,
+  validatePromoCode,
   createOffer,
   updateOffer,
   deleteOffer,
@@ -13,6 +14,7 @@ import {
 const router = Router();
 
 router.get('/', listOffers);
+router.post('/validate', validatePromoCode);
 router.post('/', requireAuth, requireRole('Owner'), validateBody(offerSchema), createOffer);
 router.put('/:id', requireAuth, requireRole('Owner'), updateOffer);
 router.delete('/:id', requireAuth, requireRole('Owner'), deleteOffer);

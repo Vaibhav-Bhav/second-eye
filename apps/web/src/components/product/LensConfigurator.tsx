@@ -104,7 +104,7 @@ export const FALLBACK_PACKAGES: LensPackage[] = [
     name: 'Premium Low Reflection BLUE Protection',
     description: 'Easy to clean, anti-glare & blue light block',
     price: 999,
-    features: ['Easy to clean • Anti-glare • Blue light block'],
+    features: ['Easy to clean', 'Anti-glare', 'Blue light block'],
     category: 'single_vision_group',
     display_order: 2,
   },
@@ -354,11 +354,11 @@ export default function LensConfigurator({
   // Available packages filtered by category
   const availablePackages = packages.filter((pkg) => pkg.category === selectedOption?.category);
 
-  // Price calculations (Frame is ₹0 in Festive Offer)
-  const framePrice = 0;
+  // Price calculations (normal frame selling_price + lens package + treatment)
+  const framePrice = Number((variant as any)?.sellingPrice ?? (variant as any)?.selling_price ?? 0);
   const packagePrice = selectedPackage?.price ? Number(selectedPackage.price) : 0;
   const addonPrice = selectedAddon?.price ? Number(selectedAddon.price) : 0;
-  const grandTotal = packagePrice + addonPrice;
+  const grandTotal = framePrice + packagePrice + addonPrice;
 
   // Step 3 validation
   const canProceedStep3 = () => {
@@ -428,7 +428,7 @@ export default function LensConfigurator({
         image: finalImage,
         imageUrl: finalImage,
         image_url: finalImage,
-        price: (selectedPackage?.price || 0) + (selectedAddon?.price || 0), // Frame is ₹0
+        price: grandTotal,
         lensTypeId: sanitizeUuid(selectedOption?.id),
         lensPackageId: sanitizeUuid(selectedPackage?.id),
         prescriptionType: prescriptionMode,
@@ -578,9 +578,8 @@ export default function LensConfigurator({
         };
 
         await addToCart(item);
-        toast.success('Added to cart! Redirecting to checkout...');
+        toast.success('Added to cart!');
         onClose();
-        navigate('/checkout'); // Automatic redirect
       }
     } catch (err: any) {
       console.error('Cart insert failed:', err);
@@ -603,7 +602,7 @@ export default function LensConfigurator({
             )}
             <div>
               <h2 className="font-display text-base font-bold text-neutral-900">{product.productName}</h2>
-              <p className="text-xs text-neutral-500">{variant.color} • <span className="font-bold text-emerald-700">Frame: ₹0 (FREE)</span></p>
+              <p className="text-xs text-neutral-500">{variant.color} • <span className="font-semibold text-neutral-800">Frame: ₹{framePrice.toLocaleString('en-IN')}</span></p>
             </div>
           </div>
           <button onClick={onClose} className="rounded-full p-2 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 transition-colors">
@@ -1244,7 +1243,7 @@ export default function LensConfigurator({
         <div className="border-t border-neutral-200 bg-white px-6 py-4 flex items-center justify-between shrink-0">
           <div>
             <div className="flex items-baseline gap-2 text-xs text-neutral-500">
-              <span className="font-semibold text-emerald-700">Frame: ₹0 (FREE)</span>
+              <span className="font-semibold text-neutral-700">Frame: ₹{framePrice.toLocaleString('en-IN')}</span>
               {packagePrice > 0 && <span>+ Lens: ₹{packagePrice.toLocaleString('en-IN')}</span>}
               {addonPrice > 0 && <span>+ Treatment: ₹{addonPrice.toLocaleString('en-IN')}</span>}
             </div>

@@ -16,6 +16,7 @@ interface PrescriptionValues {
   osAdd?: string;
   pd?: string;
   lensPackageId?: string;
+  lensAddon?: 'clear' | 'photochromatic';
 }
 
 interface ItemFormValue {
@@ -59,6 +60,11 @@ const LENS_PACKAGE_PRICES: Record<string, number> = {
   '8a000002-0000-0000-0000-000000000003': 1999,
   '8a000002-0000-0000-0000-000000000004': 2499,
 };
+
+function getLensAddonPrice(lensPackageId?: string | null, lensAddon?: string): number {
+  if (!lensPackageId || lensAddon !== 'photochromatic') return 0;
+  return lensPackageId.startsWith('8a000002-') ? 1000 : 500;
+}
 
 interface CompletedSale {
   orderId: string;
@@ -275,6 +281,7 @@ export default function OfflineBilling() {
 
       if (item.hasPrescription && item.prescription?.lensPackageId && LENS_PACKAGE_PRICES[item.prescription.lensPackageId]) {
         itemUnitPrice += LENS_PACKAGE_PRICES[item.prescription.lensPackageId];
+        itemUnitPrice += getLensAddonPrice(item.prescription.lensPackageId, item.prescription.lensAddon);
       }
 
       const rowGross = itemUnitPrice * itemQty;
@@ -464,6 +471,12 @@ export default function OfflineBilling() {
               lensPackageId: lensPackageId ?? undefined,
             }
           : undefined;
+        const addonPrice = item.hasPrescription
+          ? getLensAddonPrice(lensPackageId, item.prescription?.lensAddon)
+          : 0;
+        const addonName = item.hasPrescription && lensPackageId
+          ? (item.prescription?.lensAddon === 'photochromatic' ? 'Photochromatic' : 'Clear (Default)')
+          : undefined;
 
         if (item.isCustom) {
           const appliedGst = Number(item.gstRate || 5);
@@ -473,7 +486,7 @@ export default function OfflineBilling() {
             variant_id: null,
             item_name: item.name?.trim() || 'Custom In-Shop Item',
             name: item.name?.trim() || 'Custom In-Shop Item',
-            price: Number(item.price || 0),
+            price: Number(item.price || 0) + (lensPackageId && LENS_PACKAGE_PRICES[lensPackageId] ? LENS_PACKAGE_PRICES[lensPackageId] : 0) + addonPrice,
             quantity: qty,
             gst_rate: appliedGst,
             gstRate: appliedGst,
@@ -484,6 +497,8 @@ export default function OfflineBilling() {
             lens_type_id: lensTypeId,
             lens_package_id: lensPackageId,
             lensPackageId,
+            addon_name: addonName,
+            addon_price: addonPrice,
           };
         } else {
           const cleanVariantId = cleanUuid(item.variantId);
@@ -496,7 +511,7 @@ export default function OfflineBilling() {
             item_name: found?.label || 'Catalog Eyewear',
             name: found?.label || 'Catalog Eyewear',
             quantity: qty,
-            price: (found ? Number(found.price) : 0) + (lensPackageId && LENS_PACKAGE_PRICES[lensPackageId] ? LENS_PACKAGE_PRICES[lensPackageId] : 0),
+            price: (found ? Number(found.price) : 0) + (lensPackageId && LENS_PACKAGE_PRICES[lensPackageId] ? LENS_PACKAGE_PRICES[lensPackageId] : 0) + addonPrice,
             gst_rate: appliedGst,
             gstRate: appliedGst,
             category: found?.isSunglasses ? 'sunglasses' : 'eyeglasses',
@@ -507,6 +522,8 @@ export default function OfflineBilling() {
             lens_type_id: lensTypeId,
             lens_package_id: lensPackageId,
             lensPackageId,
+            addon_name: addonName,
+            addon_price: addonPrice,
           };
         }
       }),
@@ -1345,6 +1362,23 @@ export default function OfflineBilling() {
                             </optgroup>
                           </select>
                         </div>
+
+                        {/* Lens Treatment / Photochromatic Add-on */}
+                        {items[index]?.prescription?.lensPackageId && (
+                          <div className="pt-2 border-t border-neutral-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <label className="text-xs font-semibold text-neutral-700">Lens Treatment:</label>
+                            <select
+                              className="input !py-1 !px-2 text-xs font-medium max-w-sm bg-white"
+                              {...register(`items.${index}.prescription.lensAddon`)}
+                            >
+                              <option value="clear">Clear (Default) — ₹0</option>
+                              <option value="photochromatic">
+                                Photochromatic — +₹
+                                {items[index]?.prescription?.lensPackageId?.startsWith('8a000002-') ? '1,000' : '500'}
+                              </option>
+                            </select>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

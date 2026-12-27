@@ -7,6 +7,7 @@ import { NotificationService } from '../services/notification.service';
 import { sendOrderConfirmationEmails } from '../services/resend.service';
 import { ApiError } from '../middleware/error.middleware';
 import { getNextOrderNumber } from '../services/order-number.service';
+import { generateInvoice } from '../services/billing.service';
 
 const notifier = new NotificationService();
 
@@ -15,38 +16,59 @@ const razorpay = new Razorpay({
   key_secret: env.RAZORPAY_KEY_SECRET,
 });
 
-function calculateCouponDiscount(cartItems: any[], couponCode?: string): number {
-  if (!couponCode) return 0;
-  const code = couponCode.trim().toUpperCase();
+function getTodayIsoDate(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+}
 
-  if (code === 'NAVRATRI') {
-    let discount = 0;
-    for (const item of cartItems) {
-      const hasLens = Boolean(item.lens_package_id || item.lens_packages || item.lens_type_id || item.lens_options);
-      if (hasLens) {
-        const variant = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
-        const framePrice = Number(variant?.selling_price || 0);
-        discount += framePrice * item.quantity;
-      }
-    }
-    return discount;
+async function resolvePromoDiscount(
+  subtotal: number,
+  rawCouponCode?: string | null
+): Promise<{ couponCode: string | null; discountAmount: number; offerType?: string; discountValue?: number }> {
+  if (!rawCouponCode || typeof rawCouponCode !== 'string' || !rawCouponCode.trim()) {
+    return { couponCode: null, discountAmount: 0 };
   }
 
-  if (code === 'DIWALI') {
-    const framePrices: number[] = [];
-    for (const item of cartItems) {
-      const variant = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
-      const p = Number(variant?.selling_price || 0);
-      for (let q = 0; q < item.quantity; q++) framePrices.push(p);
-    }
-    if (framePrices.length >= 2) {
-      framePrices.sort((a, b) => a - b);
-      const freeCount = Math.floor(framePrices.length / 2);
-      return framePrices.slice(0, freeCount).reduce((sum, p) => sum + p, 0);
-    }
+  const normalized = rawCouponCode.trim().toUpperCase();
+  const { data: offer, error } = await supabaseAdmin
+    .from('offers')
+    .select('id, coupon_code, offer_type, discount_value, start_date, end_date, is_active, deleted_at')
+    .ilike('coupon_code', normalized)
+    .is('deleted_at', null)
+    .maybeSingle();
+
+  if (error) {
+    throw new ApiError(500, 'COUPON_CHECK_FAILED', error.message);
+  }
+  if (!offer || !offer.is_active) {
+    throw new ApiError(400, 'INVALID_COUPON', `Promo code "${normalized}" is invalid or inactive.`);
   }
 
-  return 0;
+  const today = getTodayIsoDate();
+  if (offer.start_date && today < String(offer.start_date).slice(0, 10)) {
+    throw new ApiError(400, 'COUPON_NOT_STARTED', `Promo code "${normalized}" is not active yet.`);
+  }
+  if (offer.end_date && today > String(offer.end_date).slice(0, 10)) {
+    throw new ApiError(400, 'COUPON_EXPIRED', `Promo code "${normalized}" has expired.`);
+  }
+
+  const value = Number(offer.discount_value || 0);
+  let discountAmount = 0;
+
+  if (offer.offer_type === 'Percentage') {
+    const pct = Math.min(100, Math.max(0, value));
+    discountAmount = Math.round((subtotal * (pct / 100)) * 100) / 100;
+  } else if (offer.offer_type === 'Flat') {
+    discountAmount = Math.min(subtotal, Math.round(Math.max(0, value) * 100) / 100);
+  } else {
+    throw new ApiError(400, 'INVALID_COUPON', `Promo code "${normalized}" is not supported.`);
+  }
+
+  return {
+    couponCode: offer.coupon_code || normalized,
+    discountAmount,
+    offerType: offer.offer_type,
+    discountValue: value,
+  };
 }
 
 /**
@@ -132,20 +154,10 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
       }
     }
 
-    // Mandatory Lens Policy: Frames are free (₹0); standalone frame purchases are blocked.
-    for (const item of cartItems) {
-      if (!item.lens_package_id) {
-        return res.status(400).json({
-          success: false,
-          message: 'Frames are free with lens selection! A lens package is required for all frames.',
-          error: { code: 'LENS_PACKAGE_REQUIRED' },
-        });
-      }
-    }
-
-    // Calculate subtotal from DB data (Festive Offer: frame is ₹0)
+    // Calculate subtotal from DB data (frame selling_price + lens option + lens package + addon)
     let subtotal = 0;
     for (const item of cartItems) {
+      const variant = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
       const lensOpt = item.lens_options
         ? (Array.isArray(item.lens_options) ? item.lens_options[0] : item.lens_options)
         : null;
@@ -154,7 +166,7 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
         : null;
       const cust = (item.lens_customization as any) || {};
 
-      const framePrice = 0; // Festive Offer: Frame is ₹0
+      const framePrice = Number(variant?.selling_price ?? 0);
       const lensOptPrice = Number((lensOpt as any)?.additional_price ?? 0);
       const lensPkgPrice = Number((lensPkg as any)?.price ?? cust?.package_price ?? 0);
       const addonPrice = Number(cust?.addon_price ?? 0);
@@ -163,12 +175,12 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
       subtotal += unitPrice * item.quantity;
     }
 
-    // Calculate festive discounts and totals
-    const couponCode = req.body?.coupon_code || req.body?.coupon;
-    const discount = calculateCouponDiscount(cartItems, couponCode);
-    const grandTotal = Math.max(0, subtotal - discount);
+    // Validate promo code server-side against public.offers
+    const rawCouponCode = req.body?.coupon_code || req.body?.couponCode || req.body?.coupon;
+    const { couponCode: appliedCouponCode, discountAmount: discount } = await resolvePromoDiscount(subtotal, rawCouponCode);
+    const grandTotal = Math.max(0, Math.round((subtotal - discount) * 100) / 100);
 
-    // Prices are GST-inclusive (5% GST total) — extract the GST component for display purposes
+    // Prices are GST-inclusive (5% GST default) — extract GST component for display
     const gstRatePreview = 0.05; // 5% GST (2.5% CGST + 2.5% SGST)
     const gst = Math.round((grandTotal - grandTotal / (1 + gstRatePreview)) * 100) / 100;
     const amountInPaise = Math.round(grandTotal * 100);
@@ -191,6 +203,8 @@ export async function createRazorpayOrder(req: Request, res: Response, next: Nex
         keyId: process.env.RAZORPAY_KEY_ID || env.RAZORPAY_KEY_ID, // Guarantees 100% match with backend order creator
         subtotal,
         discount,
+        discountAmount: discount,
+        couponCode: appliedCouponCode,
         gst,
         grandTotal,
         order: {
@@ -290,17 +304,6 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
       });
     }
 
-    // Mandatory Lens Policy: Frames are free (₹0); standalone frame purchases are blocked.
-    for (const item of cartItems) {
-      if (!item.lens_package_id) {
-        return res.status(400).json({
-          success: false,
-          message: 'Frames are free with lens selection! A lens package is required for all frames.',
-          error: { code: 'LENS_PACKAGE_REQUIRED' },
-        });
-      }
-    }
-
     // 3. Recalculate totals and determine prescription status per item
     let subtotal = 0;
     let totalOrderGst = 0;
@@ -324,7 +327,7 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
         : null;
       const cust = (item.lens_customization as any) || {};
 
-      const framePrice = 0; // Festive Offer: Frame is ₹0
+      const framePrice = Number(variant?.selling_price ?? 0);
       const lensOptPrice = Number((lensOpt as any)?.additional_price ?? 0);
       const lensPkgPrice = Number((lensPkg as any)?.price ?? cust?.package_price ?? 0);
       const addonPrice = Number(cust?.addon_price ?? 0);
@@ -383,13 +386,14 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
       ? 'Pending Review'
       : 'Not Applicable';
 
-    // Calculate festive discount
-    const couponCode = req.body?.coupon_code || req.body?.coupon;
-    const discount = calculateCouponDiscount(cartItems, couponCode);
-    const grandTotal = Math.max(0, subtotal - discount);
+    // Validate promo code server-side against public.offers
+    const rawCouponCode = req.body?.coupon_code || req.body?.couponCode || req.body?.coupon;
+    const { couponCode: appliedCouponCode, discountAmount: discount } = await resolvePromoDiscount(subtotal, rawCouponCode);
+    const grandTotal = Math.max(0, Math.round((subtotal - discount) * 100) / 100);
 
-    // GST calculation matching configured product rates
-    const gst = Math.round(totalOrderGst * 100) / 100;
+    // GST calculation matching configured product rates, adjusted proportionally if discounted
+    const discountRatio = subtotal > 0 ? grandTotal / subtotal : 1;
+    const gst = Math.round(totalOrderGst * discountRatio * 100) / 100;
 
     // Generate unified sequential order number (SE-0001, etc.)
     const orderNumber = await getNextOrderNumber();
@@ -418,6 +422,8 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
       address_id: address_id,
       subtotal,
       discount,
+      discount_amount: discount,
+      coupon_code: appliedCouponCode,
       gst,
       delivery_charge: 0,
       grand_total: grandTotal,
@@ -556,6 +562,27 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
     const { error: clearError } = await supabaseAdmin.from('cart').delete().eq('user_id', userId);
     if (clearError) console.error('Cart clear warning:', clearError);
 
+    // 8.5 Generate Tax Invoice record persisting coupon_code & discount_amount
+    try {
+      const { data: addrForTax } = await supabaseAdmin.from('addresses').select('state').eq('id', address_id).maybeSingle();
+      const isIntraState = (addrForTax?.state || 'Maharashtra').trim().toLowerCase() === 'maharashtra';
+      const cgst = isIntraState ? Math.round((gst / 2) * 100) / 100 : 0;
+      const sgst = isIntraState ? Math.round((gst - cgst) * 100) / 100 : 0;
+      const igst = isIntraState ? 0 : gst;
+      await generateInvoice(
+        order.id,
+        Math.max(0, Math.round((grandTotal - gst) * 100) / 100),
+        5,
+        isIntraState,
+        exactMethod,
+        { cgst, sgst, igst, total: gst },
+        { amountPaid: grandTotal, balanceDue: 0, paymentStatus: 'PAID IN FULL' },
+        { couponCode: appliedCouponCode, discountAmount: discount }
+      );
+    } catch (invErr: any) {
+      console.warn('Online invoice creation warning:', invErr?.message);
+    }
+
     // 9. Send Notifications
     try {
       // Fetch all columns to avoid strict schema mismatch failures
@@ -573,7 +600,7 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
         const emailItems = cartItems.map((item: any) => {
           const variant = Array.isArray(item.product_variants) ? item.product_variants[0] : item.product_variants;
           const product = variant?.products ? (Array.isArray(variant.products) ? variant.products[0] : variant.products) : null;
-          const framePrice = 0; // Festive Offer: Frame is ₹0
+          const framePrice = Number(variant?.selling_price ?? 0);
           const lensOptPrice = item.lens_options ? (Array.isArray(item.lens_options) ? item.lens_options[0].additional_price : item.lens_options.additional_price) : 0;
           const lensPkgPrice = item.lens_packages ? (Array.isArray(item.lens_packages) ? item.lens_packages[0].price : item.lens_packages.price) : 0;
           
@@ -784,7 +811,7 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
       const lensPkg = Array.isArray(item.lens_packages) ? item.lens_packages[0] : item.lens_packages;
       const cust = (item.lens_customization as any) || {};
 
-      const framePrice = 0; // Festive Offer: Frame is ₹0
+      const framePrice = Number(variant?.selling_price ?? 0);
       const lensTypePrice = Number(lensOpt?.additional_price || 0);
       const lensPkgPrice = Number(lensPkg?.price || cust?.package_price || 0);
       const addonPrice = Number(cust?.addon_price || 0);
@@ -842,11 +869,12 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
       ? 'Pending Review'
       : 'Not Applicable';
 
-    const couponCode = req.body?.coupon_code || req.body?.coupon;
-    const discount = calculateCouponDiscount(cartItems, couponCode);
-    const grandTotal = Math.max(0, subtotal - discount);
+    const rawCouponCode = req.body?.coupon_code || req.body?.couponCode || req.body?.coupon;
+    const { couponCode: appliedCouponCode, discountAmount: discount } = await resolvePromoDiscount(subtotal, rawCouponCode);
+    const grandTotal = Math.max(0, Math.round((subtotal - discount) * 100) / 100);
 
-    const gst = Math.round(totalOrderGst * 100) / 100;
+    const discountRatio = subtotal > 0 ? grandTotal / subtotal : 1;
+    const gst = Math.round(totalOrderGst * discountRatio * 100) / 100;
     const deliveryCharge = 0;
     // Generate unified sequential order number (SE-0001, etc.)
     const orderNumber = await getNextOrderNumber();
@@ -859,6 +887,8 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
       address_id,
       subtotal,
       discount,
+      discount_amount: discount,
+      coupon_code: appliedCouponCode,
       gst,
       delivery_charge: deliveryCharge,
       grand_total: grandTotal,
@@ -932,6 +962,27 @@ export async function createCodOrder(req: Request, res: Response, next: NextFunc
 
     // 9. Clear user's cart
     await supabaseAdmin.from('cart').delete().eq('user_id', userId);
+
+    // 9.5 Generate Tax Invoice record persisting coupon_code & discount_amount
+    try {
+      const { data: addrForTax } = await supabaseAdmin.from('addresses').select('state').eq('id', address_id).maybeSingle();
+      const isIntraState = (addrForTax?.state || 'Maharashtra').trim().toLowerCase() === 'maharashtra';
+      const cgst = isIntraState ? Math.round((gst / 2) * 100) / 100 : 0;
+      const sgst = isIntraState ? Math.round((gst - cgst) * 100) / 100 : 0;
+      const igst = isIntraState ? 0 : gst;
+      await generateInvoice(
+        order.id,
+        Math.max(0, Math.round((grandTotal - gst) * 100) / 100),
+        5,
+        isIntraState,
+        'COD',
+        { cgst, sgst, igst, total: gst },
+        { amountPaid: 0, balanceDue: grandTotal, paymentStatus: 'COD (DUE ON DELIVERY)' },
+        { couponCode: appliedCouponCode, discountAmount: discount }
+      );
+    } catch (invErr: any) {
+      console.warn('COD invoice creation warning:', invErr?.message);
+    }
 
     // 10. Send Notifications (Async)
     try {

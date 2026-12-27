@@ -178,15 +178,6 @@ export async function addToCart(req: Request, res: Response, next: NextFunction)
     const finalLensTypeId = cleanUuid(lensTypeId || lens_type_id);
     const finalLensPackageId = cleanUuid(lensPackageId || lens_package_id);
 
-    // Mandatory Lens Policy: Frames are free (₹0); standalone frame purchases are prohibited.
-    if (!finalLensPackageId) {
-      throw new ApiError(
-        400,
-        'LENS_PACKAGE_REQUIRED',
-        'Festive Offer: Frames are free (₹0)! A lens package must be selected to purchase a frame.'
-      );
-    }
-
     let resolvedPrescriptionId = cleanUuid(prescriptionId || prescription_id);
     const rawPresc = prescription || prescriptionData;
 
@@ -219,25 +210,32 @@ export async function addToCart(req: Request, res: Response, next: NextFunction)
     const finalPrescriptionType = prescriptionType || prescription_type || (resolvedPrescriptionId ? 'saved' : null);
     const finalQuantity = Math.max(1, Number(quantity) || 1);
 
-    // Check if matching cart row already exists for this user and variant
-    const { data: existing, error: findError } = await supabaseAdmin
+    // Check if matching cart row already exists for this user, variant, and lens configuration
+    let findQuery = supabaseAdmin
       .from('cart')
       .select('id, quantity')
       .eq('user_id', userId)
-      .eq('variant_id', finalVariantId)
-      .maybeSingle();
+      .eq('variant_id', finalVariantId);
+
+    if (finalLensTypeId) findQuery = findQuery.eq('lens_type_id', finalLensTypeId);
+    else findQuery = findQuery.is('lens_type_id', null);
+
+    if (finalLensPackageId) findQuery = findQuery.eq('lens_package_id', finalLensPackageId);
+    else findQuery = findQuery.is('lens_package_id', null);
+
+    if (resolvedPrescriptionId) findQuery = findQuery.eq('prescription_id', resolvedPrescriptionId);
+    else findQuery = findQuery.is('prescription_id', null);
+
+    const { data: existing, error: findError } = await findQuery.maybeSingle();
 
     if (findError) {
       console.error('[CartController] Error checking existing cart item:', findError);
     }
 
     if (existing) {
-      // Update quantity and configuration on existing row rather than creating duplicate
+      // Increment quantity for identical frame + lens configuration
       const updateData: Record<string, any> = {
-        quantity: finalQuantity,
-        lens_type_id: finalLensTypeId,
-        lens_package_id: finalLensPackageId,
-        prescription_id: resolvedPrescriptionId,
+        quantity: (existing.quantity || 0) + finalQuantity,
         updated_at: new Date().toISOString(),
       };
 

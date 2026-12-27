@@ -45,7 +45,7 @@ export const REVISED_LENS_PACKAGES: LensPackageDefinition[] = [
     name: 'Premium Low Reflection BLUE Protection',
     description: 'Easy to clean, anti-glare & blue light block',
     price: 999,
-    features: ['Easy to clean • Anti-glare • Blue light block'],
+    features: ['Easy to clean', 'Anti-glare', 'Blue light block'],
     category: 'single_vision_group',
     display_order: 2,
   },

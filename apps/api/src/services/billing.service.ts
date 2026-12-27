@@ -15,7 +15,8 @@ export async function generateInvoice(
   isIntraState: boolean,
   paymentMethod?: string,
   taxSplit?: { cgst: number; sgst: number; igst: number; total?: number },
-  paymentDetails?: { amountPaid?: number; balanceDue?: number; paymentStatus?: string }
+  paymentDetails?: { amountPaid?: number; balanceDue?: number; paymentStatus?: string },
+  discountDetails?: { couponCode?: string | null; discountAmount?: number }
 ): Promise<{
   invoiceId: string;
   invoiceNumber: string;
@@ -89,12 +90,32 @@ export async function generateInvoice(
       invoicePayload.payment_status = paymentDetails.paymentStatus;
     }
   }
+  if (discountDetails) {
+    if (discountDetails.couponCode) {
+      invoicePayload.coupon_code = discountDetails.couponCode;
+    }
+    if (discountDetails.discountAmount !== undefined) {
+      invoicePayload.discount_amount = Number(discountDetails.discountAmount.toFixed(2));
+    }
+  }
 
   let { data: invoice, error } = await supabaseAdmin
     .from('invoices')
     .insert(invoicePayload)
     .select()
     .single();
+
+  if (error && (error.message?.includes('coupon_code') || error.message?.includes('discount_amount'))) {
+    delete invoicePayload.coupon_code;
+    delete invoicePayload.discount_amount;
+    const retry = await supabaseAdmin
+      .from('invoices')
+      .insert(invoicePayload)
+      .select()
+      .single();
+    invoice = retry.data;
+    error = retry.error;
+  }
 
   if (error && (error.message?.includes('amount_paid') || error.message?.includes('balance_due') || error.message?.includes('payment_status'))) {
     delete invoicePayload.amount_paid;

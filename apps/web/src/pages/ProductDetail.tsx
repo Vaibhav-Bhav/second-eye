@@ -399,30 +399,34 @@ export default function ProductDetail() {
     }
   };
 
-  const handleBuyNow = () => {
+  const handleBuyNow = async () => {
+    if (!currentVariant || !product || isCurrentVariantOutOfStock) return;
     if (!user) {
       toast.error('Please sign in to add items to your cart.');
+      navigate(`/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
       return;
     }
-    if (!currentVariant || !product || isCurrentVariantOutOfStock) return;
 
-    addItem({
-      variantId: currentVariant.id,
-      quantity: 1,
-      variant: {
-        id: currentVariant.id,
-        productId: product.id,
-        color: currentVariant.color,
-        frameSize: currentVariant.frameSize || 'M',
-        sku: currentVariant.sku,
-        sellingPrice: currentVariant.sellingPrice,
-        mrp: currentVariant.mrp,
-        productName: product.productName,
-        imageUrl: primaryImage,
-      },
-    });
-
-    navigate('/cart');
+    try {
+      await addItem({
+        variantId: currentVariant.id,
+        quantity: 1,
+        variant: {
+          id: currentVariant.id,
+          productId: product.id,
+          color: currentVariant.color,
+          frameSize: currentVariant.frameSize || 'M',
+          sku: currentVariant.sku,
+          sellingPrice: currentVariant.sellingPrice,
+          mrp: currentVariant.mrp,
+          productName: product.productName,
+          imageUrl: primaryImage,
+        },
+      });
+      toast.success('Frame added to cart! Continue shopping or visit your cart.');
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to add frame to cart.');
+    }
   };
 
   const handleShare = async () => {
@@ -758,17 +762,31 @@ export default function ProductDetail() {
           <div className="block lg:hidden px-4 mt-4 space-y-5">
             {/* Price & SKU */}
             <div className="border-b border-neutral-100 pb-3">
-              <div className="flex items-baseline gap-2.5">
-                <span className="text-3xl font-extrabold text-emerald-700">₹0</span>
-                <span className="text-sm text-neutral-400 line-through">
-                  ₹{Number(currentVariant?.mrp || (product as any).mrp || 3000).toLocaleString('en-IN')}
-                </span>
-                <span className="text-xs font-bold text-emerald-800 bg-emerald-100/70 px-2.5 py-1 rounded-full">
-                  🎉 100% OFF FESTIVE OFFER
-                </span>
-              </div>
-              <p className="text-xs font-medium text-amber-700 mt-1">
-                *Frame is 100% free with any prescription or zero-power lens package.
+              {(() => {
+                const sp = Number(currentVariant?.sellingPrice ?? (currentVariant as any)?.selling_price ?? 0);
+                const mrpVal = Number(currentVariant?.mrp ?? (product as any).mrp ?? 0);
+                const hasDisc = mrpVal > sp && sp > 0;
+                const pct = hasDisc ? Math.round(((mrpVal - sp) / mrpVal) * 100) : 0;
+                return (
+                  <div className="flex items-baseline gap-2.5">
+                    <span className="text-3xl font-extrabold text-[#3B0B24]">
+                      ₹{sp.toLocaleString('en-IN')}
+                    </span>
+                    {hasDisc && (
+                      <>
+                        <span className="text-sm text-neutral-400 line-through">
+                          ₹{mrpVal.toLocaleString('en-IN')}
+                        </span>
+                        <span className="text-xs font-bold text-emerald-800 bg-emerald-100/70 px-2.5 py-1 rounded-full">
+                          {pct}% OFF
+                        </span>
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
+              <p className="text-xs text-neutral-500 mt-1">
+                Inclusive of all taxes • Buy Frame Only or add prescription lenses
               </p>
               <p className="text-[11px] text-neutral-400 mt-1 uppercase font-mono">
                 SKU: {currentVariant?.sku || 'N/A'}
@@ -917,15 +935,23 @@ export default function ProductDetail() {
             </div>
 
             {/* Action CTAs */}
-            <div className="w-full mt-4">
+            <div className="w-full mt-4 space-y-2.5">
               <button
                 type="button"
                 onClick={() => setShowConfigurator(true)}
                 disabled={!currentVariant || isCurrentVariantOutOfStock}
                 className="w-full py-4 bg-[#3B0B24] text-white text-sm font-bold rounded-2xl shadow-lg hover:bg-[#4E0E30] active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <span>Select Lens & Add Power (Claim Free Frame)</span>
+                <span>Select Lenses / Add Prescription</span>
                 <span>→</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleBuyNow}
+                disabled={!currentVariant || isCurrentVariantOutOfStock}
+                className="w-full py-3.5 bg-white text-[#3B0B24] border-2 border-[#3B0B24] text-sm font-bold rounded-2xl hover:bg-[#3B0B24]/5 active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <span>Add Frame Only to Cart</span>
               </button>
               {isCurrentVariantOutOfStock && (
                 <p className="text-xs text-rose-600 font-medium text-center mt-2">
@@ -1122,20 +1148,34 @@ export default function ProductDetail() {
             ) : null}
           </div>
 
-          {/* Pricing & Offer Banner */}
+          {/* Pricing */}
           {currentVariant && (
             <div className="flex flex-col gap-2">
-              <div className="flex items-baseline gap-2.5">
-                <span className="text-3xl font-extrabold text-emerald-700">₹0</span>
-                <span className="text-sm text-neutral-400 line-through">
-                  ₹{Number(currentVariant?.mrp || (product as any).mrp || 3000).toLocaleString('en-IN')}
-                </span>
-                <span className="text-xs font-bold text-emerald-800 bg-emerald-100/70 px-2.5 py-1 rounded-full">
-                  🎉 100% OFF FESTIVE OFFER
-                </span>
-              </div>
-              <p className="text-xs font-medium text-amber-700">
-                *Frame is 100% free with any prescription or zero-power lens package.
+              {(() => {
+                const sp = Number(currentVariant?.sellingPrice ?? (currentVariant as any)?.selling_price ?? 0);
+                const mrpVal = Number(currentVariant?.mrp ?? (product as any).mrp ?? 0);
+                const hasDisc = mrpVal > sp && sp > 0;
+                const pct = hasDisc ? Math.round(((mrpVal - sp) / mrpVal) * 100) : 0;
+                return (
+                  <div className="flex items-baseline gap-2.5">
+                    <span className="text-3xl font-extrabold text-[#3B0B24]">
+                      ₹{sp.toLocaleString('en-IN')}
+                    </span>
+                    {hasDisc && (
+                      <>
+                        <span className="text-sm text-neutral-400 line-through">
+                          ₹{mrpVal.toLocaleString('en-IN')}
+                        </span>
+                        <span className="text-xs font-bold text-emerald-800 bg-emerald-100/70 px-2.5 py-1 rounded-full">
+                          {pct}% OFF
+                        </span>
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
+              <p className="text-xs text-neutral-500">
+                Inclusive of all taxes • Buy Frame Only or add prescription lenses
               </p>
               {currentVariant.sku && (
                 <p className="text-xs text-neutral-400 font-mono">
@@ -1299,15 +1339,23 @@ export default function ProductDetail() {
           </div>
 
           {/* Action CTAs */}
-          <div className="w-full mt-6">
+          <div className="w-full mt-6 space-y-3">
             <button
               type="button"
               onClick={() => setShowConfigurator(true)}
               disabled={!currentVariant || isCurrentVariantOutOfStock}
               className="w-full py-4 bg-[#3B0B24] text-white text-sm font-bold rounded-2xl shadow-lg hover:bg-[#4E0E30] active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <span>Select Lens & Add Power (Claim Free Frame)</span>
+              <span>Select Lenses / Add Prescription</span>
               <span>→</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleBuyNow}
+              disabled={!currentVariant || isCurrentVariantOutOfStock}
+              className="w-full py-3.5 bg-white text-[#3B0B24] border-2 border-[#3B0B24] text-sm font-bold rounded-2xl hover:bg-[#3B0B24]/5 active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <span>Add Frame Only to Cart</span>
             </button>
             {isCurrentVariantOutOfStock && (
               <p className="text-xs text-rose-600 font-medium text-center mt-2">

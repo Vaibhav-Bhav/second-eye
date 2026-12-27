@@ -184,15 +184,29 @@ export default function ProductCard({
 
         <div className="mt-auto flex items-end justify-between">
           <div>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-base font-bold text-emerald-700">₹0</span>
-              <span className="text-xs text-neutral-400 line-through">
-                ₹{Number(product.mrp || product.originalPrice || product.price || 2000).toLocaleString('en-IN')}
-              </span>
-              <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">
-                FREE FRAME
-              </span>
-            </div>
+            {(() => {
+              const sellingPrice = Number(product.price ?? (product as any).sellingPrice ?? 0);
+              const mrp = Number(product.mrp ?? product.originalPrice ?? 0);
+              const hasDiscount = mrp > sellingPrice && sellingPrice > 0;
+              const discountPct = hasDiscount ? Math.round(((mrp - sellingPrice) / mrp) * 100) : 0;
+              return (
+                <div className="flex items-baseline gap-2 mt-1">
+                  <span className="text-base font-bold text-[#3B0B24]">
+                    ₹{sellingPrice.toLocaleString('en-IN')}
+                  </span>
+                  {hasDiscount && (
+                    <>
+                      <span className="text-xs text-neutral-400 line-through">
+                        ₹{mrp.toLocaleString('en-IN')}
+                      </span>
+                      <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">
+                        {discountPct}% OFF
+                      </span>
+                    </>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           <div className="flex -space-x-1.5">

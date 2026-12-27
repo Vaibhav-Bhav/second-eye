@@ -48,9 +48,15 @@ export async function sendOrderConfirmationEmails(orderId: string) {
     const customerPhone = shippingAddress?.phone || customer?.phone || 'N/A';
 
     const grandTotal = Number(order.grand_total || order.total_amount || 0);
+    const discountAmount = Number(order.discount_amount ?? order.discount ?? 0);
+    const couponCode = order.coupon_code || null;
     const taxDetails = getOrderTaxDetails(order);
-    const gstAmount = Number(order.gst ?? (grandTotal - (order.subtotal || grandTotal / (1 + (taxDetails.effectiveRate ?? 5) / 100))));
-    const subtotalExGst = order.subtotal ? Number(order.subtotal) : grandTotal - gstAmount;
+    const gstAmount = Number(order.gst ?? (grandTotal - grandTotal / (1 + (taxDetails.effectiveRate ?? 5) / 100)));
+    const grossItemsTotal = (order.order_items || []).reduce(
+      (sum: number, it: any) => sum + Number(it.total_price || Number(it.unit_price || 0) * (it.quantity || 1)),
+      0
+    );
+    const subtotalExGst = Math.max(0, grandTotal - gstAmount);
     const cgst = gstAmount / 2;
     const sgst = gstAmount / 2;
 
@@ -78,11 +84,12 @@ export async function sendOrderConfirmationEmails(orderId: string) {
       const itemThumbnail = img || SECONDEYE_LOGO_URL;
 
       const cust = it.lens_customization || {};
-      const pkgName = it.lens_packages?.name || cust.package_name || 'Standard Package';
-      const powerType = cust.power_type || it.lens_options?.lens_name || 'Single Vision';
-      const addonName = cust.addon_name ? cust.addon_name : 'Clear Lens';
+      const hasLens = Boolean(it.lens_package_id || it.lens_packages?.name || cust.package_name || it.lens_type_id || it.lens_options?.lens_name);
+      const pkgName = it.lens_packages?.name || cust.package_name || (hasLens ? 'Standard Package' : 'Frame Only');
+      const powerType = hasLens ? (cust.power_type || it.lens_options?.lens_name || 'Single Vision') : 'None';
+      const addonName = cust.addon_name ? cust.addon_name : (hasLens ? 'Clear Lens' : '—');
       const addonPrice = Number(cust.addon_price || 0);
-      const treatmentDisplay = addonPrice > 0 ? `${addonName} (+₹${addonPrice.toLocaleString('en-IN')})` : addonName;
+      const treatmentDisplay = hasLens ? (addonPrice > 0 ? `${addonName} (+₹${addonPrice.toLocaleString('en-IN')})` : addonName) : '—';
 
       // Extract Prescription details
       let rx = it.prescription || cust.prescription || cust.prescription_data || it.prescriptions?.details || it.prescriptions || null;
@@ -157,9 +164,10 @@ export async function sendOrderConfirmationEmails(orderId: string) {
       const color = v?.color || it.lens_customization?.color || 'Standard';
       const sku = v?.sku || 'N/A';
       const cust = it.lens_customization || {};
-      const pkgName = it.lens_packages?.name || cust.package_name || 'Standard Package';
-      const powerType = cust.power_type || it.lens_options?.lens_name || 'Single Vision';
-      const addonName = cust.addon_name ? cust.addon_name : 'Clear Lens';
+      const hasLens = Boolean(it.lens_package_id || it.lens_packages?.name || cust.package_name || it.lens_type_id || it.lens_options?.lens_name);
+      const pkgName = it.lens_packages?.name || cust.package_name || (hasLens ? 'Standard Package' : 'Frame Only');
+      const powerType = hasLens ? (cust.power_type || it.lens_options?.lens_name || 'Single Vision') : 'Frame Only';
+      const addonName = cust.addon_name ? cust.addon_name : (hasLens ? 'Clear Lens' : '—');
       const addonPrice = Number(cust.addon_price || 0);
 
       let rx = it.prescription || cust.prescription || cust.prescription_data || it.prescriptions?.details || it.prescriptions || null;
@@ -252,6 +260,16 @@ export async function sendOrderConfirmationEmails(orderId: string) {
               <!-- Financial Summary Table -->
               <div style="background: #fafafa; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; margin-bottom: 20px;">
                 <h3 style="margin: 0 0 12px 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; color: #3B0B24; font-weight: 700;">Financial Summary</h3>
+                ${grossItemsTotal > 0 && discountAmount > 0 ? `
+                <div style="display: flex; justify-content: space-between; font-size: 13px; color: #4b5563; margin-bottom: 6px;">
+                  <span>Items Total (Incl. GST)</span>
+                  <span>₹${grossItemsTotal.toFixed(2)}</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; font-size: 13px; color: #15803d; font-weight: 600; margin-bottom: 6px;">
+                  <span>Promo Discount${couponCode ? ` (${couponCode})` : ''}</span>
+                  <span>-₹${discountAmount.toFixed(2)}</span>
+                </div>
+                ` : ''}
                 <div style="display: flex; justify-content: space-between; font-size: 13px; color: #4b5563; margin-bottom: 6px;">
                   <span>Subtotal (Excl. GST)</span>
                   <span>₹${subtotalExGst.toFixed(2)}</span>
@@ -363,6 +381,7 @@ export async function sendOrderConfirmationEmails(orderId: string) {
             <p style="margin: 0 0 4px 0;"><strong>Phone:</strong> <a href="tel:${customerPhone}" style="color: #3b0b24; font-weight: bold;">${customerPhone}</a> (<a href="https://wa.me/91${customerPhone.replace(/\D/g, '')}" target="_blank" style="color: #15803d;">WhatsApp Customer</a>)</p>
             <p style="margin: 0 0 4px 0;"><strong>Email:</strong> ${recipientEmail || 'N/A'}</p>
             <p style="margin: 0;"><strong>Shipping Destination:</strong> ${shippingAddress?.address_line1 || shippingAddress?.street || ''}, ${shippingAddress?.city || ''}, ${shippingAddress?.state || ''} - ${shippingAddress?.pincode || ''}</p>
+            ${discountAmount > 0 ? `<p style="margin: 4px 0 0; color: #15803d;"><strong>Promo Applied:</strong> ${couponCode || 'Discount'} (-₹${discountAmount.toFixed(2)})</p>` : ''}
           </div>
 
           <!-- Optical Items & Prescription Parameters Breakdown -->

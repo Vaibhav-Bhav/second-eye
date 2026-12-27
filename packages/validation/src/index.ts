@@ -107,10 +107,12 @@ export const stockTransferSchema = z.object({
 
 export const offerSchema = z.object({
   offerName: z.string().min(2),
+  couponCode: z.string().trim().min(2).max(50).optional().nullable(),
   offerType: z.enum(['Percentage', 'Flat']),
   discountValue: z.number().positive(),
   startDate: z.string(),
   endDate: z.string(),
+  isActive: z.boolean().optional(),
   variantIds: z.array(z.string().uuid()).optional(),
 }).refine((data) => new Date(data.endDate) > new Date(data.startDate), {
   message: 'End date must be after start date',
